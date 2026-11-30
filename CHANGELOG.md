@@ -16,8 +16,9 @@
   organization forbids is refused before it starts (`PolicyRefused`); one refused mid-work ends `Failed`. An agent's
   `Needs` is now used for its conversations. A typed job with `Effort` is not forced to call a tool (thinking models
   refuse that); the last call at the turn limit offers no web tool; a brief's provider blocks are checked before the work
-  starts, and a call refused as it leaves ends the work `Failed` with the reason instead of escaping. Needs Osysharp.Llm
-  3.10.0.
+  starts, and a call refused as it leaves ends the work `Failed` with the reason instead of escaping.
+- Needs Osysharp.Llm 3.10 or later (`use Osysharp.Llm@3.10`) and osy 0.26.0 or later, the first platform that Llm
+  release runs on.
 
 ## 2.13.1
 - A refusal that comes from the app's own rules says so, naming the rules and the account they were asked about:
