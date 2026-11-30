@@ -89,16 +89,16 @@ public Guid RunSkill(string agent, string skill, string inputJson, string about 
   if (held == null) { throw new SkillNotHeld($"{BareName(agent)} does not hold the skill {BareName(skill)}."); }
   var account = Actor.Of(definition.GetType());
   var me = Session.CurrentUser;
-  var brief = "";
+  WorkBrief brief;
   try {
-    runas (Actor.From(account), onBehalfOf: me, readOnly: true) { brief = held!.BriefHanded(inputJson); }
+    runas (Actor.From(account), onBehalfOf: me, readOnly: true) { brief = held!.BriefingHanded(inputJson); }
   } catch (ValidationException) {
     throw;
   } catch (Exception e) {
     throw new ValidationException($"{AgentName(agent)} cannot be given that: {e.Message}");
   }
   var who = new AgentRef { Name = agent, Actor = account };
-  var run = StartWork(who, held!, brief, about == "" ? Words(BareName(skill)) : about, null, 1);
+  var run = StartWork(who, held!, "", about == "" ? Words(BareName(skill)) : about, null, 1, null, brief);
   DriveWork(run, held!);
   return run.Task;
 }

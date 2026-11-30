@@ -1080,9 +1080,12 @@ void a_piece_that_fails_is_told_to_the_work_above_which_carries_on() {
         Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id), "call-a1"),
         Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a2.Id), "call-a2")),
       Says.HandBack(new DeliveryNote { Graded = 1, Summary = "A-2 graded. A-1 could not be: it weighs 12.5 kg, and no more is known." })))
-    // On A-1 the inspector goes in circles; on A-2 it does its job.
+    // On A-1 the inspector goes in circles — its calls refused from the third, five in all — and says so; on A-2 it
+    // does its job.
     .PlaysAbout<Inspector>("A-1", AgentScript.Of(
-      Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1))))
+      Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)),
+      Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)),
+      Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Words("It weighs 12.5 kg; I could not grade it.")))
     .PlaysAbout<Inspector>("A-2", AgentScript.Of(Says.HandBack(new Grade { Score = 6 })));
   ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
 

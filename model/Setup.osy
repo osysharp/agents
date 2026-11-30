@@ -87,19 +87,56 @@ public class ModelNeeds {
   public string? Model;
   /// The most tokens one answer may run to. 0: the model's own.
   public int MaxTokens = 0;
+  /// ⭐ HOW HARD THE MODEL WORKS on every call of the work (`LlmEffort`, Low to Max) — sent with the provider's adaptive
+  /// thinking, whose thinking comes back and goes back each turn as it came. Null: the provider's default. A skill
+  /// that says none takes its agent's.
+  public LlmEffort? Effort;
+  /// ⭐ THE PROVIDER'S OWN WEB TOOLS the model is offered on every call of the work (`LlmServerTool`: web search, web
+  /// fetch, their most uses and domains). Held to your organization's policy: a work that offers them where the
+  /// organization forbids them is refused before it starts, and every call is judged again as it leaves — the domains
+  /// narrowed to the organization's list, each use reserved against the work's budgets. Empty: none. A skill that
+  /// offers none takes its agent's.
+  public List<LlmServerTool> ServerTools = [];
 }
 
-/// When a piece of work stops whether or not it is finished.
+/// When a piece of work stops whether or not it is finished — and the calls it refuses on the way.
 public class StopWhen {
   /// The most turns — one model answer, with the tools it asked for — before the work is stopped. 0: the app's
   /// `MaxTurns`. Never more than the app's `MaxTurns`, which your organization may bound: a larger value is cut to it.
   public int MaxTurns = 0;
-  /// How many times the same tool may be asked for with the same arguments before the work is stopped as going in
-  /// circles.
+  /// ⭐ THE LAST ANSWER IS IN WORDS. When its turns run out (or `MostRefused` calls were refused), the model is asked
+  /// once more, offered no tool, for its answer so far: a job that answers in words is `Done` with that answer, and its
+  /// reply says the limit was reached (`AgentReply.LimitReached`); a typed job is `Stopped`, its problem naming the
+  /// limit and what the model said last. False: the work is stopped where it stands, with no last call.
+  public bool LastTurnInWords = true;
+  /// ⭐ THE SAME CALL AGAIN IS REFUSED, AND THE WORK GOES ON. The `SameCall`-th time the same tool is asked for with the
+  /// same arguments it does not run: the model is told why, in the tool's answer, and goes on with what the call said
+  /// before. 0: never refused for that.
   public int SameCall = 3;
+  /// The most tool calls one piece of work makes. A call past it does not run — the model is told so, and answers with
+  /// what it has. 0: no most of its own (the turns still bound it).
+  public int MostToolCalls = 0;
+  /// The most calls of one tool, each its own (`ToolCallLimit.Of(Actions.Of(ReadPage), 3)`). A call past it does not
+  /// run, and the model is told so.
+  public List<ToolCallLimit> PerTool = [];
+  /// ⛔ THE CEILING ON REFUSED CALLS. Once this many calls of one piece of work were refused, it asks for nothing more:
+  /// its next call is the last, in words (`LastTurnInWords`) — or, with that off, the work fails as going in circles.
+  /// At least 1.
+  public int MostRefused = 5;
   /// How much of the conversation is kept in full: once it passes this many tokens (estimated), the results of older
-  /// tool calls are replaced by one line each. 0: nothing is cleared.
+  /// tool calls are replaced by one line each. 0: nothing is cleared — what work that relies on a provider's prompt
+  /// cache, or that sends thinking back (`ModelNeeds.Effort`), wants: a cleared result changes what was sent before.
   public int ClearResultsPast = 60000;
+}
+
+/// The most times one tool is called in one piece of work — `StopWhen.PerTool`.
+public class ToolCallLimit {
+  /// The tool: one of the skill's actions, `Actions.Of(ReadPage)`.
+  public ActionInfo Tool;
+  /// The most calls. A call past it does not run.
+  public int Most = 1;
+
+  public static ToolCallLimit Of(ActionInfo tool, int most) { return new ToolCallLimit { Tool = tool, Most = most }; }
 }
 
 // ── refusals ────────────────────────────────────────────────────────────────────────────────────────────────────────

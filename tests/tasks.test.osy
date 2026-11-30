@@ -362,38 +362,27 @@ void a_model_that_cannot_be_reached_is_a_failed_piece_of_work_not_an_exception()
   Assert.Equal(0, AgentTask.Single().SpentMicros);
 }
 
-[Test(Yard)]
-[runas(Ada)]
-void work_is_stopped_when_its_turns_run_out() {
-  // The skill allows three turns; the model keeps looking things up.
-  var script = AgentScript.Of(
-    Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"a\"}"), Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"b\"}"),
-    Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"c\"}"), Says.Words("Never said."));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+// When the turns run out the last answer is in words: tests/rounds.test.osy
+// `when_the_turns_run_out_the_last_answer_is_in_words_and_names_the_limit`.
 
-  var outcome = Describe("anyone");
-
-  Assert.Equal(AgentTaskStatus.Stopped, outcome.Status);
-  Assert.Equal("It was stopped after 3 turns without finishing.", outcome.Problem);
-  Assert.Equal(3, AgentTask.Single().ModelCalls);
-  Background.Settle();
-  Assert.Equal(1, Heard.Count(h => h.What == "stopped"));
-}
-
+/// A model that asks for the same call again and again is refused each time from the third, and goes on — until five
+/// calls were refused (`StopWhen.MostRefused`): then it is asked once more, with no tool, and the typed job fails as
+/// going in circles, with what it said last.
 [Test(Yard)]
 [runas(Ada)]
 void work_that_goes_in_circles_is_ended() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var again = Says.Tool(Actions.Of(Weigh), CrateArg(crate));
-  var script = AgentScript.Of(again, again, again, again);
+  var script = AgentScript.Of(again, again, again, again, again, again, again, Says.Words("I could not grade it."));
   ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
   Assert.Equal(AgentTaskStatus.Failed, outcome.Status);
-  Assert.Equal("It went in circles: it asked for Weigh with the same arguments 3 times.", outcome.Problem);
-  // The third time, the tool did not run.
+  Assert.Equal("It went in circles: 5 of its tool calls were refused. What it said last: I could not grade it.", outcome.Problem);
+  // From the third time, the tool did not run.
   Assert.Equal(2, AgentTask.Single().ToolCalls);
+  Assert.Equal(8, AgentTask.Single().ModelCalls);
 }
 
 [Test(Yard)]

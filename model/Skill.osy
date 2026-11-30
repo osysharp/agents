@@ -13,7 +13,8 @@ public class SkillBase {
   /// What it may use: the app's own `[Action]` functions, each named where it is declared — `[Actions.Of(ReadReceipt),
   /// Actions.Of(FlagLine)]`. An agent can never run anything that is not listed here.
   public virtual List<ActionInfo> Tools => [];
-  /// What it needs of the model that does it.
+  /// What it needs of the model that does it — and how hard it works and the provider's web tools it is offered
+  /// (`Effort`, `ServerTools`), each its agent's when the skill says none.
   public virtual ModelNeeds Needs => new ModelNeeds();
   /// When it stops whether or not it is finished.
   public virtual StopWhen Stop => new StopWhen();
@@ -72,6 +73,9 @@ public class SkillBase {
   /// — see `Skill<TIn, TOut>.Handed`.
   public virtual string HandedSchema() { return TakesSchema(); }
   public virtual string BriefHanded(string inputJson) { return inputJson; }
+  /// The same, with the skill's own system tiers and messages (`Skill.SystemFor`, `MessagesFor`): what work handed on
+  /// by another agent, or run from its JSON, starts from.
+  public virtual WorkBrief BriefingHanded(string inputJson) { return new WorkBrief { Messages = [UserSays(BriefHanded(inputJson))] }; }
 }
 
 /// Where a proposal is put when a skill sends it somewhere other than the person the work is for.
@@ -115,6 +119,39 @@ public class Skill<TIn, TOut> : SkillBase {
   /// What the model is shown about the input. The input as JSON, until you say it better.
   public virtual string Brief(TIn input) { return JsonSerializer.Serialize(input); }
 
+  /// ⭐ THE APP'S OWN SYSTEM TIERS for this work, placed after the kit's own (the agent, the job, what people told it),
+  /// in the order given, each with how stable it is — so a provider's prompt cache holds what does not change from one
+  /// piece of work to the next:
+  ///
+  ///     public override List<LlmSystemSegment> SystemFor(Design d) => [
+  ///       new LlmSystemSegment { Content = PromptInForce(), Stability = LlmCacheStability.AgentLevel },
+  ///       new LlmSystemSegment { Content = SnapshotOf(d), Stability = LlmCacheStability.EntityLevel },
+  ///     ];
+  ///
+  /// ⛔ MOST STABLE FIRST: `AgentLevel`, then `EntityLevel`, then `TurnLevel` — a tier after a less stable one is refused
+  /// before the work starts. Each cacheable tier takes one of the request's four cache breakpoints (see `MessagesFor`).
+  /// None: the kit's own alone.
+  public virtual List<LlmSystemSegment> SystemFor(TIn input) { return []; }
+
+  /// ⭐ WHAT THE MODEL IS GIVEN, AS MESSAGES — the conversation the work starts from, for a skill that has more to say
+  /// than one brief: earlier turns as real messages, a document to read, and where the provider may cache
+  /// (`LlmMessage.CacheBreakpoint`). The last message is the user's; tool calls and their results are the loop's own,
+  /// never the brief's; a block the provider made (thinking, its own tool's call or result, citations) goes only in an
+  /// `assistant` message, exactly as the provider handed it back. One user message of `Brief(input)`, until you say
+  /// otherwise.
+  ///
+  ///     public override List<LlmMessage> MessagesFor(Design d) {
+  ///       var said = EarlierTurnsOf(d);                       // the turns before, the last of them marked
+  ///       said.Add(new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = AskedIn(d) } ] });
+  ///       return said;
+  ///     }
+  ///
+  /// ⛔ FOUR CACHE BREAKPOINTS A REQUEST, AT MOST, in the provider's order — tools, then system, then messages. The
+  /// system's cacheable tiers take one each (the kit's own `AgentLevel` tier is one); what is left is the messages'.
+  /// Work that marks more is refused before it starts. The kit uses what is still free: one on each round's tool
+  /// results, so a long tool loop reads its earlier rounds from the cache, then one after the tools.
+  public virtual List<LlmMessage> MessagesFor(TIn input) { return [UserSays(Brief(input))]; }
+
   /// What is wrong with a result the model handed back — a sentence it is sent back with — or null when it is good.
   /// The place for what a schema cannot say: "every refusal names a reason".
   public virtual string? Check(TOut result) { return null; }
@@ -146,6 +183,10 @@ public class Skill<TIn, TOut> : SkillBase {
   }
 
   public override string BriefHanded(string inputJson) { return Brief(Handed(inputJson)); }
+  public override WorkBrief BriefingHanded(string inputJson) {
+    var input = Handed(inputJson);
+    return new WorkBrief { System = SystemFor(input), Messages = MessagesFor(input) };
+  }
 
   public override string Takes() { return InType; }
   public override string HandsBack() { return OutType; }

@@ -28,6 +28,19 @@ public class AgentTool {
   public string HandsTo = "";
 }
 
+/// The most calls of one tool, as the run keeps it: the action's full name.
+public class ToolCap {
+  public string Action = "";
+  public int Most = 1;
+}
+
+/// What a piece of work is given beside the kit's own system prompt: the app's system tiers, and the messages it starts
+/// from (`Skill.SystemFor`, `Skill.MessagesFor`).
+public class WorkBrief {
+  public List<LlmSystemSegment> System = [];
+  public List<LlmMessage> Messages = [];
+}
+
 /// What the model is asked with `consult`.
 public class ConsultAsk {
   /// The one question to answer.
@@ -66,6 +79,18 @@ public class AgentRun {
   public int MaxTurns = 0;
   public int SameCall = 3;
   public int ClearPast = 0;
+  /// The calls it refuses and goes on (`StopWhen`): the most tool calls, the most of one tool (`Action`/`Most`), and
+  /// the most it refuses before its next call is its last.
+  public int MostToolCalls = 0;
+  public List<ToolCap> ToolCaps = [];
+  public int MostRefused = 5;
+  public int Refused = 0;
+  /// Whether its last answer is asked for in words when the turns run out; whether too many calls were refused, so the
+  /// next call is that last one; whether that last call is the one being made; and whether the work ended so.
+  public bool LastWords = true;
+  public bool WrapUp = false;
+  public bool Wrapping = false;
+  public bool LimitReached = false;
   /// Failed attempts in a row, and whether the work has already consulted because it was stuck.
   public int Failures = 0;
   public int StuckAfter = 2;
@@ -124,7 +149,7 @@ public class AgentRun {
 // ── starting ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// Open the receipt for a piece of work on a skill, and set the loop up for it.
-AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, Guid? retryOf, int attempt, WorkAbove? above = null) {
+AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, Guid? retryOf, int attempt, WorkAbove? above = null, WorkBrief? given = null) {
   var definition = Definition(agent.Name);
   var skillName = SkillNameOf(skill);
   var held = false;
@@ -137,10 +162,16 @@ AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, 
     throw new ValidationException($"{BareName(skillName)} hands back {skill.HandsBack()}, and a skill hands back a class — "
       + "so the result has named parts — or `string`. Wrap the value in a class.");
   }
+  // The app's own tiers and messages are checked before anything is written: work that could not be sent is not opened.
+  List<LlmSystemSegment> tiers = given == null ? [] : given!.System;
+  List<LlmMessage> said = given == null ? [UserSays(brief)] : given!.Messages;
+  RequireAppBrief(BareName(skillName), tiers, said);
+  if (given != null) { brief = BriefText(said); }
   var run = Opened(agent, definition, skill, skillName, AgentTaskCause.Call, about, skill.Takes(), retryOf, attempt, above);
   run.MaxAttempts = skill.Retry.Attempts;
   run.Tools = ToolsOf(skill.Tools, run, skill);
-  run.Messages.Add(UserSays(brief));
+  foreach (var segment in tiers) { run.System.Add(new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability }); }
+  foreach (var message in said) { run.Messages.Add(message); }
   var again = attempt > 1 ? $" — the {Ordinal(attempt)} attempt" : "";
   var by = run.Above.Count == 0 ? "" : $", by {run.Above[0]}";
   Trace(run, new TraceEntry {
@@ -151,11 +182,18 @@ AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, 
 }
 
 /// Open the receipt for something an agent is asked, with every tool its skills hold.
-AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns) {
+AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns, List<LlmSystemSegment>? system = null) {
   var definition = Definition(agent.Name);
   if (turns.Count == 0 || turns[turns.Count - 1].Role != "user") {
     throw new ValidationException("An agent is asked something: the last turn is the user's.");
   }
+  List<LlmSystemSegment> tiers = system ?? [];
+  List<LlmMessage> said = [];
+  foreach (var turn in turns) {
+    said.Add(new LlmMessage { Role = turn.Role == "assistant" ? "assistant" : "user", CacheBreakpoint = turn.CacheBreakpoint,
+                              Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = turn.Text } ] });
+  }
+  RequireAppBrief(BareName(agent.Name), tiers, said);
   var asked = turns[turns.Count - 1].Text;
   var run = Opened(agent, definition, skill, "", AgentTaskCause.Chat, Clipped(asked, 120), "", null, 1);
   List<ActionInfo> tools = [];
@@ -167,10 +205,8 @@ AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns) {
     }
   }
   run.Tools = ToolsOf(tools, run, skill);
-  foreach (var turn in turns) {
-    run.Messages.Add(new LlmMessage { Role = turn.Role == "assistant" ? "assistant" : "user",
-                                      Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = turn.Text } ] });
-  }
+  foreach (var segment in tiers) { run.System.Add(new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability }); }
+  foreach (var message in said) { run.Messages.Add(message); }
   Trace(run, new TraceEntry {
     Kind = TraceKind.Started, Summary = $"{BareName(agent.Name)} was asked something." + run.ToldWords, PayloadJson = JsonSerializer.Serialize(asked),
   });
@@ -227,6 +263,9 @@ AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillN
   // The key is checked where the work is given, for whoever gives it — so work they may not run on it is refused
   // before anything runs, not halfway. Each call is checked again as it leaves (`Llm.Complete`).
   if (above == null && key != "") { RequireModelKey(key); }
+  // The provider's own web tools the work would offer on every call: held to the organization's policy here, before
+  // anything is written — and each call again as it leaves (`RequestOf`).
+  RequireServerToolsAllowed(NeedsFor(definition, skill, skillName).ServerTools);
   // What people have told the agent since it was written, as it stands now: the work is sent it, and records it.
   var told = InstructionsFor(agent.Name, skillName, person, WorkScopes(agent.Name, skillName, charged));
   var inRun = Workflow.Current;
@@ -248,12 +287,16 @@ AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillN
     Task = task, Root = task, Agent = agent.Name, Skill = skillName, Actor = agent.Actor.Id, Person = person,
     LimitMicros = limit, Typed = skill.Typed(), MaxTurns = TurnsFor(stop, setup),
     SameCall = stop.SameCall, ClearPast = stop.ClearResultsPast, StuckAfter = definition.StuckAfter,
+    MostToolCalls = stop.MostToolCalls, MostRefused = stop.MostRefused < 1 ? 1 : stop.MostRefused, LastWords = stop.LastTurnInWords,
     // Nobody to consult when the agent names nobody — or the app does not let its agents ask, for whoever this is.
     Consults = definition.Consults != "" && MayConsult() ? definition.Consults : "",
     PeopleMayChoose = people.MayChoose || people.About.Trim() != "", PeopleWhenStuck = people.WhenStuck, PeopleMost = people.Most,
     Attempt = attempt, InstructionSet = told.Set, InstructionSetHash = told.SetHash, Told = told.Text, ToldWords = ToldWords(told),
     Suggests = definition.SuggestsInstructions, Key = key, Conversation = above == null ? conversation : null,
   };
+  foreach (var cap in stop.PerTool) {
+    if (cap.Tool != null) { run.ToolCaps.Add(new ToolCap { Action = cap.Tool.Name, Most = cap.Most }); }
+  }
   run.Scopes = ["agent:" + agent.Name, "task:" + task.ToString()];
   if (skillName != "") { run.Scopes.Add("skill:" + skillName); }
   run.Limits = AgentLimitsOf(agent.Name, definition);
@@ -355,6 +398,136 @@ LlmMessage UserSays(string text) {
   return new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text } ] };
 }
 
+// ── what the app gives the work: its system tiers, its messages, the provider's tools (912 A1, 903) ────────────────────
+
+/// The most cache breakpoints one request carries — Anthropic's limit, the strictest of the providers that place them.
+const int MostCacheBreakpoints = 4;
+
+/// How stable a tier is, as a rank: the order they must come in.
+int StabilityRank(LlmCacheStability stability) {
+  return stability == LlmCacheStability.AgentLevel ? 0 : stability == LlmCacheStability.EntityLevel ? 1 : 2;
+}
+
+/// How many cache breakpoints a system prompt can take: one at the end of each cacheable tier (`AgentLevel`,
+/// `EntityLevel`), which is where a provider that caches places them — the kit's own `AgentLevel` tier always among them.
+int TierBreakpoints(List<LlmSystemSegment> app) {
+  var entity = false;
+  foreach (var segment in app) { if (segment.Stability == LlmCacheStability.EntityLevel) { entity = true; } }
+  return entity ? 2 : 1;
+}
+
+/// How many of these messages carry a cache breakpoint.
+int MarkedMessages(List<LlmMessage> messages) {
+  var marked = 0;
+  foreach (var m in messages) { if (m.CacheBreakpoint) { marked = marked + 1; } }
+  return marked;
+}
+
+/// Whether a block is one a provider made for itself — what goes back only in its own turn, as it came.
+bool ProviderMade(LlmContentBlock block) {
+  return block.Kind == LlmBlockKind.ServerToolUse || block.Kind == LlmBlockKind.ServerToolResult || block.Kind == LlmBlockKind.Thinking
+    || block.ProviderJson != null || block.CitationsJson != null;
+}
+
+/// What is wrong with the shape of a provider's own block, in words — "" when nothing is. Provider-neutral: one of the
+/// provider's kinds carries the provider's own JSON, an object naming its `type`; that JSON is on no other kind; citations
+/// are JSON, on a text. What each provider makes of a `type` its own kit checks again as the call leaves, and a refusal
+/// there ends the work `Failed` with its reason (`AskTheModel`).
+[SuppressWarning("observability-catch-without-log")]
+string MalformedProviderBlock(LlmContentBlock b) {
+  var own = b.Kind == LlmBlockKind.ServerToolUse || b.Kind == LlmBlockKind.ServerToolResult || b.Kind == LlmBlockKind.Thinking;
+  if (own && b.ProviderJson == null) { return "has none of the provider's own JSON (`ProviderJson`)"; }
+  if (!own && b.ProviderJson != null) { return "carries a provider's own JSON, which only thinking and a provider's own tool calls and results do"; }
+  if (b.ProviderJson != null) {
+    try {
+      var head = JsonSerializer.Deserialize<ProviderBlockHead>(b.ProviderJson!);
+      if (head == null || head!.Type.Trim() == "") { return "has provider JSON that names no `type`"; }
+    } catch (Exception e) {
+      return "has provider JSON that is not a JSON object";
+    }
+  }
+  if (b.CitationsJson != null) {
+    if (b.Kind != LlmBlockKind.Text) { return "carries citations, which only a text does"; }
+    try { Json cites = b.CitationsJson!; }
+    catch (Exception e) { return "has citations that are not JSON"; }
+  }
+  return "";
+}
+
+/// The one member of a provider's own block the kit reads: what type of block it is.
+class ProviderBlockHead { [ExternalName("type")] public string Type = ""; }
+
+/// ⭐ THE APP'S TIERS AND MESSAGES, CHECKED BEFORE THE WORK IS OPENED. The tiers go from the most stable to the least,
+/// after the kit's own (which are `AgentLevel`); the messages end with the user's, hold no tool call or result (those are
+/// the loop's), and carry a provider's own blocks only in the model's turn; and the request keeps to the provider's four
+/// cache breakpoints, the system's cacheable tiers taking one each. Refused with what to change.
+void RequireAppBrief(string whose, List<LlmSystemSegment> tiers, List<LlmMessage> messages) {
+  var rank = 0;
+  var was = "AgentLevel";
+  foreach (var segment in tiers) {
+    var now = StabilityRank(segment.Stability);
+    if (now < rank) {
+      throw new ValidationException($"{whose} puts a {segment.Stability} system tier after a {was} one. The tiers go from the most "
+        + "stable to the least — AgentLevel, then EntityLevel, then TurnLevel — so a provider's prompt cache holds what does not change.");
+    }
+    rank = now;
+    was = segment.Stability.ToString();
+  }
+  if (messages.Count == 0 || messages[messages.Count - 1].Role != "user") {
+    throw new ValidationException($"{whose} starts its work from messages whose last is the user's: that is what the model answers.");
+  }
+  foreach (var m in messages) {
+    if (m.Role != "user" && m.Role != "assistant") {
+      throw new ValidationException($"{whose} starts its work from a `{m.Role}` message: a message is the user's or the assistant's.");
+    }
+    foreach (var b in m.Content) {
+      if (b.Kind == LlmBlockKind.ToolUse || b.Kind == LlmBlockKind.ToolResult) {
+        throw new ValidationException($"{whose} starts its work with a tool call or a tool's answer. Those are the work's own: "
+          + "give the model what it needs as text, and let it ask for the tools.");
+      }
+      if (ProviderMade(b) && m.Role != "assistant") {
+        throw new ValidationException($"{whose} puts a block a provider made (thinking, its own tool's call or result, citations) "
+          + "in a user message. It goes back only in the model's own turn, exactly as the provider handed it back.");
+      }
+      var malformed = MalformedProviderBlock(b);
+      if (malformed != "") {
+        throw new ValidationException($"{whose} starts its work with a {b.Kind} block that {malformed}. A block a provider made goes "
+          + "back exactly as the provider handed it out: copy it from the answer (`response.Content`), never write one.");
+      }
+    }
+  }
+  var system = TierBreakpoints(tiers);
+  var marked = MarkedMessages(messages);
+  if (system + marked > MostCacheBreakpoints) {
+    throw new ValidationException($"{whose} marks {marked} messages for the cache, and a request carries at most {MostCacheBreakpoints} "
+      + $"cache breakpoints: its system tiers take {system}, so at most {MostCacheBreakpoints - system} messages may be marked.");
+  }
+}
+
+/// What a work's messages say, as the record keeps its brief: the users' text, one message to a paragraph.
+string BriefText(List<LlmMessage> messages) {
+  List<string> said = [];
+  foreach (var m in messages) {
+    if (m.Role != "user") { continue; }
+    var text = "";
+    foreach (var b in m.Content) { if (b.Kind == LlmBlockKind.Text) { text = text + (b.Text ?? ""); } }
+    if (text != "") { said.Add(text); }
+  }
+  return string.Join("\n\n", said);
+}
+
+/// What a piece of work needs of the model: its skill's, or — simply asked something — its agent's; and how hard it
+/// works and the provider's tools it is offered, the agent's when the skill says none.
+ModelNeeds NeedsFor(Agent definition, SkillBase skill, string skillName) {
+  var agent = definition.Needs;
+  var needs = skillName == "" ? agent : skill.Needs;
+  if (needs.Effort == null) { needs.Effort = agent.Effort; }
+  if (needs.ServerTools.Count == 0) { needs.ServerTools = agent.ServerTools; }
+  return needs;
+}
+
+ModelNeeds NeedsOf(AgentRun run, SkillBase skill) { return NeedsFor(Definition(run.Agent), skill, run.Skill); }
+
 // ── one turn ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// How many turns a piece of work may take: its skill's own, never more than the app's `MaxTurns` — which an
@@ -369,16 +542,102 @@ int TurnsFor(StopWhen stop, AgentsSetup setup) {
   return setup.MaxTurns;
 }
 
-/// Whether the work goes on to another turn: not when somebody called it off, and not past its turns.
+/// Whether the work goes on to another turn: not when somebody called it off, and not past its turns — except, once
+/// they are spent (or too many of its calls were refused), for one last call, offered no tool, for its answer so far
+/// (`StopWhen.LastTurnInWords`).
 bool NextTurn(AgentRun run) {
   if (run.Status != AgentTaskStatus.Working) { return false; }
   if (EndedMeanwhile(run)) { return false; }
-  if (run.Turn >= run.MaxTurns) {
+  if (run.Wrapping) {
+    // The last call was made and did not end the work: nothing more is asked.
     End(run, AgentTaskStatus.Stopped, $"It was stopped after {run.MaxTurns} turns without finishing.");
     return false;
   }
+  if (run.Turn >= run.MaxTurns || run.WrapUp) {
+    if (!run.LastWords) {
+      End(run, AgentTaskStatus.Stopped, $"It was stopped after {run.MaxTurns} turns without finishing.");
+      return false;
+    }
+    // Its record says so on the line that ends it (`TookLastWords`).
+    run.Wrapping = true;
+    AskForLastWords(run);
+  }
   run.Turn = run.Turn + 1;
   return true;
+}
+
+/// ⭐ THE LAST CALL'S QUESTION: answer now, in words, with what you have. Said after the last tool answers — in the
+/// same message, so the turns stay the user's and the model's in turn.
+void AskForLastWords(AgentRun run) {
+  var why = run.WrapUp ? $"{run.Refused} of your tool calls have been refused, so this work goes no further."
+                       : $"This work has taken the {run.MaxTurns} turns it may.";
+  var ask = why + " Do not call a tool: answer now, in words, with what you have found so far, and say what is left undone.";
+  var at = run.Messages.Count - 1;
+  if (at >= 0 && run.Messages[at].Role == "user") {
+    var last = run.Messages[at];
+    List<LlmContentBlock> content = [];
+    foreach (var b in last.Content) { content.Add(b); }
+    content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = ask });
+    run.Messages[at] = new LlmMessage { Role = "user", Content = content, CacheBreakpoint = last.CacheBreakpoint };
+  } else {
+    run.Messages.Add(UserSays(ask));
+  }
+}
+
+/// ⭐ THE LAST ANSWER, IN WORDS: no tool it asked for runs. A job that answers in words is done with what it said, and
+/// says it reached its limit; a typed job — whose result the words are not — is stopped, its problem naming the limit
+/// and what the model said last.
+void TookLastWords(AgentRun run, LlmResponse response) {
+  run.LimitReached = true;
+  var text = TextOf(response);
+  var why = run.WrapUp ? $"{run.Refused} of its tool calls were refused" : $"it had taken the {run.MaxTurns} turns it may";
+  if (!run.Typed && text.Trim() != "") {
+    run.Text = text;
+    run.ResultJson = JsonSerializer.Serialize(text);
+    End(run, AgentTaskStatus.Done, $"It answered with what it had, because {why}.");
+    return;
+  }
+  var problem = run.WrapUp ? $"It went in circles: {run.Refused} of its tool calls were refused."
+                           : $"It was stopped after {run.MaxTurns} turns without finishing.";
+  if (text.Trim() != "") { run.Text = text; problem = problem + " What it said last: " + Clipped(text.Trim(), 2000); }
+  End(run, run.WrapUp ? AgentTaskStatus.Failed : AgentTaskStatus.Stopped, problem);
+}
+
+/// ⭐ A CALL THE WORK REFUSES, AND GOES ON (`StopWhen`): the same call again, a call past the work's most, a call past one
+/// tool's most. Null: it may run. Every call is counted, refused or not.
+string? RefusalOf(AgentRun run, string name, string action, string input) {
+  var key = name + " " + input;
+  var same = 1;
+  var ofThis = 1;
+  foreach (var made in run.Calls) {
+    if (made == key) { same = same + 1; }
+    if (made.StartsWith(name + " ")) { ofThis = ofThis + 1; }
+  }
+  var all = run.Calls.Count + 1;
+  run.Calls.Add(key);
+  if (run.SameCall > 0 && same >= run.SameCall) {
+    return $"Refused: you made this very call {same - 1} times already, and it did not run again. Go on with what it answered.";
+  }
+  if (run.MostToolCalls > 0 && all > run.MostToolCalls) {
+    return $"Refused: this work makes at most {run.MostToolCalls} tool calls, and it did not run. Answer with what you have.";
+  }
+  foreach (var cap in run.ToolCaps) {
+    if (cap.Action == action && ofThis > cap.Most) {
+      return $"Refused: this work calls {BareName(action)} at most {cap.Most} times, and it did not run. Go on with what it answered.";
+    }
+  }
+  return null;
+}
+
+/// The call was refused: on the record, and counted. At the ceiling (`MostRefused`) the work asks for nothing more —
+/// its next call is its last, in words; or, with that off, it fails as going in circles.
+void Refused(AgentRun run, string tool, string input, string why) {
+  run.Refused = run.Refused + 1;
+  Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = tool, PayloadJson = input,
+    Summary = $"It asked for {BareName(tool)}, and the call was refused and did not run: {why}" });
+  if (run.Refused < run.MostRefused) { return; }
+  if (run.LastWords) { run.WrapUp = true; return; }
+  End(run, AgentTaskStatus.Failed, $"It went in circles: {run.Refused} of its tool calls were refused.");
 }
 
 /// Somebody called the work off while the model was answering: none of the tools it asked for runs.
@@ -402,15 +661,45 @@ bool EndedMeanwhile(AgentRun run) {
 
 /// The request for this turn. Past the skill's threshold, the results of older tool calls are cleared to a line
 /// each — the calls themselves stay, so the model still knows what it did.
+///
+/// ⭐ THE CACHE BREAKPOINTS, at most four, in the provider's order: one at the end of each cacheable system tier (the
+/// kit's `AgentLevel` one, and the app's `EntityLevel` one when it gives one), the app's own on its messages — then, with
+/// what is left, one on this round's tool results (each round moves it on, so a tool loop reads its earlier rounds from
+/// the cache) and last one after the tools, which the system's own breakpoint already covers.
+///
+/// ⭐ EFFORT AND THE PROVIDER'S WEB TOOLS, on every call: as the work's needs say (`ModelNeeds.Effort`, `ServerTools`).
+/// SECURITY-INVARIANT(agents-provider-web-tools-are-judged-on-every-call): the web tools go out on the request each call
+/// makes through `Llm.Complete` / `Llm.Stream` — never past them — so the organization's lock and domain list
+/// (`llm-provider-web-tools-are-held-to-the-orgs-policy`), the kit's own copy of the request and the reservation of every
+/// use and continuation hold on each round of the work, as on a single call. They are new objects each call, so nothing
+/// the floor writes reaches the work's own needs. Failure mode: a later round of agent work searches the web after the
+/// organization forbade it, or outside its domains, or unreserved. Guarded by tests/rounds.test.osy
+/// `an_org_that_forbids_web_tools_refuses_an_agent_that_offers_them`.
 LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
-  var request = new LlmRequest { SystemSegments = run.System, Messages = run.Messages, CacheTools = true };
+  var request = new LlmRequest { SystemSegments = run.System, Messages = run.Messages };
   foreach (var tool in run.Tools) {
     request.Tools.Add(new LlmToolDefinition { Name = tool.Name, Description = tool.Description, InputSchemaJson = tool.SchemaJson });
   }
   if (needs.MaxTokens > 0) { request.MaxTokens = needs.MaxTokens; }
+  request.Effort = needs.Effort;
+  // The provider's own tools are offered on every call but the last: that one is for words only (below).
+  if (!run.Wrapping) {
+    foreach (var tool in needs.ServerTools) {
+      request.ServerTools.Add(new LlmServerTool { Kind = tool.Kind, MaxUses = tool.MaxUses,
+        AllowedDomains = tool.AllowedDomains.ToList(), BlockedDomains = tool.BlockedDomains.ToList() });
+    }
+  }
   // A typed job ends with a tool call — the hand-back — so the model is held to calling one; while work it handed
   // outside is out, it may also end its turn in words, which is how it waits for that work.
-  if (run.Typed && run.Outside.Count == 0) { request.ToolChoice = LlmToolChoice.Any; }
+  // ⚑ NOT WITH EFFORT. A model that thinks refuses a forced tool choice (Anthropic answers 400 to `any` or a named tool
+  // with thinking on, and its newest models with thinking always on refuse it outright), so work that sets
+  // `Needs.Effort` is left to choose (`Auto`): its instructions say to hand the result back by `hand_back`, and an
+  // answer in words is sent back with that (`AnsweredInWords`) and counted like any miss.
+  // ⚑ ITS LAST CALL, once its turns are spent, may call nothing: `None`, and no provider tool is offered at all, so no
+  // search runs and none is reserved. The app's own tools stay declared: the conversation holds their calls and
+  // results, which a provider reads only against the tools they name.
+  if (run.Wrapping) { request.ToolChoice = LlmToolChoice.None; }
+  else if (run.Typed && run.Outside.Count == 0 && needs.Effort == null) { request.ToolChoice = LlmToolChoice.Any; }
   if (run.ClearPast > 0 && EstimateTokens(request) > run.ClearPast) {
     var keep = run.Messages.Count - 4;
     var index = 0;
@@ -425,6 +714,21 @@ LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
       index = index + 1;
     }
   }
+  var free = MostCacheBreakpoints - TierBreakpoints(run.System) - MarkedMessages(run.Messages);
+  if (free > 0 && run.Messages.Count > 0) {
+    var last = run.Messages[run.Messages.Count - 1];
+    var results = last.Role == "user" && !last.CacheBreakpoint && last.Content.Any(b => b.Kind == LlmBlockKind.ToolResult);
+    if (results) {
+      // A copy of the list with the last message marked: what the work keeps is not changed, so last round's mark does
+      // not stay behind and use a breakpoint every round.
+      List<LlmMessage> sent = [];
+      foreach (var m in run.Messages) { sent.Add(m); }
+      sent[sent.Count - 1] = new LlmMessage { Role = last.Role, Content = last.Content, CacheBreakpoint = true };
+      request.Messages = sent;
+      free = free - 1;
+    }
+  }
+  request.CacheTools = free > 0;
   return request;
 }
 
@@ -562,16 +866,13 @@ LlmContentBlock RunTool(AgentRun run, SkillBase skill, LlmContentBlock asked) {
     return back;
   }
 
-  // Going in circles: the same call with the same arguments, again and again.
-  var key = tool!.Name + " " + input;
-  var same = 1;
-  foreach (var made in run.Calls) { if (made == key) { same = same + 1; } }
-  run.Calls.Add(key);
-  if (same >= run.SameCall) {
-    Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = tool!.Action, Summary = $"It asked for {BareName(tool!.Action)} with the same arguments a {Ordinal(same)} time.", PayloadJson = input });
-    End(run, AgentTaskStatus.Failed, $"It went in circles: it asked for {BareName(tool!.Action)} with the same arguments {same} times.");
+  // Going in circles — the same call with the same arguments again — or past a most the skill sets: refused, and the
+  // model is told why in the call's answer; the work goes on.
+  var refusal = RefusalOf(run, tool!.Name, tool!.Action, input);
+  if (refusal != null) {
+    Refused(run, tool!.Action, input, refusal!);
     back.IsError = true;
-    back.ResultJson = JsonSerializer.Serialize("Stopped.");
+    back.ResultJson = JsonSerializer.Serialize(refusal!);
     return back;
   }
 
@@ -996,7 +1297,7 @@ class TurnAnswer {
 /// the app's kept the request from the model. The work has then ended.
 TurnAsk? NextAsk(AgentRun run, SkillBase skill) {
   if (!NextTurn(run)) { return null; }
-  var needs = skill.Needs;
+  var needs = NeedsOf(run, skill);
   var request = RequestOf(run, needs);
   var refused = GuardBeforeModel(run, request);
   if (refused != null) { End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + refused!.Why); return null; }
@@ -1019,6 +1320,14 @@ async Task<TurnAnswer> AskTheModel(TurnAsk ask) {
     answer.Refusal = "No model would take it: " + e.Message;
   } catch (ExternalServiceException e) {
     answer.Refusal = "The model could not be reached: " + e.Message;
+  } catch (Exception e) when (e.Type == "PolicyRefused") {
+    // The organization's policy, as the call left — a web tool it forbids since the work started. Nothing was sent.
+    answer.Refusal = "Your organization's policy refused the call: " + e.Message;
+  } catch (Exception e) when (e.Type == "ArgumentException" || e.Type == "ValidationException") {
+    // ⭐ REFUSED BEFORE SENDING: the LLM kit's or the provider's own check of what the request holds (a block the
+    // provider would not take back, a request not of its shape). Nothing was sent; the work ends `Failed` with the
+    // reason, and the refusal never escapes the loop. The same catch is in `StreamWork` and `AskWhileDrafting`.
+    answer.Refusal = "The call was refused before it was sent: " + e.Message;
   }
   return answer;
 }
@@ -1042,6 +1351,7 @@ bool Took(AgentRun run, SkillBase skill, TurnAnswer answer) {
     return false;
   }
   Answered(run, result.Response, result.Model, result.RouteRule, result.Call, result.CostMicros, result.Attempts);
+  if (run.Wrapping) { TookLastWords(run, result.Response); return false; }
   var asked = AskedFor(result.Response);
   if (asked.Count == 0) {
     // Work it handed outside is still out: ending the turn is how the work waits for it — except a conversation's
@@ -1120,9 +1430,37 @@ void DriveWork(AgentRun run, SkillBase skill) {
   }
 }
 
+/// ⭐ A STREAMED ANSWER'S CLOSING EVENT: its counts, and — from a provider that hands it (`MessageComplete.Content`) — the
+/// whole answer as it came, which is the model's next message as it stands: its thinking with its signature, its own
+/// tools' calls and results, the sources its text cites. True: `response.Content` is that answer, and nothing built
+/// from the events is added to it. False (a provider that hands none): the caller builds the message from the events.
+///
+/// SECURITY-INVARIANT(agents-provider-blocks-go-back-only-in-the-models-turn): a block a provider made (one of its
+/// kinds — thinking, its own tool's call or result — or carrying its JSON or citations) is accepted into the work's
+/// conversation only in the model's (`assistant`) turn: from the provider's answer here and in `Answered`, and from the
+/// app only in an `assistant` message of its brief, of a provider kind and shaped as one (`RequireAppBrief`,
+/// `MalformedProviderBlock`); the provider kit allows back only the types it makes. Failure mode: a
+/// rebuilt answer drops a thinking block or a search result, and the next turn is refused by the provider or answers
+/// without what it found; or a block lands in a user turn. It enforces the role and the kind, never that a block is
+/// the provider's own (that is the provider's signature check). Guarded by tests/rounds.test.osy
+/// `thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns` and
+/// `a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts`.
+bool TookClosing(LlmResponse response, LlmStreamEvent e) {
+  response.StopReason = e.StopReason;
+  response.InputTokens = e.InputTokens;
+  response.OutputTokens = e.OutputTokens;
+  response.CacheReadTokens = e.CacheReadTokens;
+  response.CacheCreationTokens = e.CacheCreationTokens;
+  response.WebSearches = e.WebSearches;
+  response.WebFetches = e.WebFetches;
+  if (e.Content.Count == 0) { return false; }
+  response.Content = e.Content;
+  return true;
+}
+
 /// The same work, with the answer handed on as it arrives.
 stream<AgentSignal> StreamWork(AgentRun run, SkillBase skill) {
-  var needs = skill.Needs;
+  var needs = NeedsOf(run, skill);
   while (NextTurn(run)) {
     var response = new LlmResponse();
     var model = "";
@@ -1134,6 +1472,7 @@ stream<AgentSignal> StreamWork(AgentRun run, SkillBase skill) {
     LlmContentBlock? building = null;
     var refusal = "";
     var refusedAs = AgentTaskStatus.Failed;
+    var whole = false;
     var request = RequestOf(run, needs);
     var kept = GuardBeforeModel(run, request);
     if (kept != null) { End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + kept!.Why); break; }
@@ -1154,11 +1493,7 @@ stream<AgentSignal> StreamWork(AgentRun run, SkillBase skill) {
             building = null;
           }
         } else if (e.Kind == LlmStreamEventKind.MessageComplete) {
-          response.StopReason = e.StopReason;
-          response.InputTokens = e.InputTokens;
-          response.OutputTokens = e.OutputTokens;
-          response.CacheReadTokens = e.CacheReadTokens;
-          response.CacheCreationTokens = e.CacheCreationTokens;
+          whole = TookClosing(response, e);
           model = e.Model;
           rule = e.RouteRule;
           call = e.Call;
@@ -1173,12 +1508,16 @@ stream<AgentSignal> StreamWork(AgentRun run, SkillBase skill) {
       refusal = "No model would take it: " + e.Message;
     } catch (ExternalServiceException e) {
       refusal = "The model could not be reached: " + e.Message;
+    } catch (Exception e) when (e.Type == "PolicyRefused") {
+      refusal = "Your organization's policy refused the call: " + e.Message;
+    } catch (Exception e) when (e.Type == "ArgumentException" || e.Type == "ValidationException") {
+      refusal = "The call was refused before it was sent: " + e.Message;
     }
     if (!served) {
       End(run, refusedAs, refusal == "" ? "The model's answer ended without its closing event." : refusal);
       break;
     }
-    if (text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); }
+    if (!whole && text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); }
     // A streamed answer has been shown as it arrived; a guard here still keeps it from being acted on.
     var dropped = GuardAfterModel(run, response);
     if (dropped != null) {
@@ -1188,6 +1527,7 @@ stream<AgentSignal> StreamWork(AgentRun run, SkillBase skill) {
       break;
     }
     Answered(run, response, model, rule, call, cost, 1);
+    if (run.Wrapping) { TookLastWords(run, response); break; }
     var asked = AskedFor(response);
     if (asked.Count == 0) {
       if (run.Outside.Count > 0 && run.Conversation == null) {

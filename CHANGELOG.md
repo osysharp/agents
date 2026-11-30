@@ -1,5 +1,24 @@
 # Osysharp.Agents — changes
 
+## 2.27.0
+- A skill gives its own system tiers and starting messages (`SystemFor(input)`, `MessagesFor(input)`); a conversation
+  takes them as `Ask(turns, system)` / `Stream(turns, system)`, a turn marked with `AgentTurn.CacheBreakpoint`. Tiers go
+  after the kit's own, most stable first, and at most four cache breakpoints are used in all: too many marks, a tier out
+  of order or a provider block outside an assistant message are refused before the work starts. Each round's tool
+  results are marked for the cache with what is left. Handed-on and on-demand work start from the same tiers.
+- When the turns run out the model is asked once more, with no tool, for what it has (`StopWhen.LastTurnInWords`, on by
+  default): word work ends `Done` with `LimitReached`; typed work `Stopped`, naming the limit and what it said last.
+- A repeated call (`SameCall`), one past `MostToolCalls` or a tool's own most (`PerTool`, `ToolCallLimit.Of`) is refused
+  as that call's tool result and the work goes on, up to `MostRefused` (5) refusals; before, the first repeat ended the
+  work as `Failed`.
+- `ModelNeeds.Effort` and `ModelNeeds.ServerTools` on an agent or a skill go out on every call of its work; a streamed
+  answer goes back whole (`MessageComplete.Content`: thinking, web searches, citations). Work offering a web tool the
+  organization forbids is refused before it starts (`PolicyRefused`); one refused mid-work ends `Failed`. An agent's
+  `Needs` is now used for its conversations. A typed job with `Effort` is not forced to call a tool (thinking models
+  refuse that); the last call at the turn limit offers no web tool; a brief's provider blocks are checked before the work
+  starts, and a call refused as it leaves ends the work `Failed` with the reason instead of escaping. Needs Osysharp.Llm
+  3.10.0.
+
 ## 2.13.1
 - A refusal that comes from the app's own rules says so, naming the rules and the account they were asked about:
   proposing an instruction outright, from somebody else's correction or for one other person ("Whoever the app's

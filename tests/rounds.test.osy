@@ -1,0 +1,271 @@
+// Osysharp.Agents — the rounds of a piece of work (PLATFORM-912, PLATFORM-903). The app's own system tiers and cache
+// breakpoints go out in the provider's order, never more than four; the provider's thinking, its web search and the
+// sources its text cites go back as they came, turn after turn; effort and web tools go out on every call and the
+// organization's policy judges each one; when the turns run out the last answer is in words and says so; and a call made
+// again is refused back to the model, which goes on.
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+using Packhouse.Testing;
+using Packhouse;
+
+[TestFixture]
+void RoundsYard() {
+  Yard();
+  var dana = Person.Single(p => p.Email == "dana@packhouse.example");
+  new AgentSeat { Agent = "Packhouse.Researcher", Sponsor = dana };
+  new AgentSeat { Agent = "Packhouse.Archivist", Sponsor = dana };
+}
+
+
+/// Which round a request is: how many answers of the model it carries, plus one.
+int RoundOf(LlmRequest request) { return request.Messages.Count(m => m.Role == "assistant") + 1; }
+
+/// What was noted as `what` on round `round`.
+string NotedOn(string what, int round) { return Heard.Single(h => h.What == what + " " + round.ToString()).About; }
+
+// ── 912 A1: the app's tiers and breakpoints ─────────────────────────────────────────────────────────────────────────
+
+/// ⭐ The archivist's skill gives its own standing prompt (AgentLevel) and the crate's file (EntityLevel), and marks the
+/// earlier turn for the cache. Both rounds carry the kit's tiers first, then the app's in its order; the app's mark stays
+/// where it was put; the round of tool results is marked as it is sent, and with four breakpoints taken (two tiers, the
+/// app's mark, the round) the tools are not marked. A skill that marks more than is left is refused before it starts.
+[Test(RoundsYard)]
+[runas(Ada)]
+void the_request_carries_the_apps_tiers_and_breakpoints_in_order() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    // The brief carries one answer of the model's already: the earlier turn.
+    var round = RoundOf(request) - 1;
+    NoteLayout(request, "layout " + round.ToString());
+    return round == 1 ? Says.Tool(Actions.Of(Weigh), WeighArg(crate)) : Says.Words("A-1, 12.5 kg: it came in wet.");
+  });
+
+  var outcome = NoteOn(crate);
+
+  Assert.True(outcome.Done);
+  Assert.Equal("A-1, 12.5 kg: it came in wet.", outcome.Result);
+  var file = CrateFile(crate);
+  Assert.Equal($"AgentLevel,AgentLevel,AgentLevel,EntityLevel | 0,1,0 | tools yes | {file}", NotedOn("layout", 1));
+  Assert.Equal($"AgentLevel,AgentLevel,AgentLevel,EntityLevel | 0,1,0,0,1 | tools no | {file}", NotedOn("layout", 2));
+  // What the work keeps is not marked: next round's mark moves on, and never piles up.
+  Assert.Equal(["Weigh"], Trajectory.Of(outcome.Task));
+
+  var refused = OverMarkedOn(crate);
+  Assert.Equal("ValidationException|OverMarked marks 3 messages for the cache, and a request carries at most 4 cache "
+    + "breakpoints: its system tiers take 2, so at most 2 messages may be marked.", refused);
+  Assert.Equal(1, AgentTask.Count());
+}
+
+// ── 912 A4: the last answer, in words ───────────────────────────────────────────────────────────────────────────────
+
+/// ⭐ The skill allows three turns, and the model keeps looking things up. When they are spent it is asked once more —
+/// offered no tool, told the limit and asked for what it has — and that answer is the reply: done, saying the limit was
+/// reached, never a bare "stopped".
+[Test(RoundsYard)]
+[runas(Ada)]
+void when_the_turns_run_out_the_last_answer_is_in_words_and_names_the_limit() {
+  var script = AgentScript.Of(
+    Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"a\"}"), Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"b\"}"),
+    Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"c\"}"), Says.Words("Nobody named a, b or c brought anything."));
+  ScriptedAnswer.Stub((model, request) => {
+    NoteLastAsk(request, "choice " + RoundOf(request).ToString());
+    return script.Answer(model, request);
+  });
+
+  var outcome = Describe("anyone");
+
+  Assert.Equal(AgentTaskStatus.Done, outcome.Status);
+  Assert.True(outcome.LimitReached);
+  Assert.Equal("Nobody named a, b or c brought anything.", outcome.Result);
+  var receipt = AgentTask.Single();
+  Assert.Equal("It answered with what it had, because it had taken the 3 turns it may.", receipt.Outcome);
+  Assert.Equal(4, receipt.ModelCalls);
+  Assert.Equal(3, receipt.ToolCalls);
+  Assert.StartsWith("Auto | ", NotedOn("choice", 3));
+  Assert.Equal("None | This work has taken the 3 turns it may. Do not call a tool: answer now, in words, with what you have "
+    + "found so far, and say what is left undone.", NotedOn("choice", 4));
+  Background.Settle();
+  Assert.Equal(0, Heard.Count(h => h.What == "stopped"));
+}
+
+// ── 912 A5: a call made again is refused, and the work goes on ──────────────────────────────────────────────────────
+
+/// ⭐ The inspector weighs the same crate a third time. That call does not run: the model is told why in the call's own
+/// answer, goes on, and hands back its grade — the work is done, not failed.
+[Test(RoundsYard)]
+[runas(Ada)]
+void a_repeated_call_is_refused_and_the_work_goes_on_to_finish() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  var again = Says.Tool(Actions.Of(Weigh), WeighArg(crate));
+  var script = AgentScript.Of(again, again, again, Says.HandBack(new Grade { Score = 7, Finding = "12.5 kg, sound." }));
+  ScriptedAnswer.Stub((model, request) => { NoteLastResult(request, "result " + RoundOf(request).ToString()); return script.Answer(model, request); });
+
+  var outcome = Inspect(crate);
+
+  Assert.True(outcome.Done);
+  Assert.Equal(7, outcome.Result.Score);
+  // The third weighing did not run, and the model read why.
+  Assert.Equal(2, AgentTask.Single().ToolCalls);
+  Assert.Equal("error: \"Refused: you made this very call 2 times already, and it did not run again. Go on with what it answered.\"",
+    NotedOn("result", 4));
+  Assert.True(Trajectory.Said(outcome.Task).Any(l => l.StartsWith("It asked for Weigh, and the call was refused and did not run")));
+}
+
+// ── 903: thinking, web search and effort through the agent loop ─────────────────────────────────────────────────────
+
+const string Thought = "{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"EqoBCkYIBRgCKkB+sealed==\"}";
+const string Searched = "{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{\"query\":\"A-1 grower\"}}";
+const string Found = "{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[{\"type\":\"web_search_result\",\"url\":\"https://growers.example/ada\",\"title\":\"Ada's farm\",\"encrypted_content\":\"Eq0+opaque/bytes==\"}]}";
+const string Cited = "[{\"type\":\"web_search_result_location\",\"url\":\"https://growers.example/ada\",\"title\":\"Ada's farm\",\"encrypted_index\":\"Eo8=\",\"cited_text\":\"Ada grows plums.\"}]";
+
+/// The researcher's first answer: it thinks, searches the web, says what it found citing it, and asks to weigh the crate.
+LlmResponse ThinksSearchesAndWeighs(Crate crate) {
+  var said = Says.Tool(Actions.Of(Weigh), WeighArg(crate));
+  said.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.Text, Text = "A-1 is from Ada's farm.", CitationsJson = Cited });
+  said.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.ServerToolResult, ToolUseId = "srvtoolu_1", ToolName = "web_search_tool_result", ProviderJson = Found });
+  said.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.ServerToolUse, ToolUseId = "srvtoolu_1", ToolName = "web_search", InputJson = "{\"query\":\"A-1 grower\"}", ProviderJson = Searched });
+  said.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.Thinking, Text = "", ProviderJson = Thought });
+  said.WebSearches = 1;
+  return said;
+}
+
+/// ⭐ Streamed: the researcher thinks, searches the web and asks for a tool in one answer. The next round sends that
+/// answer back exactly as the provider made it — the thinking with its signature, the search and what it found, the
+/// text with its citations, the tool call — and both rounds ask for the agent's effort and its web search, held to its
+/// domain.
+[Test(RoundsYard)]
+[runas(Ada)]
+void thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  var script = AgentScript.Of(ThinksSearchesAndWeighs(crate), Says.Words("A-1 weighs 12.5 kg, from Ada's farm."));
+  ScriptedAnswer.Stub((model, request) => {
+    NoteSentBack(request, RoundOf(request).ToString());
+    return script.Answer(model, request);
+  });
+
+  var seen = WatchResearcher("What is known of A-1?");
+
+  Assert.Equal(["text:A-1 is from Ada's farm.", "ToolStarted:Weigh", "ToolFinished:Weigh", "text:A-1 weighs 12.5 kg, from Ada's farm.",
+                "done:Done:A-1 weighs 12.5 kg, from Ada's farm."], seen);
+  Assert.Equal("", NotedOn("sent back", 1));
+  Assert.Equal($"Thinking={Thought} ;; ServerToolUse={Searched} ;; ServerToolResult={Found} ;; Text={Cited} ;; ToolUse=",
+    NotedOn("sent back", 2));
+  Assert.Equal("High | WebSearch:2:growers.example", NotedOn("asks for", 1));
+  Assert.Equal("High | WebSearch:2:growers.example", NotedOn("asks for", 2));
+}
+
+/// ⭐ An organization that forbids the provider's web tools refuses work that would offer them before anything is
+/// written or sent. And a work under way when it forbids them is refused at its next call, which never leaves.
+[Test(RoundsYard)]
+[runas(Ada)]
+void an_org_that_forbids_web_tools_refuses_an_agent_that_offers_them() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  // Allowed while more rows say so than say otherwise.
+  ProviderWebToolsInForce.Stub(() => Heard.Count(h => h.What == "allowed") > Heard.Count(h => h.What == "forbidden"));
+  var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), WeighArg(crate)), Says.Words("Never said."));
+  ScriptedAnswer.Stub((model, request) => {
+    new Heard { What = "asked", About = "" };
+    // While the model answers its first round, the organization switches web tools off.
+    new Heard { What = "forbidden", About = "" };
+    return script.Answer(model, request);
+  });
+
+  var refusal = "PolicyRefused|This app tried to use the setting `Osysharp.Llm.LlmSetup.ProviderWebTools` in a way your "
+    + "organization's policy does not allow.";
+  Assert.Equal(refusal, ResearcherRefusalOf("What is known of A-1?"));
+  Assert.Equal(0, AgentTask.Count());
+  Assert.Equal(0, Heard.Count(h => h.What == "asked"));
+
+  new Heard { What = "allowed", About = "" };
+  var reply = await Agents.Of<Researcher>().Ask("What is known of A-1?");
+  Assert.Equal(AgentTaskStatus.Failed, reply.Status);
+  Assert.Equal("Your organization's policy refused the call: " + refusal.Substring("PolicyRefused|".Length), reply.Problem);
+  Assert.Equal(1, Heard.Count(h => h.What == "asked"));
+  Assert.Equal(1, AgentTask.Single().ModelCalls);
+}
+
+/// Ask the researcher: its answer, or the refusal's type and sentence.
+[SuppressWarning("observability-catch-without-log")]
+string ResearcherRefusalOf(string question) {
+  try { return (await Agents.Of<Researcher>().Ask(question)).Text; }
+  catch (Exception e) { return e.Type + "|" + e.Message; }
+}
+
+// ── after the review: forced tool choice and thinking, the last call's tools, a provider block's shape ────────────────
+
+/// ⭐ A typed job with effort is not forced to call a tool: a model that thinks refuses a forced tool choice. It is left to
+/// choose, told by its instructions to hand the result back; an answer in words is sent back with that, and it goes on.
+[Test(RoundsYard)]
+[runas(Ada)]
+void a_typed_skill_with_effort_chooses_its_tools_and_is_held_to_handing_back() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  var script = AgentScript.Of(Says.Words("It looks firm."), Says.HandBack(new Grade { Score = 7 }));
+  ScriptedAnswer.Stub((model, request) => {
+    NoteLastAsk(request, "choice " + RoundOf(request).ToString());
+    return script.Answer(model, request);
+  });
+
+  var outcome = await Agents.Of<Researcher>().Do(new GradeHard(), crate);
+
+  Assert.True(outcome.Done);
+  Assert.Equal(7, outcome.Result.Score);
+  Assert.StartsWith("Auto | ", NotedOn("choice", 1));
+  Assert.Equal("Auto | The result was not handed back: call `hand_back` with it.", NotedOn("choice", 2));
+}
+
+/// ⭐ The last call, once the turns are spent, offers no tool of the provider's: no web search can run, and none is
+/// reserved. The app's own tools stay declared with the choice `None` (the conversation holds their calls).
+[Test(RoundsYard)]
+[runas(Ada)]
+void the_last_call_offers_none_of_the_providers_tools() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), WeighArg(crate)), Says.Words("A-1 weighs 12.5 kg; nothing else is known."));
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundOf(request);
+    NoteSentBack(request, round.ToString());
+    NoteLastAsk(request, "choice " + round.ToString());
+    return script.Answer(model, request);
+  });
+
+  var outcome = await Agents.Of<Researcher>().Do(new LookUpBriefly(), "What is known of A-1?");
+
+  Assert.True(outcome.Done);
+  Assert.True(outcome.LimitReached);
+  Assert.Equal("High | WebSearch:2:growers.example", NotedOn("asks for", 1));
+  Assert.Equal("High | ", NotedOn("asks for", 2));
+  Assert.StartsWith("None | ", NotedOn("choice", 2));
+}
+
+/// ⭐ A provider's block the app wrote itself — a thinking block with none of the provider's own JSON — is refused
+/// before the work starts, with what to change: no receipt, no call.
+[Test(RoundsYard)]
+[runas(Ada)]
+void a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts() {
+  ScriptedAnswer.Stub((model, request) => {
+    new Heard { What = "asked", About = "" };
+    return Says.Words("Wet.");
+  });
+
+  Assert.Equal("ValidationException|ForgedThought starts its work with a Thinking block that has none of the provider's own JSON "
+    + "(`ProviderJson`). A block a provider made goes back exactly as the provider handed it out: copy it from the answer "
+    + "(`response.Content`), never write one.", ForgedThoughtOn(Crate.Single(c => c.Code == "A-1")));
+  Assert.Equal(0, AgentTask.Count());
+  Assert.Equal(0, Heard.Count(h => h.What == "asked"));
+}
+
+/// ⭐ A call the LLM kit or the provider's kit refuses as it leaves — for what the request holds — ends the work as
+/// `Failed` with the reason, asked or streamed; the refusal never escapes the loop.
+[Test(RoundsYard)]
+[runas(Ada)]
+void a_call_refused_as_it_leaves_ends_the_work_failed_with_its_reason() {
+  var why = "A Thinking block cannot go back to Anthropic as `text`. Nothing was sent.";
+  ScriptedAnswer.Stub((model, request) => RefusedAsItLeaves(why));
+
+  var outcome = await Agents.Of<Researcher>().Do(new LookUpBriefly(), "What is known of A-1?");
+  Assert.Equal(AgentTaskStatus.Failed, outcome.Status);
+  Assert.Equal("The call was refused before it was sent: " + why, outcome.Problem);
+
+  var seen = WatchResearcher("What is known of A-1?");
+  Assert.Equal("done:Failed::The call was refused before it was sent: " + why, seen[seen.Count - 1]);
+}

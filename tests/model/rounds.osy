@@ -1,0 +1,150 @@
+// The rounds of a piece of work (PLATFORM-912, PLATFORM-903): the app's own system tiers and cache breakpoints kept in
+// order, the provider's thinking and web search sent back as they came, effort and web tools on every call — held to
+// the organization's policy — a last answer in words when the turns run out, and a repeated call refused.
+namespace Packhouse;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// Looks things up about a crate on the growers' own site — the provider's web search — and thinks hard about it.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Researcher : Agent {
+  public static Person Principal => new Person { Email = "researcher@packhouse.example", DisplayName = "Researcher" };
+  public override string Purpose => "You find out what is known about a grower's fruit.";
+  public override List<SkillBase> Skills => [new LookUpCrate(), new GradeHard(), new LookUpBriefly()];
+  public override ModelNeeds Needs => new ModelNeeds {
+    Kind = LlmTaskKind.Converse, Latency = LlmLatencySensitivity.Interactive, Effort = LlmEffort.High,
+    ServerTools = [ new LlmServerTool { Kind = LlmServerToolKind.WebSearch, MaxUses = 2, AllowedDomains = ["growers.example"] } ],
+  };
+}
+
+/// What the researcher does: weigh, look up, say.
+public class LookUpCrate : Skill<string, string> {
+  public override string Description => "Say what is known about a crate.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh)];
+}
+
+/// A typed job the researcher thinks hard about: it hands a grade back, with the agent's effort and web search.
+public class GradeHard : Skill<Crate, Grade> {
+  public override string Description => "Grade a crate, thinking it through.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh)];
+  public override string Brief(Crate c) => "Grade crate " + c.Code + ".";
+}
+
+/// A look-up with one turn: its last answer, in words, comes on the call after it.
+public class LookUpBriefly : Skill<string, string> {
+  public override string Description => "Say briefly what is known about a crate.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh)];
+  public override StopWhen Stop => new StopWhen { MaxTurns = 1 };
+}
+
+/// Keeps the packhouse's notes on each crate: the app gives it its own standing prompt and the crate's file, and the
+/// conversation so far, each marked for the provider's cache.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Archivist : Agent {
+  public static Person Principal => new Person { Email = "archivist@packhouse.example", DisplayName = "Archivist" };
+  public override string Purpose => "You keep the packhouse's notes.";
+  public override List<SkillBase> Skills => [new NoteCrate(), new OverMarked(), new ForgedThought()];
+}
+
+/// The packhouse's standing prompt, and a crate's file — what does not change from one note to the next.
+public string HousePrompt() { return "Notes are one paragraph, in plain words."; }
+public string CrateFile(Crate c) { return $"Crate {c.Code}: {c.Kilos} kg, brought by {c.Grower.Email}."; }
+
+/// A note on one crate, written from its file and what was said about it before.
+public class NoteCrate : Skill<Crate, string> {
+  public override string Description => "Write the note on a crate.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh)];
+  public override StopWhen Stop => new StopWhen { ClearResultsPast = 0 };
+  public override List<LlmSystemSegment> SystemFor(Crate c) => [
+    new LlmSystemSegment { Content = HousePrompt(), Stability = LlmCacheStability.AgentLevel },
+    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.EntityLevel },
+  ];
+  public override List<LlmMessage> MessagesFor(Crate c) => [
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "What did we say of " + c.Code + " before?" } ] },
+    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "That it came in wet." } ], CacheBreakpoint = true },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Write its note now." } ] },
+  ];
+}
+
+/// A skill that marks more of its messages for the cache than a request can carry.
+public class OverMarked : Skill<Crate, string> {
+  public override string Description => "Write the note on a crate, marking every message.";
+  public override List<LlmSystemSegment> SystemFor(Crate c) => [
+    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.EntityLevel },
+  ];
+  public override List<LlmMessage> MessagesFor(Crate c) => [
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "One." } ], CacheBreakpoint = true },
+    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "Two." } ], CacheBreakpoint = true },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Three." } ], CacheBreakpoint = true },
+  ];
+}
+
+/// A skill whose brief carries a thinking block the app wrote itself — with none of the provider's own JSON.
+public class ForgedThought : Skill<Crate, string> {
+  public override string Description => "Write the note on a crate, from a thought nobody had.";
+  public override List<LlmMessage> MessagesFor(Crate c) => [
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "What do you think of " + c.Code + "?" } ] },
+    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Kind = LlmBlockKind.Thinking, Text = "It is wet." } ] },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Write its note." } ] },
+  ];
+}
+
+/// The same, by the skill whose brief carries a thought it made up: what it was refused, or "ran".
+[SuppressWarning("observability-catch-without-log")]
+public string ForgedThoughtOn(Crate crate) {
+  try { await Agents.Of<Archivist>().Do(new ForgedThought(), crate); return "ran"; }
+  catch (Exception e) { return e.Type + "|" + e.Message; }
+}
+
+/// What a provider's own check answers when it will not take a request back: nothing is sent.
+public LlmResponse RefusedAsItLeaves(string why) { throw new ArgumentException(why); }
+
+/// Note how a request is laid out for the cache: its system tiers in order, which messages are marked, and whether the
+/// tools are.
+public void NoteLayout(LlmRequest request, string what) {
+  var tiers = string.Join(",", request.SystemSegments.Select(s => s.Stability.ToString()));
+  var marks = string.Join(",", request.Messages.Select(m => m.CacheBreakpoint ? "1" : "0"));
+  var last = request.SystemSegments.Count == 0 ? "" : request.SystemSegments[request.SystemSegments.Count - 1].Content;
+  new Heard { What = what, About = $"{tiers} | {marks} | tools {(request.CacheTools ? "yes" : "no")} | {last}" };
+}
+
+/// Note what a request sends back of the model's own turns, block by block — each block the provider made, as it came —
+/// and the effort and web tools it asks for.
+public void NoteSentBack(LlmRequest request, string round) {
+  List<string> made = [];
+  foreach (var m in request.Messages) {
+    if (m.Role != "assistant") { continue; }
+    foreach (var b in m.Content) { made.Add(b.Kind.ToString() + "=" + (b.ProviderJson ?? b.CitationsJson ?? b.Text ?? "")); }
+  }
+  new Heard { What = "sent back " + round, About = string.Join(" ;; ", made) };
+  var web = string.Join(",", request.ServerTools.Select(t => t.Kind.ToString() + ":" + t.MaxUses.ToString() + ":" + string.Join("+", t.AllowedDomains)));
+  new Heard { What = "asks for " + round, About = (request.Effort == null ? "no effort" : request.Effort!.ToString()) + " | " + web };
+}
+
+/// Note whether a request lets the model call a tool, and the last thing it is told.
+public void NoteLastAsk(LlmRequest request, string what) {
+  new Heard { What = what, About = request.ToolChoice.ToString() + " | " + Scripted.Asked(request) };
+}
+
+/// Ask the researcher, and watch: the signals, as words.
+public List<string> WatchResearcher(string question) {
+  List<string> seen = [];
+  await foreach (var s in Agents.Of<Researcher>().Stream(question)) {
+    if (s.Kind == AgentSignalKind.Text) { seen.Add("text:" + s.Text); }
+    else if (s.Kind == AgentSignalKind.Done) { seen.Add("done:" + s.Reply!.Status.Name + ":" + s.Reply!.Text + (s.Reply!.Problem == "" ? "" : ":" + s.Reply!.Problem)); }
+    else { seen.Add(s.Kind.Name + ":" + s.Tool + (s.Failed ? ":failed" : "")); }
+  }
+  return seen;
+}
+
+/// The archivist's note on a crate.
+public AgentOutcome<string> NoteOn(Crate crate) { return await Agents.Of<Archivist>().Do(new NoteCrate(), crate); }
+
+/// The same, by the skill that marks too many messages: what it was refused, or "ran".
+[SuppressWarning("observability-catch-without-log")]
+public string OverMarkedOn(Crate crate) {
+  try { await Agents.Of<Archivist>().Do(new OverMarked(), crate); return "ran"; }
+  catch (Exception e) { return e.Type + "|" + e.Message; }
+}

@@ -119,7 +119,7 @@ class ChildWork {
   public AgentRun Run;
   public SkillBase Skill;
   public AgentRef Who;
-  public string Brief = "";
+  public WorkBrief Brief;
   public string About = "";
   public WorkAbove Above;
 }
@@ -393,6 +393,17 @@ string BriefAs(AgentRun run, Principal account, SkillBase skill, string inputJso
   runas (Actor.From(account), onBehalfOf: forWhom!.ActsFor, scope: task, readOnly: true) { return skill.BriefHanded(inputJson); }
 }
 
+/// The same, with the skill's own system tiers and messages (`SkillBase.BriefingHanded`): what handed-on work starts
+/// from. Made as the agent, never past the person the work is for, and read-only, exactly as `BriefAs`.
+WorkBrief BriefingAs(AgentRun run, Principal account, SkillBase skill, string inputJson) {
+  var task = AgentTask.Single(t => t.Id == run.Task);
+  var forWhom = AgentWorkFor.FirstOrDefault(w => w.Task == run.Task);
+  if (forWhom == null || forWhom!.ActsFor == null) {
+    runas (Actor.From(account), scope: task, readOnly: true) { return skill.BriefingHanded(inputJson); }
+  }
+  runas (Actor.From(account), onBehalfOf: forWhom!.ActsFor, scope: task, readOnly: true) { return skill.BriefingHanded(inputJson); }
+}
+
 /// What a piece of work is about, as its receipt says.
 [Server, Authorize(UsesAgents), CommitsAlone]
 internal ReceiptAbove ReceiptAboveOf(Guid task) {
@@ -449,14 +460,14 @@ ChildWork? StartChild(AgentRun run, Agent definition, LlmContentBlock asked) {
     NotHandedOn(run, asked, $"This work has handed on the {definition.Delegates.MaxPieces} pieces it may. Go on with what came back.");
     return null;
   }
-  // Going in circles: the same piece, handed on with the same input, again and again.
-  var key = name + " " + input;
-  var same = 1;
-  foreach (var made in run.Calls) { if (made == key) { same = same + 1; } }
-  run.Calls.Add(key);
-  if (same >= run.SameCall) {
+  // Going in circles — the same piece, handed on with the same input, again — or past a most the skill sets: refused,
+  // the model told why in the call's answer, and the work goes on.
+  var refusal = RefusalOf(run, name, handsTo, input);
+  if (refusal != null) {
+    Refused(run, name, input, refusal!);
     TakePending(run, asked.ToolUseId ?? "");
-    End(run, AgentTaskStatus.Failed, $"It went in circles: it handed the same work to {BareName(agent)} {same} times.");
+    run.Answered.Add(new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = asked.ToolUseId, IsError = true,
+      ResultJson = JsonSerializer.Serialize(refusal!) });
     return null;
   }
   // SECURITY-INVARIANT(agents-a-child-is-given-no-more-than-is-left): what this work has left is read from the
@@ -473,9 +484,9 @@ ChildWork? StartChild(AgentRun run, Agent definition, LlmContentBlock asked) {
     try { given = JsonSerializer.Deserialize<Dictionary<string, Json>>(input)["input"].ToString(); }
     catch (Exception e) { NotHandedOn(run, asked, "Write what you hand on as `input`."); return null; }
   }
-  var brief = "";
+  WorkBrief brief;
   try {
-    brief = BriefAs(run, account!, to!.Skill, given);
+    brief = BriefingAs(run, account!, to!.Skill, given);
   } catch (Exception e) {
     NotHandedOn(run, asked, $"{BareName(agent)} cannot be handed that: {e.Message}");
     return null;
@@ -500,11 +511,15 @@ ChildWork? StartChild(AgentRun run, Agent definition, LlmContentBlock asked) {
     Summary = $"It handed {Words(BareName(skill)).ToLower()} to {BareName(agent)}, with at most ${Dollars(most)} to spend." });
   AgentRun child;
   try {
-    child = StartWork(who, to!.Skill, brief, about, null, 1, over);
+    child = StartWork(who, to!.Skill, "", about, null, 1, over, brief);
   } catch (AgentRefused e) {
     NotHandedOn(run, asked, e.Message);
     return null;
   } catch (ValidationException e) {
+    NotHandedOn(run, asked, e.Message);
+    return null;
+  } catch (Exception e) when (e.Type == "PolicyRefused") {
+    // The specialist would offer the provider's web tools, and the organization forbids them.
     NotHandedOn(run, asked, e.Message);
     return null;
   }
@@ -584,7 +599,7 @@ void DriveTogether(List<ChildWork> works) {
 void TryAgain(ChildWork work) {
   if (work.Run.Status != AgentTaskStatus.Failed || work.Run.Attempt >= work.Run.MaxAttempts) { return; }
   try {
-    work.Run = StartWork(work.Who, work.Skill, work.Brief, work.About, work.Run.Task, work.Run.Attempt + 1, work.Above);
+    work.Run = StartWork(work.Who, work.Skill, "", work.About, work.Run.Task, work.Run.Attempt + 1, work.Above, work.Brief);
   } catch (AgentRefused e) {
     // The work above ended meanwhile, or the agent was paused: the failed attempt stands.
   }

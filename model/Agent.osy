@@ -32,7 +32,8 @@ public class Agent {
   public virtual List<SkillBase> Skills => [];
   /// What it may spend.
   public virtual AgentLimits Limits => new AgentLimits();
-  /// What it needs of the model when it is simply asked something (`Ask`, `Stream`). A skill says its own.
+  /// What it needs of the model when it is simply asked something (`Ask`, `Stream`). A skill says its own — and takes
+  /// the agent's `Effort` and `ServerTools` when it says none.
   public virtual ModelNeeds Needs => new ModelNeeds { Kind = LlmTaskKind.Converse, Latency = LlmLatencySensitivity.Interactive };
 
   /// ⭐ WHO IT ASKS WHEN IT IS UNSURE: one of the app's models, by name — a more capable one than does its everyday
@@ -72,6 +73,10 @@ public class AgentOutcome<T> {
   /// The problem, when it did not finish.
   public string Problem = "";
 
+  /// Its turns ran out (or too many of its calls were refused), and it was asked once more for what it had — see
+  /// `StopWhen.LastTurnInWords`. `Problem` names the limit and what the model said last.
+  public bool LimitReached = false;
+
   public bool Done => Status == AgentTaskStatus.Done;
   /// It stopped on a person — a proposal to decide, a question to answer — and goes on when they have. `Task` is its
   /// receipt; its end is told as an event (`AgentTaskFinished`, `AgentTaskFailed`, `AgentTaskStopped`). Inside a
@@ -99,7 +104,7 @@ public class AgentWork<TIn, TOut> {
   public async Task<AgentOutcome<TOut>> Run() {
     DriveWork(State, Skill);
     while (State.Status == AgentTaskStatus.Failed && State.Attempt < State.MaxAttempts) {
-      State = StartWork(Agent, Skill, Skill.Brief(Input), About, State.Task, State.Attempt + 1);
+      State = StartWork(Agent, Skill, "", About, State.Task, State.Attempt + 1, null, new WorkBrief { System = Skill.SystemFor(Input), Messages = Skill.MessagesFor(Input) });
       DriveWork(State, Skill);
     }
     if (State.Status == AgentTaskStatus.Waiting && Workflow.InRun) {
@@ -110,7 +115,8 @@ public class AgentWork<TIn, TOut> {
       if (end.Status == AgentTaskStatus.Done) { held.Result = Skill.Read(end.ResultJson); }
       return held;
     }
-    var outcome = new AgentOutcome<TOut> { Status = State.Status, Task = State.Task, CostMicros = State.SpentMicros, Problem = State.Problem };
+    var outcome = new AgentOutcome<TOut> { Status = State.Status, Task = State.Task, CostMicros = State.SpentMicros, Problem = State.Problem,
+                                           LimitReached = State.LimitReached };
     if (State.Status == AgentTaskStatus.Done) { outcome.Result = Skill.Read(State.ResultJson); }
     return outcome;
   }
@@ -126,6 +132,10 @@ public class AgentTurn {
   public Guid? Delegation;
   public string Problem = "";
   public DateTime? At;
+  /// ⚑ A HINT, as `LlmMessage.CacheBreakpoint`: the provider may cache the conversation up to and including this turn —
+  /// the last of the earlier turns, so the next question reads them from the cache. It takes one of the request's four
+  /// cache breakpoints (see `Skill.MessagesFor`).
+  public bool CacheBreakpoint = false;
 }
 
 /// What an agent answered when it was asked.
@@ -135,6 +145,9 @@ public class AgentReply {
   public Guid Task;
   public long CostMicros = 0;
   public string Problem = "";
+  /// ⭐ ITS TURNS RAN OUT, and `Text` is what it had when it was asked once more, offered no tool (or too many of its
+  /// calls were refused) — `StopWhen.LastTurnInWords`. `Done`, and not finished: say so where the answer is shown.
+  public bool LimitReached = false;
 
   public bool Done => Status == AgentTaskStatus.Done;
   /// It stopped on a person, and goes on when they have decided or answered: the answer will be on the receipt.
@@ -258,7 +271,7 @@ public class AgentRef {
   ///     Remember(work.Task);                       // …so `StopAgentTask` can reach it
   ///     var outcome = await work.Run();
   public AgentWork<TIn, TOut> Open<TIn, TOut>(Skill<TIn, TOut> skill, TIn input, string about = "") {
-    var run = StartWork(this, skill, skill.Brief(input), about, null, 1);
+    var run = StartWork(this, skill, "", about, null, 1, null, new WorkBrief { System = skill.SystemFor(input), Messages = skill.MessagesFor(input) });
     return new AgentWork<TIn, TOut> { Task = run.Task, Skill = skill, State = run, Agent = this, Input = input, About = about };
   }
 
@@ -284,8 +297,22 @@ public class AgentRef {
 
   /// The same, with the conversation so far — the turns the app chooses to hand it.
   public async Task<AgentReply> Ask(List<AgentTurn> turns) {
+    List<LlmSystemSegment> none = [];
+    return await Ask(turns, none);
+  }
+
+  /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM TIERS — placed after the kit's own, most stable first, so a provider's prompt
+  /// cache holds them from one question to the next; mark the last of the earlier turns (`AgentTurn.CacheBreakpoint`)
+  /// and the conversation so far is read from the cache too. See `Skill.SystemFor` for the order and the four
+  /// breakpoints a request may carry.
+  ///
+  ///     var reply = await Agents.Of<Designer>().Ask(turns, [
+  ///       new LlmSystemSegment { Content = prompt, Stability = LlmCacheStability.AgentLevel },
+  ///       new LlmSystemSegment { Content = snapshot, Stability = LlmCacheStability.EntityLevel },
+  ///     ]);
+  public async Task<AgentReply> Ask(List<AgentTurn> turns, List<LlmSystemSegment> system) {
     var skill = new Conversation();
-    var run = StartChat(this, skill, turns);
+    var run = StartChat(this, skill, turns, system);
     DriveWork(run, skill);
     return ReplyOf(run);
   }
@@ -299,8 +326,14 @@ public class AgentRef {
 
   /// The same, with the conversation so far.
   public stream<AgentSignal> Stream(List<AgentTurn> turns) {
+    List<LlmSystemSegment> none = [];
+    foreach (var s in Stream(turns, none)) { yield return s; }
+  }
+
+  /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM TIERS — as `Ask(turns, system)`, watched as it arrives.
+  public stream<AgentSignal> Stream(List<AgentTurn> turns, List<LlmSystemSegment> system) {
     var skill = new Conversation();
-    var run = StartChat(this, skill, turns);
+    var run = StartChat(this, skill, turns, system);
     foreach (var s in StreamWork(run, skill)) { yield return s; }
   }
 
@@ -395,7 +428,8 @@ long Micros(decimal dollars) { return (long)Math.Round(dollars * 1000000m); }
 long UnlimitedMicros() { return 1000000000000000; }
 
 AgentReply ReplyOf(AgentRun run) {
-  var reply = new AgentReply { Status = run.Status, Task = run.Task, CostMicros = run.SpentMicros, Problem = run.Problem };
+  var reply = new AgentReply { Status = run.Status, Task = run.Task, CostMicros = run.SpentMicros, Problem = run.Problem,
+                               LimitReached = run.LimitReached };
   if (run.Status == AgentTaskStatus.Done) { reply.Text = run.Text; }
   return reply;
 }

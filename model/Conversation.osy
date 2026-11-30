@@ -448,6 +448,7 @@ async Task<TurnAnswer> AskWhileDrafting(AgentRun run, TurnAsk ask) {
   LlmContentBlock? building = null;
   var result = new LlmResult();
   var served = false;
+  var whole = false;
   try {
     foreach (var e in Llm.Stream(ask.Request, ask.Call)) {
       if (e.Kind == LlmStreamEventKind.TextDelta) {
@@ -467,11 +468,7 @@ async Task<TurnAnswer> AskWhileDrafting(AgentRun run, TurnAsk ask) {
           building = null;
         }
       } else if (e.Kind == LlmStreamEventKind.MessageComplete) {
-        response.StopReason = e.StopReason;
-        response.InputTokens = e.InputTokens;
-        response.OutputTokens = e.OutputTokens;
-        response.CacheReadTokens = e.CacheReadTokens;
-        response.CacheCreationTokens = e.CacheCreationTokens;
+        whole = TookClosing(response, e);
         result.Model = e.Model;
         result.RouteRule = e.RouteRule;
         result.Call = e.Call ?? Guid.Empty;
@@ -491,12 +488,18 @@ async Task<TurnAnswer> AskWhileDrafting(AgentRun run, TurnAsk ask) {
   } catch (ExternalServiceException e) {
     answer.Refusal = "The model could not be reached: " + e.Message;
     return answer;
+  } catch (Exception e) when (e.Type == "PolicyRefused") {
+    answer.Refusal = "Your organization's policy refused the call: " + e.Message;
+    return answer;
+  } catch (Exception e) when (e.Type == "ArgumentException" || e.Type == "ValidationException") {
+    answer.Refusal = "The call was refused before it was sent: " + e.Message;
+    return answer;
   }
   if (!served) {
     answer.Refusal = "The model's answer ended without its closing event.";
     return answer;
   }
-  if (text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); }
+  if (!whole && text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); }
   if (shown != "") { DraftTurn(run.Conversation!.Value, run.Task, shown); }
   result.Response = response;
   answer.Result = result;

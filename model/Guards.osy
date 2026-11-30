@@ -68,10 +68,15 @@ LlmRequest ShownToTheGuards(LlmRequest request) {
     Model = request.Model, SystemPrompt = request.SystemPrompt, SystemSegments = request.SystemSegments.ToList(),
     Messages = request.Messages.ToList(), Temperature = request.Temperature, MaxTokens = request.MaxTokens, TopP = request.TopP,
     CacheTools = request.CacheTools, ToolChoice = request.ToolChoice, ToolChoiceName = request.ToolChoiceName,
-    OutputSchemaJson = request.OutputSchemaJson, OutputName = request.OutputName,
+    OutputSchemaJson = request.OutputSchemaJson, OutputName = request.OutputName, Effort = request.Effort,
   };
   foreach (var tool in request.Tools) {
     copy.Tools.Add(new LlmToolDefinition { Name = tool.Name, Description = tool.Description, InputSchemaJson = tool.InputSchemaJson });
+  }
+  // The provider's own tools the request offers, for a guard to read — copies: what is sent is the work's own.
+  foreach (var tool in request.ServerTools) {
+    copy.ServerTools.Add(new LlmServerTool { Kind = tool.Kind, MaxUses = tool.MaxUses,
+      AllowedDomains = tool.AllowedDomains.ToList(), BlockedDomains = tool.BlockedDomains.ToList() });
   }
   return copy;
 }
