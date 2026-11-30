@@ -67,6 +67,10 @@ public class AgentRun {
   public long LimitMicros = 0;
 
   public List<LlmSystemSegment> System = [];
+  /// How many of `System`, from its start, are the kit's own (the agent, the job, what people told it); the rest are the
+  /// app's tiers. The kit's own breakpoints last as long as the longest the app asks for (`RequestOf`). 0 on work begun
+  /// before 2.29.0: all of them are taken as the kit's.
+  public int OwnSegments = 0;
   public List<LlmMessage> Messages = [];
   public List<AgentTool> Tools = [];
   public List<string> Scopes = [];
@@ -170,7 +174,7 @@ AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, 
   var run = Opened(agent, definition, skill, skillName, AgentTaskCause.Call, about, skill.Takes(), retryOf, attempt, above);
   run.MaxAttempts = skill.Retry.Attempts;
   run.Tools = ToolsOf(skill.Tools, run, skill);
-  foreach (var segment in tiers) { run.System.Add(new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability }); }
+  foreach (var segment in tiers) { run.System.Add(SegmentCopy(segment)); }
   foreach (var message in said) { run.Messages.Add(message); }
   var again = attempt > 1 ? $" — the {Ordinal(attempt)} attempt" : "";
   var by = run.Above.Count == 0 ? "" : $", by {run.Above[0]}";
@@ -191,6 +195,7 @@ AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns, List<
   List<LlmMessage> said = [];
   foreach (var turn in turns) {
     said.Add(new LlmMessage { Role = turn.Role == "assistant" ? "assistant" : "user", CacheBreakpoint = turn.CacheBreakpoint,
+                              CacheLifetime = turn.CacheLifetime,
                               Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = turn.Text } ] });
   }
   RequireAppBrief(BareName(agent.Name), tiers, said);
@@ -205,7 +210,7 @@ AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns, List<
     }
   }
   run.Tools = ToolsOf(tools, run, skill);
-  foreach (var segment in tiers) { run.System.Add(new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability }); }
+  foreach (var segment in tiers) { run.System.Add(SegmentCopy(segment)); }
   foreach (var message in said) { run.Messages.Add(message); }
   Trace(run, new TraceEntry {
     Kind = TraceKind.Started, Summary = $"{BareName(agent.Name)} was asked something." + run.ToldWords, PayloadJson = JsonSerializer.Serialize(asked),
@@ -334,6 +339,7 @@ AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillN
   if (job.Trim() != "") { run.System.Add(new LlmSystemSegment { Content = job.Trim(), Stability = LlmCacheStability.AgentLevel }); }
   // Last, so it has the last word: what people in charge of the work have told the agent since.
   if (told.Text != "") { run.System.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.AgentLevel }); }
+  run.OwnSegments = run.System.Count;
   return run;
 }
 
@@ -409,11 +415,51 @@ int StabilityRank(LlmCacheStability stability) {
 }
 
 /// How many cache breakpoints a system prompt can take: one at the end of each cacheable tier (`AgentLevel`,
-/// `EntityLevel`), which is where a provider that caches places them — the kit's own `AgentLevel` tier always among them.
-int TierBreakpoints(List<LlmSystemSegment> app) {
-  var entity = false;
-  foreach (var segment in app) { if (segment.Stability == LlmCacheStability.EntityLevel) { entity = true; } }
-  return entity ? 2 : 1;
+/// `EntityLevel`), which is where a provider that caches places them — the kit's own `AgentLevel` tier always among them —
+/// and one on each segment that asks for one itself (`LlmSystemSegment.CacheBreakpoint`). The app's tiers alone, or the
+/// whole system prompt with the kit's own first: the count is the same.
+int TierBreakpoints(List<LlmSystemSegment> segments) {
+  List<LlmSystemSegment> all = [new LlmSystemSegment { Stability = LlmCacheStability.AgentLevel }];
+  foreach (var segment in segments) { all.Add(segment); }
+  var count = 0;
+  var index = 0;
+  foreach (var segment in all) {
+    var lastInTier = index == all.Count - 1 || all[index + 1].Stability != segment.Stability;
+    if (segment.CacheBreakpoint || (lastInTier && segment.Stability != LlmCacheStability.TurnLevel)) { count = count + 1; }
+    index = index + 1;
+  }
+  return count;
+}
+
+/// A segment as the work keeps it: the app's own, copied whole — its words, its tier, and its breakpoint and how long it
+/// lasts.
+LlmSystemSegment SegmentCopy(LlmSystemSegment segment) {
+  return new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability, CacheBreakpoint = segment.CacheBreakpoint,
+                                CacheLifetime = segment.CacheLifetime };
+}
+
+/// ⭐ HOW LONG THE KIT'S OWN BREAKPOINTS LAST: an hour when any of the app's lasts an hour — a tier of its own that can
+/// carry one, a message it marks — else five minutes. The kit's come first (its system tier, the one after the tools), and
+/// a provider takes an hour's breakpoints only before every five-minute one (`LlmCacheLifetime`), so the kit's follow the
+/// app's longest; the one on each round's tool results comes last of all and stays at five minutes.
+LlmCacheLifetime LongestTheAppAsks(List<LlmSystemSegment> appTiers, List<LlmMessage> messages) {
+  foreach (var segment in appTiers) {
+    var carries = segment.CacheBreakpoint || segment.Stability != LlmCacheStability.TurnLevel;
+    if (carries && segment.CacheLifetime == LlmCacheLifetime.OneHour) { return LlmCacheLifetime.OneHour; }
+  }
+  foreach (var m in messages) {
+    if (m.CacheBreakpoint && m.CacheLifetime == LlmCacheLifetime.OneHour) { return LlmCacheLifetime.OneHour; }
+  }
+  return LlmCacheLifetime.FiveMinutes;
+}
+
+/// The app's tiers of a piece of work's system prompt: what follows the kit's own (`AgentRun.OwnSegments`).
+List<LlmSystemSegment> AppTiersOf(AgentRun run) {
+  List<LlmSystemSegment> tiers = [];
+  var own = run.OwnSegments > 0 ? run.OwnSegments : run.System.Count;
+  var index = 0;
+  foreach (var segment in run.System) { if (index >= own) { tiers.Add(segment); } index = index + 1; }
+  return tiers;
 }
 
 /// How many of these messages carry a cache breakpoint.
@@ -502,6 +548,12 @@ void RequireAppBrief(string whose, List<LlmSystemSegment> tiers, List<LlmMessage
     throw new ValidationException($"{whose} marks {marked} messages for the cache, and a request carries at most {MostCacheBreakpoints} "
       + $"cache breakpoints: its system tiers take {system}, so at most {MostCacheBreakpoints - system} messages may be marked.");
   }
+  // How long each lasts, in the provider's order: an hour's before every five minutes' (the kit's own follow the app's).
+  var order = CacheOrderProblem(new LlmRequest { SystemSegments = tiers, Messages = messages });
+  if (order != "") {
+    throw new ValidationException($"{whose} asks for cache breakpoints in an order the provider refuses (its system segments as "
+      + $"it gives them, then its messages): {order}");
+  }
 }
 
 /// What a work's messages say, as the record keeps its brief: the users' text, one message to a paragraph.
@@ -578,7 +630,8 @@ void AskForLastWords(AgentRun run) {
     List<LlmContentBlock> content = [];
     foreach (var b in last.Content) { content.Add(b); }
     content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = ask });
-    run.Messages[at] = new LlmMessage { Role = "user", Content = content, CacheBreakpoint = last.CacheBreakpoint };
+    run.Messages[at] = new LlmMessage { Role = "user", Content = content, CacheBreakpoint = last.CacheBreakpoint,
+                                        CacheLifetime = last.CacheLifetime };
   } else {
     run.Messages.Add(UserSays(ask));
   }
@@ -676,7 +729,22 @@ bool EndedMeanwhile(AgentRun run) {
 /// organization forbade it, or outside its domains, or unreserved. Guarded by tests/rounds.test.osy
 /// `an_org_that_forbids_web_tools_refuses_an_agent_that_offers_them`.
 LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
-  var request = new LlmRequest { SystemSegments = run.System, Messages = run.Messages };
+  // The kit's own segments last as long as the longest breakpoint the app asks for (`LongestTheAppAsks`): copies, so
+  // what the work keeps is not changed.
+  var longest = LongestTheAppAsks(AppTiersOf(run), run.Messages);
+  var own = run.OwnSegments > 0 ? run.OwnSegments : run.System.Count;
+  List<LlmSystemSegment> system = [];
+  var at = 0;
+  foreach (var segment in run.System) {
+    if (at < own) {
+      system.Add(new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability,
+                                        CacheBreakpoint = segment.CacheBreakpoint, CacheLifetime = longest });
+    } else {
+      system.Add(segment);
+    }
+    at = at + 1;
+  }
+  var request = new LlmRequest { SystemSegments = system, Messages = run.Messages };
   foreach (var tool in run.Tools) {
     request.Tools.Add(new LlmToolDefinition { Name = tool.Name, Description = tool.Description, InputSchemaJson = tool.SchemaJson });
   }
@@ -729,6 +797,8 @@ LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
     }
   }
   request.CacheTools = free > 0;
+  // First of all of them: as long as the longest.
+  request.CacheToolsLifetime = longest;
   return request;
 }
 

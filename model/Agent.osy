@@ -136,6 +136,9 @@ public class AgentTurn {
   /// the last of the earlier turns, so the next question reads them from the cache. It takes one of the request's four
   /// cache breakpoints (see `Skill.MessagesFor`).
   public bool CacheBreakpoint = false;
+  /// How long the provider keeps that cached (`LlmCacheLifetime`): five minutes, or an hour for a conversation whose next
+  /// question may come later than that. An hour's breakpoints come before every five minutes' one.
+  public LlmCacheLifetime CacheLifetime = LlmCacheLifetime.FiveMinutes;
 }
 
 /// What an agent answered when it was asked.

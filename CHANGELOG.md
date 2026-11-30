@@ -1,5 +1,20 @@
 # Osysharp.Agents — changes
 
+## 2.29.0
+- A skill's tiers (`SystemFor`), its marked messages (`MessagesFor`) and a conversation's marked turn
+  (`AgentTurn.CacheLifetime`) say how long the provider caches them: five minutes or an hour (`LlmCacheLifetime`). A
+  segment of `SystemFor` can ask for a breakpoint of its own (`LlmSystemSegment.CacheBreakpoint`), counted among the four.
+- The kit's own breakpoints (its system tier, the one after the tools) last as long as the longest the app asks for, so
+  an hour's breakpoints always come first; a breakpoint the app asks for that lasts an hour after one it asks for that
+  lasts five minutes is refused before the work starts, saying which two (the end of a tier it did not mark is left off
+  instead, by the provider).
+- Instructions taken up while work waited go among the kit's own system segments, before the app's tiers, instead of
+  after them.
+- Needs Osysharp.Llm 3.11 or later (`use Osysharp.Llm@3.11`) and osy 0.26.0 or later.
+
+## 2.28.0
+- Needs Osysharp.Llm 3.10 or later (`use Osysharp.Llm@3.10`) and osy 0.26.1 or later.
+
 ## 2.27.0
 - A skill gives its own system tiers and starting messages (`SystemFor(input)`, `MessagesFor(input)`); a conversation
   takes them as `Ask(turns, system)` / `Stream(turns, system)`, a turn marked with `AgentTurn.CacheBreakpoint`. Tiers go
@@ -16,9 +31,8 @@
   organization forbids is refused before it starts (`PolicyRefused`); one refused mid-work ends `Failed`. An agent's
   `Needs` is now used for its conversations. A typed job with `Effort` is not forced to call a tool (thinking models
   refuse that); the last call at the turn limit offers no web tool; a brief's provider blocks are checked before the work
-  starts, and a call refused as it leaves ends the work `Failed` with the reason instead of escaping.
-- Needs Osysharp.Llm 3.10 or later (`use Osysharp.Llm@3.10`) and osy 0.26.0 or later, the first platform that Llm
-  release runs on.
+  starts, and a call refused as it leaves ends the work `Failed` with the reason instead of escaping. Needs Osysharp.Llm
+  3.10.0.
 
 ## 2.13.1
 - A refusal that comes from the app's own rules says so, naming the rules and the account they were asked about:

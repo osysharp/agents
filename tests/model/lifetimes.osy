@@ -1,0 +1,56 @@
+// How long the provider's prompt cache keeps what a piece of work's breakpoints cover (PLATFORM-924): the app's own tiers,
+// a segment's own breakpoint and its marked messages say five minutes or an hour, and the kit's own breakpoints follow.
+namespace Packhouse;
+
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// A note on a crate whose next question may come an hour later: the crate's file and the earlier turn are kept for an
+/// hour, and today's line asks for a breakpoint of its own.
+public class NoteCrateForAnHour : Skill<Crate, string> {
+  public override string Description => "Write the note on a crate, kept an hour.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh)];
+  public override StopWhen Stop => new StopWhen { ClearResultsPast = 0 };
+  public override List<LlmSystemSegment> SystemFor(Crate c) => [
+    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.EntityLevel, CacheLifetime = LlmCacheLifetime.OneHour },
+    new LlmSystemSegment { Content = "Today the yard is wet.", Stability = LlmCacheStability.TurnLevel, CacheBreakpoint = true,
+                           CacheLifetime = LlmCacheLifetime.OneHour },
+  ];
+  public override List<LlmMessage> MessagesFor(Crate c) => [
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "What did we say of " + c.Code + " before?" } ] },
+    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "That it came in wet." } ], CacheBreakpoint = true,
+                     CacheLifetime = LlmCacheLifetime.OneHour },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Write its note now." } ] },
+  ];
+}
+
+/// The archivist's note on a crate, kept an hour.
+public AgentOutcome<string> NoteForAnHourOn(Crate crate) { return await Agents.Of<Archivist>().Do(new NoteCrateForAnHour(), crate); }
+
+/// Ask the archivist about a crate, the earlier answer marked for the cache to last `marked`, the crate's file
+/// (`EntityLevel`) to last `file` — asking for a breakpoint of its own when `fileMarked`: its answer, or what it was
+/// refused.
+[SuppressWarning("observability-catch-without-log")]
+public string AskArchivistAbout(Crate crate, LlmCacheLifetime marked, LlmCacheLifetime file, bool fileMarked = false) {
+  List<AgentTurn> turns = [
+    new AgentTurn { Role = "user", Text = "What of " + crate.Code + "?" },
+    new AgentTurn { Role = "assistant", Text = "It came in wet.", CacheBreakpoint = true, CacheLifetime = marked },
+    new AgentTurn { Role = "user", Text = "And now?" },
+  ];
+  List<LlmSystemSegment> system = [
+    new LlmSystemSegment { Content = CrateFile(crate), Stability = LlmCacheStability.EntityLevel, CacheLifetime = file,
+                           CacheBreakpoint = fileMarked },
+  ];
+  try { return (await Agents.Of<Archivist>().Ask(turns, system)).Text; }
+  catch (Exception e) { return e.Type + "|" + e.Message; }
+}
+
+/// Note how long each of a request's breakpoints lasts: each system segment (its tier, its lifetime, whether it asks for
+/// a breakpoint itself), each message's mark, and the tools'.
+public void NoteLifetimes(LlmRequest request, string what) {
+  var system = string.Join(",", request.SystemSegments.Select(s => s.Stability.ToString() + ":" + s.CacheLifetime.ToString()
+    + (s.CacheBreakpoint ? ":marked" : "")));
+  var marks = string.Join(",", request.Messages.Select(m => m.CacheBreakpoint ? m.CacheLifetime.ToString() : "0"));
+  var tools = request.CacheTools ? "tools " + request.CacheToolsLifetime.ToString() : "tools no";
+  new Heard { What = what, About = $"{system} | {marks} | {tools}" };
+}

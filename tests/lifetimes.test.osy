@@ -1,0 +1,75 @@
+// Osysharp.Agents — how long the provider's prompt cache keeps what a piece of work's breakpoints cover (PLATFORM-924).
+// A skill's tiers (`SystemFor`), a segment's own breakpoint, its marked messages (`MessagesFor`) and a conversation's
+// marked turn (`AgentTurn.CacheLifetime`) say five minutes or an hour; the kit's own breakpoints — its system tier, the
+// one after the tools — last as long as the longest the app asks for, so an hour's always come first; and an app that
+// puts an hour's after a five minutes' one is refused before the work starts.
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+using Packhouse.Testing;
+using Packhouse;
+
+[TestFixture]
+void LifetimesYard() {
+  Yard();
+  var dana = Person.Single(p => p.Email == "dana@packhouse.example");
+  new AgentSeat { Agent = "Packhouse.Archivist", Sponsor = dana };
+}
+
+/// Which round a request is: how many answers of the model it carries, plus one.
+int RoundIn(LlmRequest request) { return request.Messages.Count(m => m.Role == "assistant") + 1; }
+
+/// What was noted as `what`.
+string Noted(string what) { return Heard.Single(h => h.What == what).About; }
+
+/// ⭐ The skill keeps the crate's file and the earlier turn for an hour, and today's line asks for a breakpoint of its
+/// own. Every round sends them so; the kit's own tier, ahead of them, lasts an hour too; and with four breakpoints taken
+/// (the kit's tier, the file, today's line, the turn) neither the tools nor a round of tool results is marked.
+[Test(LifetimesYard)]
+[runas(Ada)]
+void a_skills_hour_tiers_and_marks_go_out_and_the_kits_own_last_as_long() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundIn(request) - 1;
+    NoteLifetimes(request, "round " + round.ToString());
+    return round == 1 ? Says.Tool(Actions.Of(Weigh), "{\"crate\":\"" + crate.Id.ToString() + "\"}") : Says.Words("A-1: it came in wet.");
+  });
+
+  var outcome = NoteForAnHourOn(crate);
+
+  Assert.True(outcome.Done);
+  Assert.True(Regex.IsMatch(Noted("round 1"),
+    "^(AgentLevel:OneHour,)+EntityLevel:OneHour,TurnLevel:OneHour:marked \\| 0,OneHour,0 \\| tools no$"), Noted("round 1"));
+  Assert.True(Regex.IsMatch(Noted("round 2"),
+    "^(AgentLevel:OneHour,)+EntityLevel:OneHour,TurnLevel:OneHour:marked \\| 0,OneHour,0,0,0 \\| tools no$"), Noted("round 2"));
+}
+
+/// ⭐ A conversation's earlier turn kept for an hour (`AgentTurn.CacheLifetime`) goes out so, after the kit's tier and
+/// the crate's file, both an hour; the breakpoint left goes after the tools, an hour too. Asked with the file kept five
+/// minutes, the hour's turn after it is refused before anything is opened, saying which two.
+[Test(LifetimesYard)]
+[runas(Ada)]
+void a_conversations_hour_turn_goes_out_and_lifetimes_out_of_order_are_refused_before_the_work_starts() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    NoteLifetimes(request, "asked");
+    return Says.Words("Still wet.");
+  });
+
+  Assert.Equal("Still wet.", AskArchivistAbout(crate, LlmCacheLifetime.OneHour, LlmCacheLifetime.OneHour));
+  Assert.True(Regex.IsMatch(Noted("asked"), "^(AgentLevel:OneHour,)+EntityLevel:OneHour \\| 0,OneHour,0 \\| tools OneHour$"), Noted("asked"));
+
+  // A file that lasts five minutes before a turn marked for an hour goes out: its tier's end is placed only where the
+  // order holds, so nothing out of order is sent.
+  Assert.Equal("Still wet.", AskArchivistAbout(crate, LlmCacheLifetime.OneHour, LlmCacheLifetime.FiveMinutes));
+
+  // The same file ASKING for a five-minute breakpoint of its own, before the hour's turn, is refused before the work starts.
+  var opened = AgentTask.Count();
+  Assert.Equal("ValidationException|Archivist asks for cache breakpoints in an order the provider refuses (its system segments "
+    + "as it gives them, then its messages): The breakpoint on message 2 lasts an hour and comes after the breakpoint ending "
+    + "system segment 1, which lasts five minutes. In the order a request is read (tools, then system, then messages) every "
+    + "cache breakpoint that lasts an hour comes before every one that lasts five minutes: make the breakpoint ending system "
+    + "segment 1 last an hour too (`LlmCacheLifetime.OneHour`), or this one five minutes.",
+    AskArchivistAbout(crate, LlmCacheLifetime.OneHour, LlmCacheLifetime.FiveMinutes, true));
+  Assert.Equal(opened, AgentTask.Count());
+}

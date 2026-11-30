@@ -45,7 +45,7 @@ public class LookUpBriefly : Skill<string, string> {
 public class Archivist : Agent {
   public static Person Principal => new Person { Email = "archivist@packhouse.example", DisplayName = "Archivist" };
   public override string Purpose => "You keep the packhouse's notes.";
-  public override List<SkillBase> Skills => [new NoteCrate(), new OverMarked(), new ForgedThought()];
+  public override List<SkillBase> Skills => [new NoteCrate(), new OverMarked(), new ForgedThought(), new NoteCrateForAnHour()];
 }
 
 /// The packhouse's standing prompt, and a crate's file — what does not change from one note to the next.
