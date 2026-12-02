@@ -1,0 +1,159 @@
+# restructure.plan — Osysharp.Agents.Testing
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 5 declarations: 0 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 5 stay.
+# names: 0 renamed, 0 need a name, 0 keep theirs.
+
+## dependents — 17 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../../Apps/harbour                      app
+../../Apps/spendflow                    app
+../../demo/agents-desk                  app
+../agents-human-requests/tests          app
+../agents-inspector/tests               app
+../agents-management/tests              app
+../agents-processes/tests               app
+../agents-teaching/tests                app
+../assignments-agents/tests             app
+../assignments-allocations/tests        app
+../assignments-work-queues/tests        app
+../human-requests-processes/tests       app
+../privacy-agents-human-requests/tests  app
+../privacy-agents/tests                 app
+../shop-agents/tests                    app
+../work-repositories-agents/tests       app
+../../starters/agents                   app
+
+## docs — 25 pages read, 88 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/agents.md
+../../Docs/reference/agent/ask.md
+../../Docs/reference/agent/autonomy.md
+../../Docs/reference/agent/budgets.md
+../../Docs/reference/agent/delegation.md
+../../Docs/reference/agent/guards.md
+../../Docs/reference/agent/guide-approvals.md
+../../Docs/reference/agent/guide-assistant.md
+../../Docs/reference/agent/guide-decisions.md
+../../Docs/reference/agent/guide-process.md
+../../Docs/reference/agent/guide-team.md
+../../Docs/reference/agent/guide-work-end-to-end.md
+../../Docs/reference/agent/help.md
+../../Docs/reference/agent/inspector.md
+../../Docs/reference/agent/management.md
+../../Docs/reference/agent/people.md
+../../Docs/reference/agent/privacy.md
+../../Docs/reference/agent/processes.md
+../../Docs/reference/agent/requests.md
+../../Docs/reference/agent/roles.md
+../../Docs/reference/agent/skills.md
+../../Docs/reference/agent/task-log.md
+../../Docs/reference/agent/teaching.md
+../../Docs/reference/agent/testing.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:22
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:52
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:58
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/ask.md:30
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/ask.md:48
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/ask.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:40
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:45
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:61
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:65
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/budgets.md:31
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/budgets.md:38
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:31
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:54
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:61
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guards.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guards.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:75
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:91
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:106
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/help.md:32
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/help.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:26
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:36
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:29
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:62
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:57
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:61
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:51
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:59
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:60
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:58
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/roles.md:45
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/roles.md:53
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:31
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:58
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:85
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:59
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:63
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:69
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:45
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:56
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:64
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:33
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:44
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:55
+# left untouched, does not parse as Osy#: README.md:6
+# left untouched, does not parse as Osy#: README.md:9
+# left untouched, does not parse as Osy#: README.md:20
+
+## homes — name, kind, home, as; why; how many references name it
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+AgentCast               class     -> model/AgentCast.osy     # from model/Cast.osy
+Says                    class     -> model/Says.osy          # from model/Script.osy
+AgentScript             class     -> model/AgentScript.osy   # from model/Script.osy
+Trajectory              class     -> model/Trajectory.osy    # from model/Script.osy
+ProcessTrail            class     -> model/ProcessTrail.osy  # from model/Script.osy
+
+## stays
+AgentCast               class     # a class with behaviour stays its own type
+AgentScript             class     # a class with behaviour stays its own type
+ProcessTrail            class     # a class with behaviour stays its own type
+Says                    class     # a class with behaviour stays its own type
+Trajectory              class     # a class with behaviour stays its own type
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads or a caller passes null, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+
+## pins
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.

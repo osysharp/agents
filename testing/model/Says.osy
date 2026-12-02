@@ -1,0 +1,83 @@
+namespace Osysharp.Agents.Testing;
+
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// ⭐ ONE THING A SCRIPTED MODEL SAYS on a turn.
+///
+///     Says.Tool(Actions.Of(Weigh), "{\"crate\":\"…\"}")      // it asks for a tool
+///     Says.HandBack(new Grade { Score = 7 })                 // it hands its typed result back
+///     Says.Words("Three crates, one short.")                 // it answers in words
+///     Says.Consult("Is 9.8 kg short?", "The rule says under 10 kg.")   // it asks the model it consults
+///     Says.AskPerson("May I send it to juice?", "It is bruised.")       // it asks a person, and the work waits
+///     Says.HandTo<Checker>(new CheckPapers(), "{\"id\":\"…\"}")          // it hands a piece of the work on
+///     Says.Together(Says.HandTo<…>(…), Says.HandTo<…>(…))               // …several pieces in one turn, done side by side
+///
+/// Each takes the tokens the answer is said to have used (`input`, `output`) — what the meter prices.
+public class Says {
+  /// It asks for one of the app's actions, with these arguments as JSON.
+  public static LlmResponse Tool(ActionInfo action, string argumentsJson, int input = 100, int output = 20) {
+    return Scripted.ToolUse(BareName(action.Name), argumentsJson, "call-" + BareName(action.Name), input, output);
+  }
+
+  /// It asks for a tool by the name the model would use — for a name that is NOT one of its tools.
+  public static LlmResponse Tool(string name, string argumentsJson, int input = 100, int output = 20) {
+    return Scripted.ToolUse(name, argumentsJson, "call-" + name, input, output);
+  }
+
+  /// It hands back its finished result.
+  public static LlmResponse HandBack<T>(T result, int input = 100, int output = 20) {
+    return Scripted.ToolUse("hand_back", JsonSerializer.Serialize(result), "call-hand-back", input, output);
+  }
+
+  /// It hands back this JSON as its result — for a result that is NOT of the shape, or breaks the skill's check.
+  public static LlmResponse HandBackJson(string resultJson, int input = 100, int output = 20) {
+    return Scripted.ToolUse("hand_back", resultJson, "call-hand-back", input, output);
+  }
+
+  /// It answers in words.
+  public static LlmResponse Words(string text, int input = 100, int output = 20) {
+    return Scripted.Text(text, input, output);
+  }
+
+  /// It says why, and then asks for one of the app's actions — what a model does before a tool a person must approve.
+  public static LlmResponse Tool(string why, ActionInfo action, string argumentsJson, int input = 100, int output = 20) {
+    var said = Scripted.ToolUse(BareName(action.Name), argumentsJson, "call-" + BareName(action.Name), input, output);
+    said.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.Text, Text = why });
+    return said;
+  }
+
+  /// It asks a person — the one the work is for, or the agent's sponsor.
+  public static LlmResponse AskPerson(string question, string context = "", int input = 100, int output = 20) {
+    return Scripted.ToolUse("ask_person", JsonSerializer.Serialize(new PersonAsk { Question = question, Context = context }),
+                            "call-ask-person", input, output);
+  }
+
+  /// It asks the model the agent consults.
+  public static LlmResponse Consult(string question, string context = "", int input = 100, int output = 20) {
+    return Scripted.ToolUse("consult", JsonSerializer.Serialize(new ConsultAsk { Question = question, Context = context }),
+                            "call-consult", input, output);
+  }
+
+  /// It hands a piece of the work on to the agent `T`, for `skill`, with this input as JSON of what the skill takes
+  /// (`{"id":"…"}` for a skill that takes a row). `call` tells two hand-ons to the same agent in one turn apart.
+  public static LlmResponse HandTo<T>(SkillBase skill, string inputJson, string call = "", int input = 100, int output = 20) {
+    var name = "hand_to_" + BareName(typeof(T).FullName) + "_" + BareName(skill.GetType().FullName);
+    return Scripted.ToolUse(name, inputJson, call == "" ? "call-" + name : call, input, output);
+  }
+
+  /// The input that names one row by its id — what a skill that takes a row is handed.
+  public static string Row(Guid id) { return "{\"id\":\"" + id.ToString() + "\"}"; }
+
+  /// ⭐ SEVERAL THINGS IN ONE TURN: everything each of `asks` asks for, asked for together — how a model hands
+  /// several pieces of work on at once. The tokens are the first one's.
+  public static LlmResponse Together(params LlmResponse[] asks) {
+    var all = new LlmResponse { StopReason = LlmStopReason.ToolUse };
+    var first = true;
+    foreach (var ask in asks) {
+      if (first) { all.InputTokens = ask.InputTokens; all.OutputTokens = ask.OutputTokens; first = false; }
+      foreach (var block in ask.Content) { all.Content.Add(block); }
+    }
+    return all;
+  }
+}

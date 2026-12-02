@@ -65,7 +65,7 @@ osy test kits/agents-testing/tests
 ## Source and package
 
 - Package: `Osysharp.Agents.Testing` — `tests use Osysharp.Agents.Testing@2;`
-- Source: [`kits/agents-testing`](.) — `model/Script.osy`
+- Source: [`kits/agents-testing`](.) — `model/Says.osy`, `model/AgentScript.osy`, `model/Trajectory.osy`, `model/ProcessTrail.osy`
 - Uses [`Osysharp.Agents`](../agents) and the scripted model of [`Osysharp.Llm`](../llm).
 
 ## Examples

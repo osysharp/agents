@@ -1,0 +1,92 @@
+namespace Osysharp.Agents.Testing;
+
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// ⭐ WHAT A PIECE OF WORK DID, read back from its record — for a test to assert.
+///
+///     Assert.Equal(["Weigh", "FlagCrate"], Trajectory.Of(outcome.Task));
+///     Assert.Equal(["Small", "Small", "Small"], Trajectory.Models(outcome.Task));
+///
+/// Read as whoever runs the test: a person sees the record of the work they asked for.
+public class Trajectory {
+  /// The actions the work ASKED for and was allowed, in order, by their own names — "Weigh", "FlagCrate".
+  public static List<string> Of(Guid task) {
+    List<string> tools = [];
+    foreach (var line in Lines(task)) {
+      if (line.Kind == TraceKind.ToolResult) { tools.Add(BareName(line.Tool)); }
+    }
+    return tools;
+  }
+
+  /// Whether the work ran this action.
+  public static bool Called(Guid task, ActionInfo action) { return Of(task).Contains(BareName(action.Name)); }
+
+  /// The model that served each model call of the work, in order — a consult among them.
+  public static List<string> Models(Guid task) {
+    List<string> models = [];
+    foreach (var line in Lines(task)) {
+      if (line.Kind == TraceKind.ModelCall || (line.Kind == TraceKind.AskedForHelp && line.CostMicros > 0)) { models.Add(line.Model); }
+    }
+    return models;
+  }
+
+  /// Every line of the record, as its kind — "Started", "ModelCall", "ToolCall", "ToolResult", "Ended".
+  public static List<string> Kinds(Guid task) {
+    List<string> kinds = [];
+    foreach (var line in Lines(task)) { kinds.Add(line.Kind.Name); }
+    return kinds;
+  }
+
+  /// Every line of the record, as the sentence it says.
+  public static List<string> Said(Guid task) {
+    List<string> said = [];
+    foreach (var line in Lines(task)) { said.Add(line.Summary); }
+    return said;
+  }
+
+  /// How many times the work asked for help.
+  public static int Helps(Guid task) {
+    var asked = 0;
+    foreach (var line in Lines(task)) { if (line.Kind == TraceKind.AskedForHelp) { asked = asked + 1; } }
+    return asked;
+  }
+
+  /// What the work spent on models, in millionths of a US dollar, as its receipt says.
+  public static long Cost(Guid task) { return AgentTask.Single(t => t.Id == task).SpentMicros; }
+
+  /// ⭐ THE TREE of the work `task` is part of, a line a piece: the agent, the skill and where it stands, each piece
+  /// indented under the one that handed it on — `"Coordinator · Take on supplier: Done"`, `"  Checker · Check papers: Done"`.
+  public static List<string> Tree(Guid task) {
+    List<string> lines = [];
+    foreach (var node in WorkTree.Of(AgentTask.Single(t => t.Id == task))) {
+      var indent = "";
+      for (var i = 0; i < node.Depth; i++) { indent = indent + "  "; }
+      lines.Add(indent + node.Agent + (node.Skill == "" ? "" : " · " + node.Skill) + ": " + node.Status.Name);
+    }
+    return lines;
+  }
+
+  /// The agents a piece of work handed work on to, in the order it did — "Checker", "Analyst".
+  public static List<string> HandedOn(Guid task) {
+    List<string> agents = [];
+    foreach (var piece in WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == task))) { agents.Add(BareName(piece.Agent)); }
+    return agents;
+  }
+
+  /// What a piece of work and everything it handed on spent on models, in millionths of a US dollar.
+  public static long TreeCost(Guid task) { return WorkTree.CostOf(AgentTask.Single(t => t.Id == task)); }
+
+  /// The pieces of the work `task` is part of that have not ended — none, once the work at the top has.
+  public static List<string> StillGoing(Guid task) {
+    List<string> going = [];
+    foreach (var node in WorkTree.Of(AgentTask.Single(t => t.Id == task))) {
+      if (node.Status == AgentTaskStatus.Working || node.Status == AgentTaskStatus.Waiting) { going.Add(node.Agent + ": " + node.Status.Name); }
+    }
+    return going;
+  }
+
+  static List<TraceEvent> Lines(Guid task) {
+    return TraceEvent.Where(e => e.Task.Id == task).OrderBy(e => e.Seq).ToList();
+  }
+}

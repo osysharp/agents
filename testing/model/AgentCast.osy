@@ -1,8 +1,9 @@
-// A cast — several agents scripted at once, for work that one agent hands on to others.
 namespace Osysharp.Agents.Testing;
 
 using Osysharp.Llm;
 using Osysharp.Agents;
+
+// A cast — several agents scripted at once, for work that one agent hands on to others.
 
 /// ⭐ SEVERAL AGENTS, EACH WITH ITS OWN SCRIPT. Work that is handed on has more than one model answering: the cast
 /// tells them apart by who each request says it is ("You are Checker.") and — when one agent has several pieces of

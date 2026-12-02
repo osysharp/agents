@@ -1,0 +1,55 @@
+namespace Osysharp.Agents.Testing;
+
+using Osysharp.Agents;
+
+/// ⭐ WHAT THE AGENTS DID IN ONE RUN OF A PROCESS, read back from their receipts — for a test that walks a whole
+/// process with scripted models and asserts where it went, what was proposed on the way and what it cost.
+///
+///     Assert.Equal(["CheckDocuments", "AssessRisk", "SettleTerms"], ProcessTrail.Skills(supplier.Id));
+///     Assert.Equal(["ApproveSupplier"], ProcessTrail.Proposed(supplier.Id));
+///     Assert.True(ProcessTrail.Cost(supplier.Id) <= 20000);            // two cents, in millionths of a dollar
+///
+/// `item` is the row the process's workflow tracks. Read as whoever runs the test: a person sees the receipts they
+/// may read.
+public class ProcessTrail {
+  /// The pieces of work the run itself gave, in the order it gave them, by their receipts.
+  public static List<AgentTask> Steps(Guid item) {
+    return AgentTask.Where(t => t.RunItem == item && t.Parent == null).OrderBy(t => t.StartedAt).ThenBy(t => t.RunStep).ToList();
+  }
+
+  /// The skill of each step, by its own name — "CheckDocuments". A step tried again is there once for each attempt.
+  public static List<string> Skills(Guid item) {
+    List<string> skills = [];
+    foreach (var step in Steps(item)) { skills.Add(BareName(step.Skill)); }
+    return skills;
+  }
+
+  /// The state of the process that gave each step its work.
+  public static List<string> States(Guid item) {
+    List<string> states = [];
+    foreach (var step in Steps(item)) { states.Add(step.RunState); }
+    return states;
+  }
+
+  /// How each step ended — "Done", "Failed", "Waiting".
+  public static List<string> Ended(Guid item) {
+    List<string> ended = [];
+    foreach (var step in Steps(item)) { ended.Add(step.Status.Name); }
+    return ended;
+  }
+
+  /// The actions the run's agents proposed to a person, in order, by their own names — "ApproveSupplier".
+  public static List<string> Proposed(Guid item) {
+    List<string> proposed = [];
+    foreach (var p in AgentProposal.Where(p => p.Task.RunItem == item).OrderBy(p => p.At).ToList()) { proposed.Add(BareName(p.Action)); }
+    return proposed;
+  }
+
+  /// What the run's agent work spent on models, in millionths of a US dollar — every step, every attempt, and the
+  /// work each handed on.
+  public static long Cost(Guid item) {
+    long micros = 0;
+    foreach (var t in AgentTask.Where(t => t.RunItem == item).ToList()) { micros = micros + t.SpentMicros; }
+    return micros;
+  }
+}
