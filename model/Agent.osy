@@ -104,7 +104,7 @@ public class AgentWork<TIn, TOut> {
   public async Task<AgentOutcome<TOut>> Run() {
     DriveWork(State, Skill);
     while (State.Status == AgentTaskStatus.Failed && State.Attempt < State.MaxAttempts) {
-      State = StartWork(Agent, Skill, "", About, State.Task, State.Attempt + 1, null, new WorkBrief { System = Skill.SystemFor(Input), Messages = Skill.MessagesFor(Input) });
+      State = StartWork(Agent, Skill, "", About, State.Task, State.Attempt + 1, null, Skill.BriefingOf(Input));
       DriveWork(State, Skill);
     }
     if (State.Status == AgentTaskStatus.Waiting && Workflow.InRun) {
@@ -132,13 +132,10 @@ public class AgentTurn {
   public Guid? Delegation;
   public string Problem = "";
   public DateTime? At;
-  /// ⚑ A HINT, as `LlmMessage.CacheBreakpoint`: the provider may cache the conversation up to and including this turn —
-  /// the last of the earlier turns, so the next question reads them from the cache. It takes one of the request's four
-  /// cache breakpoints (see `Skill.MessagesFor`).
-  public bool CacheBreakpoint = false;
-  /// How long the provider keeps that cached (`LlmCacheLifetime`): five minutes, or an hour for a conversation whose next
-  /// question may come later than that. An hour's breakpoints come before every five minutes' one.
-  public LlmCacheLifetime CacheLifetime = LlmCacheLifetime.FiveMinutes;
+  /// How long this turn is reused (`LlmCacheStability`): `Session` unless said — a conversation's turns are its session,
+  /// read again by every question after them, so the provider caches the conversation up to its end. Most stable first:
+  /// a turn after a `Turn` one is `Turn` too.
+  public LlmCacheStability Stability = LlmCacheStability.Session;
 }
 
 /// What an agent answered when it was asked.
@@ -274,7 +271,7 @@ public class AgentRef {
   ///     Remember(work.Task);                       // …so `StopAgentTask` can reach it
   ///     var outcome = await work.Run();
   public AgentWork<TIn, TOut> Open<TIn, TOut>(Skill<TIn, TOut> skill, TIn input, string about = "") {
-    var run = StartWork(this, skill, "", about, null, 1, null, new WorkBrief { System = skill.SystemFor(input), Messages = skill.MessagesFor(input) });
+    var run = StartWork(this, skill, "", about, null, 1, null, skill.BriefingOf(input));
     return new AgentWork<TIn, TOut> { Task = run.Task, Skill = skill, State = run, Agent = this, Input = input, About = about };
   }
 
@@ -304,14 +301,14 @@ public class AgentRef {
     return await Ask(turns, none);
   }
 
-  /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM TIERS — placed after the kit's own, most stable first, so a provider's prompt
-  /// cache holds them from one question to the next; mark the last of the earlier turns (`AgentTurn.CacheBreakpoint`)
-  /// and the conversation so far is read from the cache too. See `Skill.SystemFor` for the order and the four
-  /// breakpoints a request may carry.
+  /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM SEGMENTS — placed after the kit's own, each saying how long it is reused
+  /// (`LlmCacheStability`), so a provider's prompt cache holds them from one question to the next; the turns are `Session`
+  /// (`AgentTurn.Stability`), so the conversation so far is read from the cache too. Most stable first, or refused before
+  /// the work starts (see `Skill.SystemFor`).
   ///
   ///     var reply = await Agents.Of<Designer>().Ask(turns, [
-  ///       new LlmSystemSegment { Content = prompt, Stability = LlmCacheStability.AgentLevel },
-  ///       new LlmSystemSegment { Content = snapshot, Stability = LlmCacheStability.EntityLevel },
+  ///       new LlmSystemSegment { Content = prompt },                                          // Shared, the default
+  ///       new LlmSystemSegment { Content = snapshot, Stability = LlmCacheStability.Session },
   ///     ]);
   public async Task<AgentReply> Ask(List<AgentTurn> turns, List<LlmSystemSegment> system) {
     var skill = new Conversation();

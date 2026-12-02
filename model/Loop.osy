@@ -39,6 +39,8 @@ public class ToolCap {
 public class WorkBrief {
   public List<LlmSystemSegment> System = [];
   public List<LlmMessage> Messages = [];
+  /// The tool arguments the work fixes (`Skill.Pinned`).
+  public List<ToolPin> Pins = [];
 }
 
 /// What the model is asked with `consult`.
@@ -67,12 +69,24 @@ public class AgentRun {
   public long LimitMicros = 0;
 
   public List<LlmSystemSegment> System = [];
-  /// How many of `System`, from its start, are the kit's own (the agent, the job, what people told it); the rest are the
-  /// app's tiers. The kit's own breakpoints last as long as the longest the app asks for (`RequestOf`). 0 on work begun
-  /// before 2.29.0: all of them are taken as the kit's.
+  /// How many of `System`, from its start, are the kit's own (the agent, the job, what people told it — all `Shared`); the
+  /// rest are the app's segments. New instructions taken up go last of the kit's own (`TakeUpInstructions`). 0 on work
+  /// begun before 2.29.0: all of them are taken as the kit's.
   public int OwnSegments = 0;
   public List<LlmMessage> Messages = [];
   public List<AgentTool> Tools = [];
+  /// The tool arguments the work fixes (`Skill.Pinned`), each value as JSON in one spelling: left out of the tools the
+  /// model is offered, and what each call of those tools runs with.
+  public List<ToolPin> Pins = [];
+  /// The files its tools handed back this turn, still to be shown after the turn's results (`ToolAnswer`).
+  public List<LlmContentBlock> Shown = [];
+  /// What the record has listed of the work's context (`NewContextParts`): the system segments as they stood, whether the
+  /// tools, how many messages, how many of them the work was given, and how many characters of results were cleared since.
+  public string PartsSystem = "";
+  public bool PartsTools = false;
+  public int PartsMessages = 0;
+  public int GivenMessages = -1;
+  public int Cleared = 0;
   public List<string> Scopes = [];
   public List<LlmLimit> Limits = [];
   /// The model key every call of the work runs on (`AgentTask.Key`). "": the app's default.
@@ -170,9 +184,15 @@ AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, 
   List<LlmSystemSegment> tiers = given == null ? [] : given!.System;
   List<LlmMessage> said = given == null ? [UserSays(brief)] : given!.Messages;
   RequireAppBrief(BareName(skillName), tiers, said);
+  var pins = RequirePins(BareName(skillName), skill, given == null ? [] : given!.Pins);
+  // Handed-on work holds every pin above it. (It is never tried again by itself — `RetryAgentWork` refuses a piece that
+  // was handed on — and the delegation's own retry hands it the same `WorkAbove`.)
+  if (above != null) { pins = WithPinsAbove(BareName(skillName), skill, pins, above!.Pins); }
   if (given != null) { brief = BriefText(said); }
-  var run = Opened(agent, definition, skill, skillName, AgentTaskCause.Call, about, skill.Takes(), retryOf, attempt, above);
+  var run = Opened(agent, definition, skill, skillName, AgentTaskCause.Call, about, skill.Takes(), retryOf, attempt, above,
+                   null, pins.Count == 0 ? "" : JsonSerializer.Serialize(pins));
   run.MaxAttempts = skill.Retry.Attempts;
+  run.Pins = pins;
   run.Tools = ToolsOf(skill.Tools, run, skill);
   foreach (var segment in tiers) { run.System.Add(SegmentCopy(segment)); }
   foreach (var message in said) { run.Messages.Add(message); }
@@ -194,8 +214,7 @@ AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns, List<
   List<LlmSystemSegment> tiers = system ?? [];
   List<LlmMessage> said = [];
   foreach (var turn in turns) {
-    said.Add(new LlmMessage { Role = turn.Role == "assistant" ? "assistant" : "user", CacheBreakpoint = turn.CacheBreakpoint,
-                              CacheLifetime = turn.CacheLifetime,
+    said.Add(new LlmMessage { Role = turn.Role == "assistant" ? "assistant" : "user", Stability = turn.Stability,
                               Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = turn.Text } ] });
   }
   RequireAppBrief(BareName(agent.Name), tiers, said);
@@ -247,7 +266,7 @@ string ChargeScope(string scope) {
   return s;
 }
 
-AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillName, AgentTaskCause cause, string about, string given, Guid? retryOf, int attempt, WorkAbove? above = null, Guid? conversation = null) {
+AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillName, AgentTaskCause cause, string about, string given, Guid? retryOf, int attempt, WorkAbove? above = null, Guid? conversation = null, string pinned = "") {
   var setup = App.Setting<AgentsSetup>();
   var dollars = skill.Budget ?? definition.Limits.PerTask ?? setup.TaskBudget;
   var limit = Micros(dollars);
@@ -277,7 +296,7 @@ AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillN
   var task = OpenAgentTask(new AgentTaskOpening {
     Agent = agent.Name, Skill = skillName, SkillVersion = skillName == "" ? "" : skill.Version, Cause = cause,
     InstructionSet = told.Set, InstructionsSent = string.Join("\n", told.Ids), InstructionsHash = told.Hash,
-    Actor = agent.Actor.Id, Account = agent.Actor, Requester = person, About = about, Given = given, LimitMicros = limit,
+    Actor = agent.Actor.Id, Account = agent.Actor, Requester = person, About = about, Given = given, Pinned = pinned, LimitMicros = limit,
     ChargedTo = charged, Key = key, RetryOf = retryOf, Attempt = attempt, Parent = above == null ? null : above!.Task,
     // Given in a workflow's run, it is a step of that process: the receipt says which. (Work handed on by other work
     // takes the run of the work above it, where the receipt is opened.)
@@ -330,15 +349,15 @@ AgentRun Opened(AgentRef agent, Agent definition, SkillBase skill, string skillN
   if (people.About.Trim() != "") {
     who = who + $"\n\nThese decisions are a person's, not yours: {people.About.Trim()} Ask with `{AskPersonTool}` before you decide one.";
   }
-  run.System.Add(new LlmSystemSegment { Content = who, Stability = LlmCacheStability.AgentLevel });
+  run.System.Add(new LlmSystemSegment { Content = who, Stability = LlmCacheStability.Shared, Name = KitAgentPart() });
   var job = skill.Description;
   if (skill.Instructions != "") { job = job + "\n\n" + skill.Instructions; }
   if (run.Typed) {
     job = job + $"\n\nWhen the work is done, hand the result back by calling `{HandBackTool}`. Do not answer in words.";
   }
-  if (job.Trim() != "") { run.System.Add(new LlmSystemSegment { Content = job.Trim(), Stability = LlmCacheStability.AgentLevel }); }
+  if (job.Trim() != "") { run.System.Add(new LlmSystemSegment { Content = job.Trim(), Stability = LlmCacheStability.Shared, Name = KitSkillPart() }); }
   // Last, so it has the last word: what people in charge of the work have told the agent since.
-  if (told.Text != "") { run.System.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.AgentLevel }); }
+  if (told.Text != "") { run.System.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.Shared, Name = KitToldPart() }); }
   run.OwnSegments = run.System.Count;
   return run;
 }
@@ -370,7 +389,7 @@ List<AgentTool> ToolsOf(List<ActionInfo> actions, AgentRun run, SkillBase skill)
     }
     tools.Add(new AgentTool {
       Name = name, Action = action.Name, Description = says,
-      SchemaJson = action.ParametersSchema, ReadsOnly = action.Query, Does = does, Leave = leave,
+      SchemaJson = WithoutPinned(action.ParametersSchema, run, action.Name), ReadsOnly = action.Query, Does = does, Leave = leave,
     });
   }
   foreach (var tool in HandOnTools(run, definition)) { tools.Add(tool); }
@@ -400,73 +419,167 @@ List<AgentTool> ToolsOf(List<ActionInfo> actions, AgentRun run, SkillBase skill)
   return tools;
 }
 
+// ── the tool arguments a piece of work fixes (913 A3) ───────────────────────────────────────────────────────────────
+
+/// ⭐ THE PINS A PIECE OF WORK IS GIVEN, CHECKED BEFORE IT IS OPENED: each names one of the skill's own tools and one of
+/// that tool's arguments, once, with a value that is JSON — answered with each value in one spelling, as the calls are
+/// compared with it. Refused with what to change.
+List<ToolPin> RequirePins(string whose, SkillBase skill, List<ToolPin> pins) {
+  List<ToolPin> held = [];
+  foreach (var pin in pins) {
+    ActionInfo? tool = null;
+    foreach (var t in skill.Tools) { if (t.Name == pin.Action) { tool = t; } }
+    if (tool == null) {
+      throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)}, which is not one of its tools. "
+        + "A skill pins an argument of a tool it lists in `Tools`.");
+    }
+    var arguments = ArgumentsOf(tool!.ParametersSchema);
+    if (!arguments.Contains(pin.Argument)) {
+      throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)}, which takes no such argument"
+        + (arguments.Count == 0 ? "." : $": it takes {string.Join(", ", arguments.Select(a => "`" + a + "`"))}."));
+    }
+    foreach (var h in held) {
+      if (h.Action == pin.Action && h.Argument == pin.Argument) {
+        throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)} twice. Pin each argument once.");
+      }
+    }
+    string value;
+    try { value = JsonOf(pin.ValueJson).ToString(); }
+    catch (Exception e) {
+      throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)} to something that is not JSON. "
+        + "Make the pin with `ToolPin.Of(action, argument, value)`.");
+    }
+    held.Add(new ToolPin { Action = pin.Action, Argument = pin.Argument, ValueJson = value });
+  }
+  return held;
+}
+
+/// ⭐ WHAT THE WORK ABOVE FIXES HOLDS THE PIECE IT HANDS ON, AND EVERYTHING UNDER IT: every pin of the work above is this
+/// piece's too — so no model above can reach another record by handing work on with an input that names it. A pin on a
+/// tool this skill does not list is kept all the same: it holds nothing here (`HoldPins` and `WithoutPinned` match by
+/// tool) but is handed down, so a piece further down that does list the tool is held to it. A piece that would fix the
+/// same argument to another value is refused, and is not handed on.
+///
+/// SECURITY-INVARIANT(agents-a-pinned-tool-argument-is-the-works-not-the-models): pins are inherited down the tree —
+/// the handed-on input is the parent model's to write, so the child's own `Pinned(input)` cannot stand alone.
+/// Guarded by tests/pins.test.osy `work_handed_on_is_held_to_what_the_work_above_fixes` and
+/// `a_pin_holds_two_levels_down_through_work_that_does_not_use_its_tool`.
+List<ToolPin> WithPinsAbove(string whose, SkillBase skill, List<ToolPin> own, List<ToolPin> above) {
+  List<ToolPin> held = [];
+  foreach (var pin in own) { held.Add(pin); }
+  foreach (var pin in above) {
+    ToolPin? mine = null;
+    foreach (var h in held) { if (h.Action == pin.Action && h.Argument == pin.Argument) { mine = h; } }
+    if (mine == null) { held.Add(pin); continue; }
+    if (mine!.ValueJson != pin.ValueJson) {
+      throw new ValidationException($"{whose} would fix `{pin.Argument}` of {BareName(pin.Action)} otherwise than the work that "
+        + "hands it on fixes it, so it was not handed on. Hand it on about the same record.");
+    }
+  }
+  return held;
+}
+
+/// The arguments a tool takes, by name: the members of its parameters' schema.
+[SuppressWarning("observability-catch-without-log")]
+List<string> ArgumentsOf(string schemaJson) {
+  try {
+    var top = JsonSerializer.Deserialize<Dictionary<string, Json>>(schemaJson);
+    if (!top.ContainsKey("properties")) { return []; }
+    return JsonSerializer.Deserialize<Dictionary<string, Json>>(top["properties"].ToString()).Keys.ToList();
+  } catch (Exception e) { return []; }
+}
+
+/// A tool's schema as the model is offered it: the arguments the work pins are left out — not a member, not required.
+string WithoutPinned(string schemaJson, AgentRun run, string action) {
+  List<string> pinned = [];
+  foreach (var pin in run.Pins) { if (pin.Action == action) { pinned.Add(pin.Argument); } }
+  if (pinned.Count == 0) { return schemaJson; }
+  var top = JsonSerializer.Deserialize<Dictionary<string, Json>>(schemaJson);
+  if (top.ContainsKey("properties")) {
+    var members = JsonSerializer.Deserialize<Dictionary<string, Json>>(top["properties"].ToString());
+    foreach (var argument in pinned) { members.Remove(argument); }
+    top["properties"] = JsonOf(JsonSerializer.Serialize(members));
+  }
+  if (top.ContainsKey("required")) {
+    var required = JsonSerializer.Deserialize<List<string>>(top["required"].ToString())!.Where(r => !pinned.Contains(r)).ToList();
+    if (required.Count == 0) { top.Remove("required"); }
+    else { top["required"] = JsonOf(JsonSerializer.Serialize(required)); }
+  }
+  return JsonSerializer.Serialize(top);
+}
+
+/// A call's arguments with the work's pins held: what it runs with, or — when the model set a pinned argument to
+/// anything but its pin — why it is refused.
+class PinnedCall {
+  public string Input = "";
+  public string Refusal = "";
+}
+
+/// ⭐ HOLD THE WORK'S PINS ON ONE CALL: each argument the work pins for this tool is set to its pin, whatever the model
+/// sent; a call that sent another value for one is refused, naming it, and does not run.
+///
+/// SECURITY-INVARIANT(agents-a-pinned-tool-argument-is-the-works-not-the-models): an argument a skill pins
+/// (`Skill.Pinned`) is the work's — its value comes from the work's input, is left out of the tool the model is offered
+/// (`WithoutPinned`), and is what the tool runs with, is proposed with and is shown to the guards with: this runs on
+/// every call of a pinned tool before anything else looks at its arguments. A call that sends another value is refused
+/// by name, as the tool's answer, and nothing runs. The pins are checked before the work is opened (`RequirePins`), kept
+/// on the receipt and on the work wherever it goes on (a wait, a resumed run, an attempt after it). Failure mode: text
+/// the model read (a document, a tool's answer) talks it into acting on another record than the one the work is about.
+/// Guarded by tests/pins.test.osy `a_pinned_argument_is_left_out_of_the_tool_and_the_pin_is_what_runs`,
+/// `a_call_that_sets_a_pinned_argument_otherwise_is_refused_by_name_and_nothing_runs` and
+/// `work_tried_again_fixes_what_its_first_attempt_fixed`.
+[SuppressWarning("observability-catch-without-log")]
+PinnedCall HoldPins(AgentRun run, AgentTool tool, string input) {
+  List<ToolPin> mine = [];
+  foreach (var pin in run.Pins) { if (pin.Action == tool.Action) { mine.Add(pin); } }
+  if (mine.Count == 0) { return new PinnedCall { Input = input }; }
+  Dictionary<string, Json> values;
+  try { values = JsonSerializer.Deserialize<Dictionary<string, Json>>(input.Trim() == "" ? "{}" : input); }
+  catch (Exception e) {
+    return new PinnedCall { Refusal = $"Refused: the arguments of {tool.Name} are not a JSON object, and it did not run." };
+  }
+  if (values == null) { values = new Dictionary<string, Json>(); }
+  List<string> changed = [];
+  foreach (var pin in mine) {
+    // ⚑ A MEMBER IS ITS ARGUMENT WHATEVER ITS CASING: a tool's arguments are bound exactly, then ignoring case
+    // (`Actions.ValuesFromJson`), so `Design` sets `design` — it is judged as the argument, and only the pin is kept.
+    var spelled = pin.Argument.ToUpperInvariant();
+    foreach (var member in values.Keys.ToList()) {
+      if (member.ToUpperInvariant() != spelled) { continue; }
+      if (SameJson(values[member].ToString()) != pin.ValueJson && !changed.Contains("`" + pin.Argument + "`")) { changed.Add("`" + pin.Argument + "`"); }
+      values.Remove(member);
+    }
+    values[pin.Argument] = JsonOf(pin.ValueJson);
+  }
+  if (changed.Count > 0) {
+    var them = changed.Count == 1 ? changed[0] + " is" : string.Join(" and ", changed) + " are";
+    return new PinnedCall { Refusal = $"Refused: {them} fixed by this work, and you may not set {(changed.Count == 1 ? "it" : "them")}: "
+      + $"{tool.Name} did not run. Call it again without {(changed.Count == 1 ? "it" : "them")}." };
+  }
+  return new PinnedCall { Input = JsonSerializer.Serialize(values) };
+}
+
+/// A JSON text as a value — refused when it is not JSON.
+Json JsonOf(string text) {
+  Json value = text;
+  return value;
+}
+
+/// A JSON value in the one spelling pins are kept in.
+[SuppressWarning("observability-catch-without-log")]
+string SameJson(string json) {
+  try { return JsonOf(json).ToString(); } catch (Exception e) { return json; }
+}
+
 LlmMessage UserSays(string text) {
   return new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text } ] };
 }
 
 // ── what the app gives the work: its system tiers, its messages, the provider's tools (912 A1, 903) ────────────────────
 
-/// The most cache breakpoints one request carries — Anthropic's limit, the strictest of the providers that place them.
-const int MostCacheBreakpoints = 4;
-
-/// How stable a tier is, as a rank: the order they must come in.
-int StabilityRank(LlmCacheStability stability) {
-  return stability == LlmCacheStability.AgentLevel ? 0 : stability == LlmCacheStability.EntityLevel ? 1 : 2;
-}
-
-/// How many cache breakpoints a system prompt can take: one at the end of each cacheable tier (`AgentLevel`,
-/// `EntityLevel`), which is where a provider that caches places them — the kit's own `AgentLevel` tier always among them —
-/// and one on each segment that asks for one itself (`LlmSystemSegment.CacheBreakpoint`). The app's tiers alone, or the
-/// whole system prompt with the kit's own first: the count is the same.
-int TierBreakpoints(List<LlmSystemSegment> segments) {
-  List<LlmSystemSegment> all = [new LlmSystemSegment { Stability = LlmCacheStability.AgentLevel }];
-  foreach (var segment in segments) { all.Add(segment); }
-  var count = 0;
-  var index = 0;
-  foreach (var segment in all) {
-    var lastInTier = index == all.Count - 1 || all[index + 1].Stability != segment.Stability;
-    if (segment.CacheBreakpoint || (lastInTier && segment.Stability != LlmCacheStability.TurnLevel)) { count = count + 1; }
-    index = index + 1;
-  }
-  return count;
-}
-
-/// A segment as the work keeps it: the app's own, copied whole — its words, its tier, and its breakpoint and how long it
-/// lasts.
+/// A segment as the work keeps it: the app's own, copied whole — its words and how long it is reused.
 LlmSystemSegment SegmentCopy(LlmSystemSegment segment) {
-  return new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability, CacheBreakpoint = segment.CacheBreakpoint,
-                                CacheLifetime = segment.CacheLifetime };
-}
-
-/// ⭐ HOW LONG THE KIT'S OWN BREAKPOINTS LAST: an hour when any of the app's lasts an hour — a tier of its own that can
-/// carry one, a message it marks — else five minutes. The kit's come first (its system tier, the one after the tools), and
-/// a provider takes an hour's breakpoints only before every five-minute one (`LlmCacheLifetime`), so the kit's follow the
-/// app's longest; the one on each round's tool results comes last of all and stays at five minutes.
-LlmCacheLifetime LongestTheAppAsks(List<LlmSystemSegment> appTiers, List<LlmMessage> messages) {
-  foreach (var segment in appTiers) {
-    var carries = segment.CacheBreakpoint || segment.Stability != LlmCacheStability.TurnLevel;
-    if (carries && segment.CacheLifetime == LlmCacheLifetime.OneHour) { return LlmCacheLifetime.OneHour; }
-  }
-  foreach (var m in messages) {
-    if (m.CacheBreakpoint && m.CacheLifetime == LlmCacheLifetime.OneHour) { return LlmCacheLifetime.OneHour; }
-  }
-  return LlmCacheLifetime.FiveMinutes;
-}
-
-/// The app's tiers of a piece of work's system prompt: what follows the kit's own (`AgentRun.OwnSegments`).
-List<LlmSystemSegment> AppTiersOf(AgentRun run) {
-  List<LlmSystemSegment> tiers = [];
-  var own = run.OwnSegments > 0 ? run.OwnSegments : run.System.Count;
-  var index = 0;
-  foreach (var segment in run.System) { if (index >= own) { tiers.Add(segment); } index = index + 1; }
-  return tiers;
-}
-
-/// How many of these messages carry a cache breakpoint.
-int MarkedMessages(List<LlmMessage> messages) {
-  var marked = 0;
-  foreach (var m in messages) { if (m.CacheBreakpoint) { marked = marked + 1; } }
-  return marked;
+  return new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability, Name = segment.Name };
 }
 
 /// Whether a block is one a provider made for itself — what goes back only in its own turn, as it came.
@@ -503,25 +616,17 @@ string MalformedProviderBlock(LlmContentBlock b) {
 /// The one member of a provider's own block the kit reads: what type of block it is.
 class ProviderBlockHead { [ExternalName("type")] public string Type = ""; }
 
-/// ⭐ THE APP'S TIERS AND MESSAGES, CHECKED BEFORE THE WORK IS OPENED. The tiers go from the most stable to the least,
-/// after the kit's own (which are `AgentLevel`); the messages end with the user's, hold no tool call or result (those are
-/// the loop's), and carry a provider's own blocks only in the model's turn; and the request keeps to the provider's four
-/// cache breakpoints, the system's cacheable tiers taking one each. Refused with what to change.
+/// ⭐ THE APP'S SEGMENTS AND MESSAGES, CHECKED BEFORE THE WORK IS OPENED. The messages end with the user's, hold no tool
+/// call or result (those are the loop's), and carry a provider's own blocks only in the model's turn, well formed, each of
+/// its tool calls under an id of its own; and the request the
+/// work sends — the kit's own `Shared` segments and tools first, then the app's segments, then the messages — goes from
+/// the most stable piece to the least, judged as every call is judged as it leaves (`CacheOrderProblem`). Refused with
+/// what to change.
 void RequireAppBrief(string whose, List<LlmSystemSegment> tiers, List<LlmMessage> messages) {
-  var rank = 0;
-  var was = "AgentLevel";
-  foreach (var segment in tiers) {
-    var now = StabilityRank(segment.Stability);
-    if (now < rank) {
-      throw new ValidationException($"{whose} puts a {segment.Stability} system tier after a {was} one. The tiers go from the most "
-        + "stable to the least — AgentLevel, then EntityLevel, then TurnLevel — so a provider's prompt cache holds what does not change.");
-    }
-    rank = now;
-    was = segment.Stability.ToString();
-  }
   if (messages.Count == 0 || messages[messages.Count - 1].Role != "user") {
     throw new ValidationException($"{whose} starts its work from messages whose last is the user's: that is what the model answers.");
   }
+  List<string> calls = [];
   foreach (var m in messages) {
     if (m.Role != "user" && m.Role != "assistant") {
       throw new ValidationException($"{whose} starts its work from a `{m.Role}` message: a message is the user's or the assistant's.");
@@ -540,19 +645,26 @@ void RequireAppBrief(string whose, List<LlmSystemSegment> tiers, List<LlmMessage
         throw new ValidationException($"{whose} starts its work with a {b.Kind} block that {malformed}. A block a provider made goes "
           + "back exactly as the provider handed it out: copy it from the answer (`response.Content`), never write one.");
       }
+      // A provider gives every call of its own tools an id of its own; the LLM kit refuses two under one id as the call
+      // leaves (`ProviderCallsWaiting`) — refused here instead, before the work is opened, as every other malformed block is.
+      var id = b.ToolUseId ?? "";
+      if (b.Kind == LlmBlockKind.ServerToolUse && id != "") {
+        if (calls.Contains(id)) {
+          throw new ValidationException($"{whose} starts its work with two provider tool calls under the id `{id}`. A provider "
+            + "gives every call an id of its own: copy the blocks from the answer (`response.Content`), never write one.");
+        }
+        calls.Add(id);
+      }
     }
   }
-  var system = TierBreakpoints(tiers);
-  var marked = MarkedMessages(messages);
-  if (system + marked > MostCacheBreakpoints) {
-    throw new ValidationException($"{whose} marks {marked} messages for the cache, and a request carries at most {MostCacheBreakpoints} "
-      + $"cache breakpoints: its system tiers take {system}, so at most {MostCacheBreakpoints - system} messages may be marked.");
-  }
-  // How long each lasts, in the provider's order: an hour's before every five minutes' (the kit's own follow the app's).
-  var order = CacheOrderProblem(new LlmRequest { SystemSegments = tiers, Messages = messages });
+  // The kit's own segments come first and are `Shared`, the most stable of all: the order is the app's segments, then
+  // its messages.
+  List<LlmSystemSegment> system = [new LlmSystemSegment { Content = "the kit's own", Stability = LlmCacheStability.Shared }];
+  foreach (var segment in tiers) { system.Add(segment); }
+  var order = CacheOrderProblem(new LlmRequest { SystemSegments = system, Messages = messages });
   if (order != "") {
-    throw new ValidationException($"{whose} asks for cache breakpoints in an order the provider refuses (its system segments as "
-      + $"it gives them, then its messages): {order}");
+    throw new ValidationException($"{whose} starts its work from a request out of order (system segment 1 is the kit's own, "
+      + $"then its segments as it gives them, then its messages): {order}");
   }
 }
 
@@ -624,14 +736,18 @@ void AskForLastWords(AgentRun run) {
   var why = run.WrapUp ? $"{run.Refused} of your tool calls have been refused, so this work goes no further."
                        : $"This work has taken the {run.MaxTurns} turns it may.";
   var ask = why + " Do not call a tool: answer now, in words, with what you have found so far, and say what is left undone.";
+  // ⚑ NOT WHILE A CALL TO THE PROVIDER'S OWN TOOL WAITS. The model asked for a web search beside the app's tools, and the
+  // provider runs it when the next request goes on with the model's turn — which a question after the tool results would
+  // end, with the search never run, and the provider refuses that request. So the last call goes on with the turn as it
+  // stands (`RequestOf` keeps the waiting tool declared, and `None` lets it begin nothing more): the answer is in words.
+  if (ProviderCallsWaiting(run.Messages).Count > 0) { return; }
   var at = run.Messages.Count - 1;
   if (at >= 0 && run.Messages[at].Role == "user") {
     var last = run.Messages[at];
     List<LlmContentBlock> content = [];
     foreach (var b in last.Content) { content.Add(b); }
     content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = ask });
-    run.Messages[at] = new LlmMessage { Role = "user", Content = content, CacheBreakpoint = last.CacheBreakpoint,
-                                        CacheLifetime = last.CacheLifetime };
+    run.Messages[at] = new LlmMessage { Role = "user", Content = content, Stability = last.Stability };
   } else {
     run.Messages.Add(UserSays(ask));
   }
@@ -715,10 +831,10 @@ bool EndedMeanwhile(AgentRun run) {
 /// The request for this turn. Past the skill's threshold, the results of older tool calls are cleared to a line
 /// each — the calls themselves stay, so the model still knows what it did.
 ///
-/// ⭐ THE CACHE BREAKPOINTS, at most four, in the provider's order: one at the end of each cacheable system tier (the
-/// kit's `AgentLevel` one, and the app's `EntityLevel` one when it gives one), the app's own on its messages — then, with
-/// what is left, one on this round's tool results (each round moves it on, so a tool loop reads its earlier rounds from
-/// the cache) and last one after the tools, which the system's own breakpoint already covers.
+/// ⭐ THE CACHE, BY LEVEL: the kit's tools and its own segments are `Shared`, the app's segments and messages say their
+/// own, and the rounds the loop adds are `Turn`. The provider places its cache from that — on Anthropic an hour at the
+/// end of the `Shared` and the `Session` content and five minutes on each round, which moves on with the round so a tool
+/// loop reads its earlier rounds from the cache; the last call (`ToolChoice.None`) gets no round's.
 ///
 /// ⭐ EFFORT AND THE PROVIDER'S WEB TOOLS, on every call: as the work's needs say (`ModelNeeds.Effort`, `ServerTools`).
 /// SECURITY-INVARIANT(agents-provider-web-tools-are-judged-on-every-call): the web tools go out on the request each call
@@ -729,31 +845,23 @@ bool EndedMeanwhile(AgentRun run) {
 /// organization forbade it, or outside its domains, or unreserved. Guarded by tests/rounds.test.osy
 /// `an_org_that_forbids_web_tools_refuses_an_agent_that_offers_them`.
 LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
-  // The kit's own segments last as long as the longest breakpoint the app asks for (`LongestTheAppAsks`): copies, so
-  // what the work keeps is not changed.
-  var longest = LongestTheAppAsks(AppTiersOf(run), run.Messages);
-  var own = run.OwnSegments > 0 ? run.OwnSegments : run.System.Count;
   List<LlmSystemSegment> system = [];
-  var at = 0;
-  foreach (var segment in run.System) {
-    if (at < own) {
-      system.Add(new LlmSystemSegment { Content = segment.Content, Stability = segment.Stability,
-                                        CacheBreakpoint = segment.CacheBreakpoint, CacheLifetime = longest });
-    } else {
-      system.Add(segment);
-    }
-    at = at + 1;
-  }
+  foreach (var segment in run.System) { system.Add(SegmentCopy(segment)); }
   var request = new LlmRequest { SystemSegments = system, Messages = run.Messages };
   foreach (var tool in run.Tools) {
     request.Tools.Add(new LlmToolDefinition { Name = tool.Name, Description = tool.Description, InputSchemaJson = tool.SchemaJson });
   }
   if (needs.MaxTokens > 0) { request.MaxTokens = needs.MaxTokens; }
   request.Effort = needs.Effort;
-  // The provider's own tools are offered on every call but the last: that one is for words only (below).
-  if (!run.Wrapping) {
+  // The provider's own tools are offered on every call but the last: that one is for words only (below) — unless a call
+  // the model made to one of them waits to run (it asked beside the app's tools): the provider runs it when the request
+  // goes on with the turn, and refuses a request that no longer declares its tool. Then the work's tools stay declared,
+  // each for no more uses than the calls waiting, and the choice `None` lets the model begin no other.
+  var waiting = run.Wrapping ? ProviderCallsWaiting(run.Messages).Count : 0;
+  if (!run.Wrapping || waiting > 0) {
     foreach (var tool in needs.ServerTools) {
-      request.ServerTools.Add(new LlmServerTool { Kind = tool.Kind, MaxUses = tool.MaxUses,
+      var uses = run.Wrapping && waiting < tool.MaxUses ? waiting : tool.MaxUses;
+      request.ServerTools.Add(new LlmServerTool { Kind = tool.Kind, MaxUses = uses,
         AllowedDomains = tool.AllowedDomains.ToList(), BlockedDomains = tool.BlockedDomains.ToList() });
     }
   }
@@ -763,9 +871,10 @@ LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
   // with thinking on, and its newest models with thinking always on refuse it outright), so work that sets
   // `Needs.Effort` is left to choose (`Auto`): its instructions say to hand the result back by `hand_back`, and an
   // answer in words is sent back with that (`AnsweredInWords`) and counted like any miss.
-  // ⚑ ITS LAST CALL, once its turns are spent, may call nothing: `None`, and no provider tool is offered at all, so no
-  // search runs and none is reserved. The app's own tools stay declared: the conversation holds their calls and
-  // results, which a provider reads only against the tools they name.
+  // ⚑ ITS LAST CALL, once its turns are spent, may call nothing: `None`, and no provider tool is offered (above, but for a
+  // call already waiting), so no new search runs and none is reserved. The app's own tools stay declared: the
+  // conversation holds their calls and results, which a provider reads only against the tools they name. The provider's
+  // own blocks of earlier rounds go back unchanged without their tools (`ProviderCallsWaiting` says which have run).
   if (run.Wrapping) { request.ToolChoice = LlmToolChoice.None; }
   else if (run.Typed && run.Outside.Count == 0 && needs.Effort == null) { request.ToolChoice = LlmToolChoice.Any; }
   if (run.ClearPast > 0 && EstimateTokens(request) > run.ClearPast) {
@@ -775,30 +884,15 @@ LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
       if (index < keep) {
         foreach (var block in message.Content) {
           if (block.Kind == LlmBlockKind.ToolResult && block.ResultJson != null && block.ResultJson!.Length > 200) {
+            var was = block.ResultJson!.Length;
             block.ResultJson = JsonSerializer.Serialize($"[cleared: this result was {block.ResultJson!.Length} characters; call the tool again if you need it]");
+            run.Cleared = run.Cleared + was - block.ResultJson!.Length;
           }
         }
       }
       index = index + 1;
     }
   }
-  var free = MostCacheBreakpoints - TierBreakpoints(run.System) - MarkedMessages(run.Messages);
-  if (free > 0 && run.Messages.Count > 0) {
-    var last = run.Messages[run.Messages.Count - 1];
-    var results = last.Role == "user" && !last.CacheBreakpoint && last.Content.Any(b => b.Kind == LlmBlockKind.ToolResult);
-    if (results) {
-      // A copy of the list with the last message marked: what the work keeps is not changed, so last round's mark does
-      // not stay behind and use a breakpoint every round.
-      List<LlmMessage> sent = [];
-      foreach (var m in run.Messages) { sent.Add(m); }
-      sent[sent.Count - 1] = new LlmMessage { Role = last.Role, Content = last.Content, CacheBreakpoint = true };
-      request.Messages = sent;
-      free = free - 1;
-    }
-  }
-  request.CacheTools = free > 0;
-  // First of all of them: as long as the longest.
-  request.CacheToolsLifetime = longest;
   return request;
 }
 
@@ -816,6 +910,8 @@ LlmCall CallOf(AgentRun run, ModelNeeds needs) {
 
 /// The model answered: its message joins the conversation, the call joins the record and the receipt.
 void Answered(AgentRun run, LlmResponse response, string model, string routeRule, Guid? call, long costMicros, int attempts) {
+  // What it was given, read before its answer joins the work: what this call had that the one before it did not.
+  var parts = NewContextParts(run);
   run.Messages.Add(new LlmMessage { Role = "assistant", Content = response.Content });
   run.SpentMicros = run.SpentMicros + costMicros;
   var asks = 0;
@@ -826,7 +922,7 @@ void Answered(AgentRun run, LlmResponse response, string model, string routeRule
   Trace(run, new TraceEntry {
     Kind = TraceKind.ModelCall, Summary = $"{model}{by} {did}{tried}; it cost ${Dollars(costMicros)}.",
     Model = model, RouteRule = routeRule, Attempts = attempts, Call = call, CostMicros = costMicros,
-    PayloadJson = JsonSerializer.Serialize(response.Content),
+    PayloadJson = JsonSerializer.Serialize(response.Content), Parts = parts,
   });
   SettleAgentTask(run.Task, new AgentTaskUse {
     Micros = costMicros, ModelCalls = 1, Turns = 1, InputTokens = response.InputTokens, OutputTokens = response.OutputTokens,
@@ -935,6 +1031,16 @@ LlmContentBlock RunTool(AgentRun run, SkillBase skill, LlmContentBlock asked) {
     back.ResultJson = JsonSerializer.Serialize(run.LastProblem);
     return back;
   }
+
+  // The arguments the work pins: what the call runs with, whatever the model sent — refused when it sent another value.
+  var held = HoldPins(run, tool!, input);
+  if (held.Refusal != "") {
+    Refused(run, tool!.Action, input, held.Refusal);
+    back.IsError = true;
+    back.ResultJson = JsonSerializer.Serialize(held.Refusal);
+    return back;
+  }
+  input = held.Input;
 
   // Going in circles — the same call with the same arguments again — or past a most the skill sets: refused, and the
   // model is told why in the call's answer; the work goes on.
@@ -1046,8 +1152,9 @@ LlmContentBlock RunTool(AgentRun run, SkillBase skill, LlmContentBlock asked) {
     }
   }
   if (ok) {
-    var kept = GuardAfterTool(run, info!, said);
-    if (kept != null) { said = JsonSerializer.Serialize("It ran, and what it answered is kept from you: " + kept!.Why); }
+    var shown = AnswerShown(run, info!, tool!.Name, said, result.Value);
+    said = shown.Said;
+    if (!shown.Ok) { ok = false; result.Problem = shown.Problem; }
   }
   Trace(run, new TraceEntry {
     Kind = TraceKind.ToolResult, Tool = tool!.Action, PayloadJson = said,
@@ -1060,6 +1167,36 @@ LlmContentBlock RunTool(AgentRun run, SkillBase skill, LlmContentBlock asked) {
   back.IsError = !ok;
   back.ResultJson = said;
   return back;
+}
+
+/// What the model is shown of a tool that ran: its answer, and — for a tool that hands back files (`ToolAnswer`) — its
+/// words as the answer and its files after the turn's results (`run.Shown`), bounded and of kinds a model is shown, or
+/// none of them; all of it past the app's `AfterTool` guards first.
+class AnswerOfTool {
+  public string Said = "";
+  public bool Ok = true;
+  public string Problem = "";
+}
+
+/// ⭐ ONE ROAD FROM A TOOL'S ANSWER TO THE MODEL — a call the loop ran and a proposal a person approved alike: the file
+/// bounds and kinds (`FilesOfAnswer`) and the app's `AfterTool` guards hold whichever way it ran.
+AnswerOfTool AnswerShown(AgentRun run, ActionInfo info, string toolName, string said, string valueJson) {
+  List<LlmContentBlock> files = [];
+  if (HandsBackFiles(info)) {
+    var answer = FilesOfAnswer(toolName, valueJson);
+    if (answer.Problem != "") {
+      return new AnswerOfTool { Ok = false, Problem = answer.Problem, Said = JsonSerializer.Serialize("Failed: " + answer.Problem) };
+    }
+    said = answer.Said;
+    files = answer.Shown;
+  }
+  // ⚑ THE GUARD SEES WHAT THE MODEL WILL BE SHOWN — the answer and every file with it, a text file as its text — or a
+  // file would reach the model past the guard that keeps a tool's answer from it.
+  var guarded = files.Count == 0 ? said : JsonSerializer.Serialize(new ShownAnswer { Answer = said, Shown = files });
+  var kept = GuardAfterTool(run, info, guarded);
+  if (kept != null) { return new AnswerOfTool { Said = JsonSerializer.Serialize("It ran, and what it answered is kept from you: " + kept!.Why) }; }
+  foreach (var file in files) { run.Shown.Add(file); }
+  return new AnswerOfTool { Said = said };
 }
 
 /// Whom a piece of work is for, as its own record says — nobody when it records nobody.
@@ -1258,6 +1395,9 @@ bool FinishTurn(AgentRun run, SkillBase skill) {
 /// The tools' answers go back to the model as one message.
 void ToolsAnswered(AgentRun run, List<LlmContentBlock> results) {
   if (results.Count == 0) { return; }
+  // The files the tools handed back follow their answers, each introduced by its name (`ToolAnswer`).
+  if (run.Status == AgentTaskStatus.Working) { foreach (var file in run.Shown) { results.Add(file); } }
+  run.Shown = [];
   // Advice that came while they ran follows the answers, in the same message: a tool's answer comes first.
   if (run.Advice != "" && run.Status == AgentTaskStatus.Working) {
     results.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = run.Advice });
@@ -1508,13 +1648,14 @@ void DriveWork(AgentRun run, SkillBase skill) {
 /// SECURITY-INVARIANT(agents-provider-blocks-go-back-only-in-the-models-turn): a block a provider made (one of its
 /// kinds — thinking, its own tool's call or result — or carrying its JSON or citations) is accepted into the work's
 /// conversation only in the model's (`assistant`) turn: from the provider's answer here and in `Answered`, and from the
-/// app only in an `assistant` message of its brief, of a provider kind and shaped as one (`RequireAppBrief`,
-/// `MalformedProviderBlock`); the provider kit allows back only the types it makes. Failure mode: a
-/// rebuilt answer drops a thinking block or a search result, and the next turn is refused by the provider or answers
-/// without what it found; or a block lands in a user turn. It enforces the role and the kind, never that a block is
-/// the provider's own (that is the provider's signature check). Guarded by tests/rounds.test.osy
-/// `thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns` and
-/// `a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts`.
+/// app only in an `assistant` message of its brief, of a provider kind and shaped as one, each provider tool call under
+/// an id of its own (`RequireAppBrief`, `MalformedProviderBlock`); the provider kit allows back only the types it makes.
+/// Failure mode: a rebuilt answer drops a thinking block or a search result, and the next turn is refused by the provider
+/// or answers without what it found; or a block lands in a user turn. It enforces the role and the kind, never that a
+/// block is the provider's own (that is the provider's signature check). Guarded by tests/rounds.test.osy
+/// `thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns`,
+/// `a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts` and
+/// `two_provider_calls_under_one_id_in_a_brief_are_refused_before_the_work_starts`.
 bool TookClosing(LlmResponse response, LlmStreamEvent e) {
   response.StopReason = e.StopReason;
   response.InputTokens = e.InputTokens;

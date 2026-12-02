@@ -49,6 +49,9 @@ public int EraseAgentWorkContent(AgentTask task, string why) {
     line.Payload = "";
     gone = gone + 1;
   }
+  // What each model call was given keeps its kind and size; what each part was called goes — every part of the work,
+  // found by the work alone: whoever erases may not read the names.
+  foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Name = ""; }
   foreach (var piece in tree) {
     foreach (var help in AgentHelp.Where(h => h.Task == piece).ToList()) {
       help.Question = "";
@@ -79,6 +82,7 @@ public int EraseAgentWorkContent(AgentTask task, string why) {
       outside.Step = ""; outside.Now = ""; outside.Why = ""; outside.Next = ""; outside.Worry = "";
     }
     if (piece.Result != null) { piece.Result = null; }
+    if (piece.Pinned != "") { piece.Pinned = ""; }
     if (piece.ContentErasedAt == null) {
       piece.ContentErasedAt = now;
       piece.ErasedWhy = ClippedWhy(why);
@@ -106,6 +110,7 @@ public void AnonymiseAgentWork(AgentTask task, string why) {
     line.Summary = ErasedSummary();
     line.ErasedAt = now;
   }
+  foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Name = ""; }
   foreach (var piece in tree) {
     foreach (var help in AgentHelp.Where(h => h.Task == piece).ToList()) {
       help.Requester = null;
@@ -154,6 +159,7 @@ public int ForgetAgentWork(AgentTask task) {
   var root = task.Root ?? task;
   var tree = TreeOf(root);
   RequireEnded(tree);
+  foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Delete(); }
   foreach (var line in TraceEvent.Where(e => e.Root == root).ToList()) { line.Delete(); }
   foreach (var head in AgentTraceHead.Where(h => h.Root == root.Id).ToList()) { head.Delete(); }
   // The pieces of work furthest down go first: each names the one that handed it on.

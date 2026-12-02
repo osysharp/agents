@@ -111,6 +111,27 @@ void a_conversation_resumes_after_a_crash_without_paying_twice() {
 /// ⭐ A CONVERSATION'S TURN UNDER THE LOCK ON MODEL TOOLS (ORGPOL OP-FP3b-2b, M1). Every turn asks its model through
 /// `Llm.Stream` (drafting as it goes), in a producer of its own; the platform reads it as called from the turn's frames
 /// — the agents kit's — so the docker's stamp runs and the turn ends in its words.
+/// ⭐ A conversation's turns go to the model as reused as they were said (`AgentTurn.Stability`, `Session` unless said):
+/// the provider caches the conversation, and the next turn reads it from the cache.
+[Test(Desk)]
+void a_conversations_stored_turns_go_out_at_their_own_level() {
+  Guid id;
+  runas (Dana) {
+    var script = Stamping();
+    ScriptedAnswer.Stub((model, request) => {
+      if (TurnOf(request) == 0) {
+        new Heard { What = "levels", About = string.Join(",", request.Messages.Select(m => m.Role + " " + m.Stability.ToString())) };
+      }
+      return script.Answer(model, request);
+    });
+    var talk = Agents.Of<Docker>().Converse("Crate A-1");
+    id = talk.Id;
+    Say(talk, "Please stamp crate A-1.");
+  }
+  LetTheDeskGoOn();
+  Assert.Equal("user Session", Heard.Single(h => h.What == "levels").About);
+}
+
 [Test(Desk)]
 void a_conversation_turn_runs_under_the_tools_lock() {
   ToolsOnlyThroughAgentsInForce.Stub(() => true);

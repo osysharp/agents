@@ -67,7 +67,7 @@ LlmRequest ShownToTheGuards(LlmRequest request) {
   var copy = new LlmRequest {
     Model = request.Model, SystemPrompt = request.SystemPrompt, SystemSegments = request.SystemSegments.ToList(),
     Messages = request.Messages.ToList(), Temperature = request.Temperature, MaxTokens = request.MaxTokens, TopP = request.TopP,
-    CacheTools = request.CacheTools, ToolChoice = request.ToolChoice, ToolChoiceName = request.ToolChoiceName,
+    ToolsStability = request.ToolsStability, ToolChoice = request.ToolChoice, ToolChoiceName = request.ToolChoiceName,
     OutputSchemaJson = request.OutputSchemaJson, OutputName = request.OutputName, Effort = request.Effort,
   };
   foreach (var tool in request.Tools) {

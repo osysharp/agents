@@ -28,13 +28,14 @@ void the_catalogue_lists_every_skill_of_every_agent_the_app_lists() {
     "Packhouse.Scribe/Packhouse.ScribeRaises", "Packhouse.Scribe/Packhouse.ScribeSigns", "Packhouse.Scribe/Packhouse.ScribePublishes",
     "Packhouse.Scribe/Packhouse.ScribeEnds",
     "Packhouse.Researcher/Packhouse.LookUpCrate", "Packhouse.Researcher/Packhouse.GradeHard", "Packhouse.Researcher/Packhouse.LookUpBriefly",
-    "Packhouse.Archivist/Packhouse.NoteCrate", "Packhouse.Archivist/Packhouse.OverMarked", "Packhouse.Archivist/Packhouse.ForgedThought",
-    "Packhouse.Archivist/Packhouse.NoteCrateForAnHour",
+    "Packhouse.Archivist/Packhouse.NoteCrate", "Packhouse.Archivist/Packhouse.OutOfOrder", "Packhouse.Archivist/Packhouse.ForgedThought",
+    "Packhouse.Minder/Packhouse.MindCrate", "Packhouse.Minder/Packhouse.ReadSheets", "Packhouse.Minder/Packhouse.StampSheets", "Packhouse.Keeper/Packhouse.KeepCrate",
+    "Packhouse.Counter/Packhouse.TallyBriefly", "Packhouse.Counter/Packhouse.TallyEach",
   ], all.Select(s => s.Agent + "/" + s.Skill).ToList());
   Assert.Equal(["Packhouse.Inspector", "Packhouse.Sorter", "Packhouse.Trainee", "Packhouse.Clerk", "Packhouse.Porter", "Packhouse.Understudy",
                 "Packhouse.Foreman", "Packhouse.Usher", "Packhouse.Director", "Packhouse.Yardmaster", "Packhouse.Steward", "Packhouse.Warden",
                 "Packhouse.Gatekeeper", "Packhouse.Labeller", "Packhouse.Docker", "Packhouse.Courier", "Packhouse.Dispatcher",
-                "Packhouse.Scribe", "Packhouse.Researcher", "Packhouse.Archivist"], Agents.Names());
+                "Packhouse.Scribe", "Packhouse.Researcher", "Packhouse.Archivist", "Packhouse.Minder", "Packhouse.Keeper", "Packhouse.Counter"], Agents.Names());
   // What each agent may hand on, and to whom — nothing, unless its class says.
   Assert.Equal(0, Delegations.Of("Packhouse.Inspector").Count);
   Assert.Equal(["Inspector: Grade crate", "Clerk: Settle crate", "Inspector: Quick look", "Porter: Count crates", "Foreman: Describe delivery"],

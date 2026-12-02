@@ -111,6 +111,10 @@ public entity AgentTaskParking {
     allow read, create, update, delete when UsesAgents where Task.Requester == user || Task.StartedBy == user;
     allow read, create, update, delete when SupervisesAgents;
     allow delete when ErasesAgentRecords;
+    // The work as it stood is what it said and was given — the conversation, the tools' answers, its pins: read as the
+    // record's content is (TraceEvent.Payload). A supervisor sees that work is parked, and when; never what it holds.
+    // (Going on with it runs in the wait's own run, as the system — or as whoever the work is for.)
+    deny read State when !AuditsAgents && !TeachesAgents where Task.Requester != user && Task.StartedBy != user;
     deny create except via ParkAgentTask, CheckpointAgentTask;
     deny update except via ParkAgentTask, CheckpointAgentTask, NoteResumedFrom;
     deny delete except via CloseAgentTask, ForgetAgentWork;
@@ -283,6 +287,13 @@ void ProposalDecided(AgentRun run, AgentProposal proposal) {
     var info = Actions.Find(proposal.Action);
     var outside = info == null ? null : HandedOutside(run, info!, proposal.ToolUseId, proposal.ResultJson ?? "");
     if (outside != null) { back.ResultJson = outside!.Said; back.IsError = outside!.Failed; }
+    else if (info != null) {
+      // What it answered reaches the model by the loop's own road: its files bounded and shown after the results, all of
+      // it past the app's guards.
+      var shown = AnswerShown(run, info!, tool, back.ResultJson, proposal.ResultJson ?? "");
+      back.ResultJson = shown.Said;
+      back.IsError = !shown.Ok;
+    }
     run.Failures = 0;
   } else if (proposal.Status == ProposalStatus.Rejected) {
     said = $"{who} said no to {tool}: {Clipped(proposal.Reason, 300)}";

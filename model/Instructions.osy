@@ -770,8 +770,8 @@ string ToldWords(InstructionsToWork told) {
 string TakeUpInstructions(AgentRun run) {
   var told = InstructionsFor(run.Agent, run.Skill, run.Person, run.Scopes);
   if (told.SetHash == run.InstructionSetHash) { return ""; }
-  // The new instructions take the old ones' place, last of the kit's own segments and before the app's tiers — so the
-  // tiers stay most stable first, and the kit's own breakpoint stays the kit's (`AgentRun.OwnSegments`).
+  // The new instructions take the old ones' place, last of the kit's own segments and before the app's — so the request
+  // stays most stable first: they are `Shared`, and the app's segments may be `Session` (`AgentRun.OwnSegments`).
   var own = run.OwnSegments > 0 ? run.OwnSegments : run.System.Count;
   List<LlmSystemSegment> kits = [];
   List<LlmSystemSegment> apps = [];
@@ -781,7 +781,7 @@ string TakeUpInstructions(AgentRun run) {
     else if (run.Told == "" || segment.Content != run.Told) { kits.Add(segment); }
     index = index + 1;
   }
-  if (told.Text != "") { kits.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.AgentLevel }); }
+  if (told.Text != "") { kits.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.Shared, Name = KitToldPart() }); }
   List<LlmSystemSegment> system = [];
   foreach (var segment in kits) { system.Add(segment); }
   foreach (var segment in apps) { system.Add(segment); }

@@ -1,0 +1,52 @@
+// The limits a piece of work puts on its tool calls (PLATFORM-1031): the most calls of all (`StopWhen.MostToolCalls`)
+// and the most of each tool (`StopWhen.PerTool`). A call past either does not run, and the model is told why.
+namespace Packhouse;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// Tallies the yard: weighs crates and lists what growers brought, within the calls each job allows.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Counter : Agent {
+  public static Person Principal => new Person { Email = "counter@packhouse.example", DisplayName = "Counter" };
+  public override string Purpose => "You tally the crates in the yard.";
+  public override List<SkillBase> Skills => [new TallyBriefly(), new TallyEach()];
+}
+
+/// A tally of two tool calls in all, whichever tools they are.
+public class TallyBriefly : Skill<string, string> {
+  public override string Description => "Tally the yard in two looks.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 2 };
+}
+
+/// A tally that weighs once and lists a grower's crates at most twice — each tool counted on its own.
+public class TallyEach : Skill<string, string> {
+  public override string Description => "Tally the yard, weighing once.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+  public override StopWhen Stop => new StopWhen {
+    PerTool = [ToolCallLimit.Of(Actions.Of(Weigh), 1), ToolCallLimit.Of(Actions.Of(CratesOf), 2)],
+  };
+}
+
+/// The yard tallied in two looks.
+public AgentOutcome<string> TallyYardBriefly() { return await Agents.Of<Counter>().Do(new TallyBriefly(), "the yard"); }
+
+/// The yard tallied, weighing once.
+public AgentOutcome<string> TallyYardEach() { return await Agents.Of<Counter>().Do(new TallyEach(), "the yard"); }
+
+/// It asks for one of the app's actions under its own call id — how one answer asks for the same tool twice.
+public LlmResponse ToolCalled(string id, ActionInfo action, string argumentsJson) {
+  return Scripted.ToolUse(BareName(action.Name), argumentsJson, id);
+}
+
+/// Note, in one line and in order, what each tool the last message answers did: "ran", or the refusal it was told.
+public void NoteResults(LlmRequest request, string what) {
+  if (request.Messages.Count == 0) { return; }
+  List<string> answers = [];
+  foreach (var b in request.Messages[request.Messages.Count - 1].Content) {
+    if (b.Kind == LlmBlockKind.ToolResult) { answers.Add(b.IsError ? "error: " + (b.ResultJson ?? "") : "ran"); }
+  }
+  if (answers.Count > 0) { new Heard { What = what, About = string.Join(" | ", answers) }; }
+}

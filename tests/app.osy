@@ -6,8 +6,8 @@
 app Packhouse {
   model "model/**/*.osy";
   tests "**/*.test.osy";
-  use Osysharp.Agents@2;
-  use Osysharp.Llm@3.11;
+  use Osysharp.Agents@3;
+  use Osysharp.Llm@4;
   use Osysharp.Identity@0;
   use Osysharp.Observability;
   use Osysharp.Workflow;

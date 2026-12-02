@@ -1,0 +1,313 @@
+// Osysharp.Agents — what a piece of work fixes, what each model call was given, and the files a tool hands back.
+// A skill pins a tool's argument to its input (PLATFORM-913): the model is never offered it, the pin is what runs, and a
+// call that sets it otherwise is refused by name. Each model call's record names the parts it was given, with their
+// sizes (PLATFORM-914 A8). A tool hands back a PDF and a text file, which the model is shown after the turn's results —
+// bounded, never to a model that reads none, and counted by the organization's ceiling as any prompt is (A9).
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+using Packhouse.Testing;
+using Packhouse;
+
+[TestFixture]
+void PinsYard() {
+  Yard();
+  var dana = Person.Single(p => p.Email == "dana@packhouse.example");
+  new AgentSeat { Agent = "Packhouse.Minder", Sponsor = dana };
+  new AgentSeat { Agent = "Packhouse.Keeper", Sponsor = dana };
+}
+
+/// Which round a request is: how many answers of the model it carries, plus one.
+int RoundIn(LlmRequest request) { return request.Messages.Count(m => m.Role == "assistant") + 1; }
+
+/// What was noted as `what`.
+string Noted(string what) { return Heard.Single(h => h.What == what).About; }
+
+/// One tool's schema as the model was offered it, out of a noted list.
+string SchemaOf(string tools, string name) { return tools.Split(" | ").Single(t => t.StartsWith(name + " ")); }
+
+// ── 913: a pinned argument ──────────────────────────────────────────────────────────────────────────────────────────
+
+/// ⭐ Ada gives the minder crate A-1. The skill pins FlagCrate's crate to it: the model is offered FlagCrate with the
+/// flag alone, calls it so, and the crate the work is about is the one flagged — though A-2, Ada's too, was hers to flag.
+[Test(PinsYard)]
+[runas(Ada)]
+void a_pinned_argument_is_left_out_of_the_tool_and_the_pin_is_what_runs() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundIn(request);
+    NoteRequest(request, "pinned " + round.ToString());
+    return round == 1 ? Says.Tool(Actions.Of(FlagCrate), "{\"flag\":\"short\"}") : Says.Words("Flagged short.");
+  });
+
+  var outcome = MindOn(a1);
+
+  Assert.Equal("", outcome.Problem);
+  var tools = Noted("pinned 1 tools");
+  // What the model may set: the flag. Weigh, which nothing pins, still takes its crate.
+  Assert.DoesNotContain("\"crate\"", SchemaOf(tools, "FlagCrate"));
+  Assert.Contains("\"flag\"", SchemaOf(tools, "FlagCrate"));
+  Assert.Contains("\"crate\"", SchemaOf(tools, "Weigh"));
+  Assert.Equal("short", Crate.Single(c => c.Code == "A-1").Flag);
+  Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
+  // The record says what it ran with: the pinned crate.
+  var call = TraceEvent.Single(e => e.Task.Id == outcome.Task && e.Kind == TraceKind.ToolCall);
+  Assert.Contains(a1.Id.ToString(), call.Payload ?? "");
+  // …and the receipt keeps the pin, which an attempt after it fixes again.
+  Assert.Contains(a1.Id.ToString(), AgentTask.Single(t => t.Id == outcome.Task).Pinned);
+  // The pin is what the work was given: an auditor reads it as they read the record's content; a supervisor, who reads
+  // the receipt's figures and sentences, does not.
+  runas (Omar) { Assert.Contains(a1.Id.ToString(), AgentTask.Single(t => t.Id == outcome.Task).Pinned); }
+  runas (Dana) { Assert.Null(AgentTask.Single(t => t.Id == outcome.Task).Pinned); }
+}
+
+/// ⭐ The model sets the pinned crate to A-2 anyway: the call is refused, naming `crate`, and nothing runs — and so it
+/// is spelled `Crate`, which a tool's arguments bind ignoring case. Sent with the pinned crate itself, it runs.
+[Test(PinsYard)]
+[runas(Ada)]
+void a_call_that_sets_a_pinned_argument_otherwise_is_refused_by_name_and_nothing_runs() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundIn(request);
+    NoteRequest(request, "refused " + round.ToString());
+    if (round == 1) { return Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"); }
+    if (round == 2) { return Says.Tool(Actions.Of(FlagCrate), "{\"Crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"); }
+    if (round == 3) { return Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a1.Id.ToString() + "\",\"flag\":\"short\"}"); }
+    return Says.Words("Flagged A-1 short.");
+  });
+
+  var outcome = MindOn(a1);
+
+  Assert.Equal("", outcome.Problem);
+  // The tool's answer is JSON, which spells a backtick `.
+  Assert.Contains("ToolResult:\"Refused: \\u0060crate\\u0060 is fixed by this work, and you may not set it: FlagCrate did not run.", Noted("refused 2 last"));
+  Assert.Contains("ToolResult:\"Refused: \\u0060crate\\u0060 is fixed by this work, and you may not set it: FlagCrate did not run.", Noted("refused 3 last"));
+  Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
+  Assert.Equal("short", Crate.Single(c => c.Code == "A-1").Flag);
+  Assert.Equal(2, TraceEvent.Count(e => e.Task.Id == outcome.Task && e.Kind == TraceKind.ToolCall
+                                        && e.Summary.Contains("the call was refused and did not run: Refused: `crate` is fixed")));
+}
+
+/// ⭐ Work handed on is held to what the work above fixes. The keeper keeps A-1; its model hands grading on about A-2,
+/// and the inspector under it is offered FlagCrate without its crate: a flag it sets on A-2 anyway is refused, and A-2
+/// is untouched. The piece's own receipt keeps the pin it inherited.
+[Test(PinsYard)]
+[runas(Ada)]
+void work_handed_on_is_held_to_what_the_work_above_fixes() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var cast = AgentCast.Of()
+    .Plays<Keeper>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a2.Id)), Says.Words("Handed A-2 on.")))
+    .PlaysAbout<Inspector>("A-2", AgentScript.Of(
+      Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"),
+      Says.HandBack(new Grade { Score = 1, Finding = "Rotten." })));
+  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+
+  var outcome = KeepOn(a1);
+
+  Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
+  var piece = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == outcome.Task)).Single();
+  Assert.Contains(a1.Id.ToString(), piece.Pinned);
+  Assert.Equal(1, TraceEvent.Count(e => e.Task == piece && e.Kind == TraceKind.ToolCall
+                                        && e.Summary.Contains("the call was refused and did not run: Refused: `crate` is fixed")));
+}
+
+/// ⭐ A pin holds two levels down, through work that does not use its tool. The keeper keeps A-1 and hands a delivery to
+/// the foreman, whose job lists no FlagCrate; the foreman's model hands A-2 on to the inspector, whose job does. The
+/// inspector is held to A-1 all the same: its flag on A-2 is refused, and A-2 is untouched.
+[Test(PinsYard)]
+[runas(Ada)]
+void a_pin_holds_two_levels_down_through_work_that_does_not_use_its_tool() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var cast = AgentCast.Of()
+    .Plays<Keeper>(AgentScript.Of(
+      Says.HandTo<Foreman>(new TakeInDelivery(), "{\"input\":\"ada@packhouse.example\"}"), Says.Words("Handed the delivery on.")))
+    .Plays<Foreman>(AgentScript.Of(
+      Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a2.Id)), Says.HandBack(new DeliveryNote { Summary = "A-2 graded." })))
+    .PlaysAbout<Inspector>("A-2", AgentScript.Of(
+      Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"),
+      Says.HandBack(new Grade { Score = 1, Finding = "Rotten." })));
+  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+
+  var outcome = KeepOn(a1);
+
+  Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
+  var foreman = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == outcome.Task)).Single();
+  var inspector = WorkTree.HandedOnBy(foreman).Single();
+  Assert.Equal(2, inspector.Depth);
+  Assert.Contains(a1.Id.ToString(), foreman.Pinned);
+  Assert.Contains(a1.Id.ToString(), inspector.Pinned);
+  Assert.Equal(1, TraceEvent.Count(e => e.Task == inspector && e.Kind == TraceKind.ToolCall
+                                        && e.Summary.Contains("the call was refused and did not run: Refused: `crate` is fixed")));
+}
+
+/// ⭐ Work that failed is tried again with what its first attempt fixed — read off that attempt's receipt: the model is
+/// again offered FlagCrate without its crate, and the crate flagged is the one the work is about.
+[Test(PinsYard)]
+[runas(Ada)]
+void work_tried_again_fixes_what_its_first_attempt_fixed() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => { throw new ExternalServiceException("The provider is down."); });
+  var first = MindOn(a1);
+  Assert.Equal(AgentTaskStatus.Failed, first.Status);
+
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundIn(request);
+    NoteRequest(request, "again " + round.ToString());
+    return round == 1 ? Says.Tool(Actions.Of(FlagCrate), "{\"flag\":\"short\"}") : Says.Words("Flagged short.");
+  });
+  var again = RetryAgentWork(AgentTask.Single(t => t.Id == first.Task));
+
+  Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == again).Status);
+  Assert.DoesNotContain("\"crate\"", SchemaOf(Noted("again 1 tools"), "FlagCrate"));
+  Assert.Equal("short", Crate.Single(c => c.Code == "A-1").Flag);
+  Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
+}
+
+// ── 914 A8: what each model call was given ──────────────────────────────────────────────────────────────────────────
+
+/// ⭐ The first call lists everything it was given — the kit's segments, the app's named one, the tools, the brief — and
+/// the second what came since: the model's answer, what its tool answered, and the PDF it handed back, by name. Each part
+/// has its size; erasing what the work said takes the names and keeps the sizes.
+[Test(PinsYard)]
+void each_model_call_records_what_it_was_given_by_name_and_size() {
+  ScriptedAnswer.Stub((model, request) => RoundIn(request) == 1
+    ? Says.Tool(Actions.Of(ShowSheet), "{\"kind\":\"sheet\"}") : Says.Words("It was picked wet."));
+  var task = Guid.Empty;
+  runas (Ada) {
+    var outcome = ReadSheetsOf(Crate.Single(c => c.Code == "A-1"));
+    Assert.Equal("", outcome.Problem);
+    task = outcome.Task;
+  }
+
+  runas (Omar) {
+    var receipt = AgentTask.Single(t => t.Id == task);
+    var calls = TraceEvent.Where(e => e.Task == receipt && e.Kind == TraceKind.ModelCall).OrderBy(e => e.Seq).ToList();
+    Assert.Equal(2, calls.Count);
+    var parts = ContextOf(receipt);
+    var first = parts.Where(p => p.Line == calls[0].Seq).ToList();
+    Assert.Equal(["The agent", "The skill", "House rules", "1 tool", "The brief"], first.Select(p => p.Name).ToList());
+    Assert.Equal(["Agent", "Skill", "System", "Tools", "Message"], first.Select(p => p.Kind.Name).ToList());
+    Assert.Equal(HousePrompt().Length, first[2].Size);
+    Assert.True(first.All(p => p.Size > 0 && p.Tokens > 0));
+    var second = parts.Where(p => p.Line == calls[1].Seq).ToList();
+    Assert.Equal(["Its answer, turn 1", "What its tools answered, turn 1", "sheet.pdf"], second.Select(p => p.Name).ToList());
+    Assert.Equal(["Message", "ToolResults", "File"], second.Select(p => p.Kind.Name).ToList());
+    Assert.Equal(1200, second[2].Size);
+  }
+
+  runas (Rita) { EraseAgentWorkContent(AgentTask.Single(t => t.Id == task), "Its time was up."); }
+  runas (Omar) {
+    var after = ContextOf(AgentTask.Single(t => t.Id == task));
+    Assert.Equal(8, after.Count);
+    Assert.True(after.All(p => p.Name == ""));
+    Assert.Equal(1200, after[7].Size);
+  }
+}
+
+// ── 914 A9: files a tool hands back ─────────────────────────────────────────────────────────────────────────────────
+
+/// ⭐ The sheet tool hands back a PDF and a text note: the model reads its words as the tool's answer and is shown the
+/// PDF as a file and the note as its text, after the turn's results, each introduced by its name. The record keeps their
+/// names and sizes, never the bytes. A scan past what a tool may hand back is answered as a failure naming it, and
+/// nothing of it is shown; a file the app's guard keeps from the model is not shown either.
+[Test(PinsYard)]
+[runas(Ada)]
+void a_tool_hands_back_a_pdf_and_a_text_file_and_the_model_is_shown_them_after_the_results() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundIn(request);
+    NoteRequest(request, "files " + round.ToString());
+    if (round == 1) { return Says.Tool(Actions.Of(ShowSheet), "{\"kind\":\"sheet\"}"); }
+    if (round == 2) { return Says.Tool(Actions.Of(ShowSheet), "{\"kind\":\"large\"}"); }
+    if (round == 3) { return Says.Tool(Actions.Of(ShowSheet), "{\"kind\":\"vault\"}"); }
+    return Says.Words("It was picked wet.");
+  });
+
+  var outcome = ReadSheetsOf(a1);
+
+  Assert.Equal("", outcome.Problem);
+  Assert.Equal("ToolResult:\"The sheet of A-1, and the grower\\u0027s note.\\n\\nFiles shown after the tool results: sheet.pdf "
+    + "(application/pdf, 1 KB), note.txt (text/plain, 22 bytes).\" | Text:File: sheet.pdf (application/pdf, 1 KB), handed back "
+    + "by ShowSheet: | Document:application/pdf | Text:File: note.txt (text/plain, 22 bytes), handed back by ShowSheet:\n"
+    + "Picked wet on Tuesday.", Noted("files 2 last"));
+  Assert.Equal("ToolResult:\"Failed: scan.pdf is 6 MB, and a file a tool hands back is at most 5 MB: none of its files was shown.\"",
+    Noted("files 3 last"));
+  // The app's guard reads a file as it reads the answer: one that names the vault keeps the answer and its file away.
+  Assert.Equal("ToolResult:\"It ran, and what it answered is kept from you: What is in the vault stays there.\"", Noted("files 4 last"));
+  // The record has the words and the names — no file's bytes (a PDF's begin `JVBERi0` in base64).
+  foreach (var line in TraceEvent.Where(e => e.Task.Id == outcome.Task).ToList()) { Assert.DoesNotContain("JVBERi0", line.Payload ?? ""); }
+}
+
+/// ⭐ A tool a person approved hands its files back by the same road: a stamped scan past what a tool may hand back is
+/// answered as a failure naming it, and a sheet the app's guard keeps from the model is not shown — though both ran.
+[Test(PinsYard)]
+void an_approved_tool_hands_back_its_files_by_the_loops_own_road() {
+  Guid task = Guid.Empty;
+  runas (Ada) {
+    var a1 = Crate.Single(c => c.Code == "A-1");
+    ScriptedAnswer.Stub((model, request) => {
+      var round = RoundIn(request);
+      NoteRequest(request, "stamped " + round.ToString());
+      if (round == 1) { return Says.Tool(Actions.Of(StampSheet), "{\"crate\":\"" + a1.Id.ToString() + "\",\"kind\":\"large\"}"); }
+      if (round == 2) { return Says.Tool(Actions.Of(StampSheet), "{\"crate\":\"" + a1.Id.ToString() + "\",\"kind\":\"vault\"}"); }
+      return Says.Words("Stamped.");
+    });
+    var outcome = StampSheetsOf(a1);
+    task = outcome.Task;
+    Assert.True(outcome.Waiting);
+    Assert.Contains("StampSheet", AgentTaskParking.Single(p => p.Task.Id == task).State);
+  }
+  // A supervisor sees the work is parked, and not what it holds — the conversation, the tools' answers, the pins.
+  runas (Dana) {
+    var parked = AgentTaskParking.Single(p => p.Task.Id == task);
+    Assert.True(parked.Parked);
+    Assert.Null(parked.State);
+  }
+  AgentWait? wait = null;
+  runas (Ada) {
+    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting)).Status);
+    wait = AgentWait.Where(w => w.Task.Id == task).OrderByDescending(w => w.Since).First();
+  }
+  // The wait's own run goes on with it, whoever drives it — a supervisor too, who cannot read what it holds.
+  runas (Dana) { Workflow.Settle(wait!); }
+  runas (Ada) {
+    Assert.Equal("ToolResult:\"Failed: scan.pdf is 6 MB, and a file a tool hands back is at most 5 MB: none of its files was shown.\"",
+      Noted("stamped 2 last"));
+    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting)).Status);
+    GoOn(task);
+  }
+  runas (Ada) {
+    Assert.Equal("ToolResult:\"It ran, and what it answered is kept from you: What is in the vault stays there.\"", Noted("stamped 3 last"));
+    Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == task).Status);
+  }
+}
+
+/// ⭐ On the plain key, whose model reads no file, the call carrying the PDF is never sent: the work fails, naming what
+/// the model lacked. And the organization's monthly ceiling counts the file as it counts any prompt: a PDF that takes a
+/// call past it is refused by the policy before anything is sent.
+[Test(PinsYard)]
+[runas(Ada)]
+void a_file_no_model_reads_is_refused_and_the_orgs_ceiling_counts_a_file_as_a_prompt() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundIn(request);
+    new Heard { What = "asked " + round.ToString(), About = model };
+    return round == 1 ? Says.Tool(Actions.Of(ShowSheet), model == "key:plain" ? "{\"kind\":\"sheet\"}" : "{\"kind\":\"big\"}")
+                      : Says.Words("It was picked wet.");
+  });
+
+  var plain = ReadSheetsPlainly(a1);
+  Assert.Equal(AgentTaskStatus.Failed, plain.Status);
+  Assert.StartsWith("No model would take it: No model this call may go to reads the files it carries (Small reads no PDF).",
+    plain.Problem);
+  Assert.Equal(0, Heard.Count(h => h.What == "asked 2"));
+
+  MonthlyTokensInForce.Stub(() => 8000);
+  var big = ReadSheetsOf(a1);
+  Assert.Equal(AgentTaskStatus.Failed, big.Status);
+  Assert.StartsWith("Your organization's policy refused the call:", big.Problem);
+  Assert.Equal(0, Heard.Count(h => h.What == "asked 2"));
+}

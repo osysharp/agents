@@ -87,6 +87,8 @@ public entity AgentTask {
   /// What it is about, as a person reads it in a list — "Crate C-104" — and the type of what it was given.
   [MaxLength(300), Classification(Personal.Content)] string About = "";
   [Immutable, MaxLength(200)] string Given = "";
+  /// The tool arguments the work fixed (`Skill.Pinned`), as JSON — what trying it again fixes them to. "": none.
+  [Classification(Personal.Content)] string Pinned = "";
   /// What its caller charged it to beside the agent and the work itself (`AgentRef.On`) — each scope on a line of
   /// its own, `case:8f1c…`. "": nothing.
   [Immutable, MaxLength(1000)] string ChargedTo = "";
@@ -162,8 +164,11 @@ public entity AgentTask {
     // Whoever a proposal of the work is put to by name reads its receipt — its figures, not its words (the deny
     // below): deciding asks the work's own declaration and the work above it, which are read from here.
     allow read when IsAuthenticated where AgentProposal.Any(p => p.Task.Id == Id && p.DecideBy == user);
-    deny read About, Outcome, Result, WaitingOn, StopWhy when !SupervisesAgents && !AuditsAgents && !TeachesAgents && !ErasesAgentRecords
+    deny read About, Outcome, Result, WaitingOn, StopWhy, Pinned when !SupervisesAgents && !AuditsAgents && !TeachesAgents && !ErasesAgentRecords
       where Requester != user && StartedBy != user;
+    // What the work fixed is what it was given — read as the record's content is (TraceEvent.Payload): whoever the work
+    // is for or gave it, an auditor, a teacher; never whoever supervises or erases, who read the sentences only.
+    deny read Pinned when !AuditsAgents && !TeachesAgents where Requester != user && StartedBy != user;
     // The kit's own functions run as whoever gives the agent work.
     allow create when UsesAgents;
     allow update when UsesAgents where Requester == user || StartedBy == user;
@@ -181,6 +186,7 @@ public entity AgentTask {
     deny update StopWhy except via StopAgentTask, CallOffAgentWork, CallOffWorkNobodyAwaits, AnonymiseAgentWork;
     deny update Requester, StartedBy, About, AnonymisedAt except via AnonymiseAgentWork;
     deny update ContentErasedAt except via EraseAgentWorkContent;
+    deny update Pinned except via EraseAgentWorkContent;
     deny update ErasedWhy except via EraseAgentWorkContent, AnonymiseAgentWork;
     deny delete except via ForgetAgentWork;
   }
@@ -342,6 +348,8 @@ public class AgentTaskOpening {
   public Guid? Parent;
   public string About = "";
   public string Given = "";
+  /// The tool arguments the work fixes, as JSON (`AgentTask.Pinned`).
+  public string Pinned = "";
   public long LimitMicros = 0;
   public string ChargedTo = "";
   /// The model key the work runs on (`AgentTask.Key`). Work handed on takes the key of the work above it, read from
@@ -422,6 +430,7 @@ internal Guid OpenAgentTask(AgentTaskOpening opening) {
     InstructionSet = opening.InstructionSet, InstructionsSent = opening.InstructionsSent, InstructionsHash = opening.InstructionsHash,
     Actor = actor, Requester = requester, StartedBy = startedBy, Parent = parent, Root = parent == null ? null : (parent.Root ?? parent),
     Depth = parent == null ? 0 : parent.Depth + 1, Sequence = sequence, About = Clipped(opening.About, 300), Given = opening.Given,
+    Pinned = opening.Pinned,
     Lineage = parent == null ? "" : Clipped(parent.Agent + "|" + parent.Skill + (parent.Lineage == "" ? "" : "\n" + parent.Lineage), 4000),
     LimitMicros = opening.LimitMicros, ChargedTo = Clipped(opening.ChargedTo, 1000), Attempt = opening.Attempt,
     Key = parent == null ? opening.Key : parent.Key,

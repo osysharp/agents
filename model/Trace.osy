@@ -137,6 +137,8 @@ public class TraceEntry {
   public Guid? Help;
   /// The content, as JSON. Null: none.
   public string? PayloadJson;
+  /// A model call: what it was given that the call before it was not, each part named, with its size (`AgentContextPart`).
+  public List<ContextPartEntry> Parts = [];
 }
 
 /// ⭐ APPEND ONE LINE to the chain of `root`, for the piece of work `task`.
@@ -161,6 +163,18 @@ internal void AppendAgentTrace(Guid root, Guid task, TraceEntry entry) {
   if (entry.PayloadJson != null) { line.Payload = entry.PayloadJson!; }
   line.Hash = LineHash(prev, root, task, seq, entry.Kind, at, summaryHash, entry.Model, entry.RouteRule, entry.Attempts,
                        entry.Call, entry.CostMicros, line.Tool, entry.Help, payloadHash);
+  var order = 0;
+  foreach (var part in entry.Parts) {
+    order = order + 1;
+    new AgentContextPart { Task = line.Task, Root = line.Root, Line = seq, Order = order, Kind = part.Kind, Role = Clipped(part.Role, 20),
+                           Stability = part.Stability, Name = Clipped(part.Name, 200), Size = part.Size, Tokens = part.Tokens };
+  }
+}
+
+/// ⭐ WHAT EACH MODEL CALL OF A PIECE OF WORK WAS GIVEN — every part, by the call's line, in order: its kind, its name, how
+/// long it is reused and its size (`AgentContextPart`). The name only where whoever is reading may read what the work said.
+public List<AgentContextPart> ContextOf(AgentTask task) {
+  return AgentContextPart.Where(p => p.Task == task).OrderBy(p => p.Line).ThenBy(p => p.Order).ToList();
 }
 
 /// The hash of one line: the line before it, then this line's own facts, each on a line of its own. What the line

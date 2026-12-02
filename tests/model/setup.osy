@@ -14,13 +14,16 @@ app.Llm = new LlmSetup {
   ],
   Default = "Small",
   // The yard's own key, answered by a script of its name so a test sees which key served a call.
-  Keys = [ new LlmKey { Id = "yard", Client = new ScriptedModel { Name = "key:yard" } } ],
+  Keys = [ new LlmKey { Id = "yard", Client = new ScriptedModel { Name = "key:yard" } },
+           // …and a plain one, whose model is handed no file to read (pins.osy).
+           new LlmKey { Id = "plain", Client = new ScriptedModel { Name = "key:plain", Files = [] } } ],
 };
 
 app.Agents = new AgentsSetup {
   Agents = [new Inspector(), new Sorter(), new Trainee(), new Clerk(), new Porter(), new Understudy(),
             new Foreman(), new Usher(), new Director(), new Yardmaster(), new Steward(), new Warden(), new Gatekeeper(),
-            new Labeller(), new Docker(), new Courier(), new Dispatcher(), new Scribe(), new Researcher(), new Archivist()],
+            new Labeller(), new Docker(), new Courier(), new Dispatcher(), new Scribe(), new Researcher(), new Archivist(), new Minder(), new Keeper(),
+            new Counter()],
   TaskBudget = 0.05m,
   // What an organization would set, as a pretend organization's row says (floor.osy, ORGPOL OP-FP3).
   MaxTurns = FloorMaxTurns(),

@@ -1,0 +1,325 @@
+// What a model was given — each part named, with its size, on the record (914 A8) — and the files a tool hands back for
+// the model to look at (914 A9).
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What one part of a model's context is. ⚠ Appended, never inserted: an enum is stored by position.
+public enum ContextPartKind {
+  /// The kit's own: who the agent is, what it was made for, and what may be decided only by a person.
+  [Label("The agent")] Agent,
+  /// The kit's own: the job — the skill's description and instructions.
+  [Label("The skill")] Skill,
+  /// The kit's own: what people have told the agent since it was written.
+  [Label("Instructions")] Instructions,
+  /// One of the app's own system segments (`Skill.SystemFor`, `Ask(turns, system)`).
+  [Label("System segment")] System,
+  /// The tools the work offers, all together.
+  [Label("Tools")] Tools,
+  /// A message: the brief, an earlier turn, the model's answer, what was said to it.
+  [Label("Message")] Message,
+  /// What the work's tools answered in one turn.
+  [Label("Tool results")] ToolResults,
+  /// A file the model is shown: a picture or a PDF.
+  [Label("File")] File,
+  /// The results of earlier tool calls were cleared to a line each (`StopWhen.ClearResultsPast`): `Size` is how many
+  /// characters went.
+  [Label("Cleared")] Cleared,
+}
+
+/// ⭐ ONE PART OF WHAT A MODEL WAS GIVEN, on the record of a piece of work: which model call it went with (the line's place
+/// in the chain, `Line`), its place among that call's parts, what kind of part it is, what it is called, how long it is
+/// reused, and its size — never what it said.
+///
+/// ⚑ WHAT IS NEW ON EACH CALL. A call's parts are what it was given that the call before it in the same work was not: the
+///   first call lists everything — the kit's segments, the app's, the tools, the brief — and each later call the model's
+///   last answer and what its tools answered since. A call whose system segments changed (instructions taken up while it
+///   waited) lists them all again; earlier results cleared to a line are one `Cleared` part. So what the model was given
+///   on any call is its own parts and those of the calls before it in the same piece of work.
+///
+/// `Size` is in characters — a file's in bytes — and `Tokens` the kit's estimate of it as a model call is reserved
+/// (`EstimateTokens`), never the provider's count (the model call's line has that). `Name` is the part's own (an
+/// `LlmSystemSegment.Name`, an `LlmMessage.Name`, a file's name) or the kit's for it ("The brief", "Its answer, turn 2").
+///
+/// Written only by this package's own functions, and never changed — except that its name is erased with what the work
+/// said (`EraseAgentWorkContent`, `AnonymiseAgentWork`), and the rows go with the record (`ForgetAgentWork`).
+public entity AgentContextPart {
+  [Required, Immutable, Index] AgentTask Task;
+  [Required, Immutable, Index] AgentTask Root;
+  /// The model-call line of the record it went with, by its place in the chain (`TraceEvent.Seq`).
+  [Immutable] int Line = 0;
+  /// Its place among that call's parts, from 1.
+  [Immutable] int Order = 0;
+  [Immutable] ContextPartKind Kind = ContextPartKind.Message;
+  /// `system`, `tools`, `user` or `assistant`.
+  [Immutable, MaxLength(20)] string Role = "";
+  [Immutable] LlmCacheStability Stability = LlmCacheStability.Turn;
+  [MaxLength(200), Classification(Personal.Content)] string Name = "";
+  [Immutable] int Size = 0;
+  [Immutable] int Tokens = 0;
+
+  security {
+    // Read with the record: whoever reads its lines reads what each model call was given — and its names only where
+    // they may read what the lines said.
+    allow read when UsesAgents where Task.Requester == user || Task.StartedBy == user;
+    allow read when SupervisesAgents || AuditsAgents || TeachesAgents || ErasesAgentRecords;
+    deny read Name when !AuditsAgents && !TeachesAgents where Task.Requester != user && Task.StartedBy != user;
+    allow create when UsesAgents;
+    allow update, delete when ErasesAgentRecords;
+    // SECURITY-INVARIANT(an-agent-record-changes-only-by-losing-its-words): a part is made only with its model call's
+    // line, never changed but for its name, which goes with the record's words, and deleted only with the record.
+    // Guarded by tests/pins.test.osy `each_model_call_records_what_it_was_given_by_name_and_size` and
+    // kits/privacy-agents tests/erasure.test.osy `what_each_model_call_was_given_is_in_her_copy_and_its_names_go_with_her_erasure`.
+    deny create except via AppendAgentTrace;
+    deny update Name except via EraseAgentWorkContent, AnonymiseAgentWork;
+    deny delete except via ForgetAgentWork;
+  }
+}
+
+/// One part, as the loop hands it to the record.
+public class ContextPartEntry {
+  public ContextPartKind Kind = ContextPartKind.Message;
+  public string Role = "";
+  public LlmCacheStability Stability = LlmCacheStability.Turn;
+  public string Name = "";
+  public int Size = 0;
+  public int Tokens = 0;
+}
+
+/// ⭐ WHAT THIS CALL IS GIVEN THAT THE ONE BEFORE IT WAS NOT — read off the work as the request was built, just before the
+/// model's answer joins it (`Answered`). Moves the work's own marks on, so the next call lists only what follows.
+List<ContextPartEntry> NewContextParts(AgentRun run) {
+  List<ContextPartEntry> parts = [];
+  // The system segments, all of them, when they are not the ones the record has already listed.
+  List<string> said = [];
+  foreach (var segment in run.System) { said.Add(segment.Name + "\n" + segment.Content); }
+  var system = Crypto.Sha256Hex(string.Join("\n\u0000\n", said));
+  if (system != run.PartsSystem) {
+    var own = run.OwnSegments > 0 ? run.OwnSegments : run.System.Count;
+    var index = 0;
+    foreach (var segment in run.System) {
+      var kind = index >= own ? ContextPartKind.System : KitPartKind(segment.Name);
+      var name = segment.Name != "" ? segment.Name : $"System segment {index - own + 1}";
+      parts.Add(new ContextPartEntry { Kind = kind, Role = "system", Stability = segment.Stability, Name = name,
+        Size = segment.Content.Length, Tokens = EstimateTokens(new LlmRequest { SystemSegments = [segment] }) });
+      index = index + 1;
+    }
+    run.PartsSystem = system;
+  }
+  if (!run.PartsTools && run.Tools.Count > 0) {
+    var tools = new LlmRequest();
+    var size = 0;
+    foreach (var tool in run.Tools) {
+      tools.Tools.Add(new LlmToolDefinition { Name = tool.Name, Description = tool.Description, InputSchemaJson = tool.SchemaJson });
+      size = size + tool.Name.Length + tool.Description.Length + tool.SchemaJson.Length;
+    }
+    parts.Add(new ContextPartEntry { Kind = ContextPartKind.Tools, Role = "tools", Stability = LlmCacheStability.Shared,
+      Name = run.Tools.Count == 1 ? "1 tool" : $"{run.Tools.Count} tools", Size = size, Tokens = EstimateTokens(tools) });
+    run.PartsTools = true;
+  }
+  if (run.Cleared > 0) {
+    parts.Add(new ContextPartEntry { Kind = ContextPartKind.Cleared, Role = "user", Name = "Earlier tool results, cleared to a line each",
+      Size = run.Cleared });
+    run.Cleared = 0;
+  }
+  // The messages that came after the last call's: on the first, everything the work was given.
+  if (run.GivenMessages < 0) { run.GivenMessages = run.Messages.Count; }
+  var at = run.PartsMessages;
+  while (at < run.Messages.Count) {
+    var message = run.Messages[at];
+    var named = MessagePartName(run, message, at);
+    var kind = ContextPartKind.Message;
+    foreach (var b in message.Content) { if (b.Kind == LlmBlockKind.ToolResult) { kind = ContextPartKind.ToolResults; } }
+    // The message's words, and each file it carries as a part of its own, named by the line that introduces it.
+    var words = new LlmMessage { Role = message.Role, Stability = message.Stability };
+    var chars = 0;
+    var label = "";
+    var file = 0;
+    List<ContextPartEntry> files = [];
+    foreach (var b in message.Content) {
+      if (b.Kind == LlmBlockKind.Image || b.Kind == LlmBlockKind.Document) {
+        file = file + 1;
+        var bytes = BytesOf(b.DataBase64 ?? "");
+        var shown = new LlmMessage { Role = message.Role, Content = [b] };
+        files.Add(new ContextPartEntry { Kind = ContextPartKind.File, Role = message.Role, Stability = message.Stability,
+          Name = label != "" ? label : $"{(b.Kind == LlmBlockKind.Image ? "Picture" : "PDF")} {file} of {named.ToLower()}",
+          Size = bytes, Tokens = EstimateTokens(new LlmRequest { Messages = [shown] }) });
+        label = "";
+        continue;
+      }
+      words.Content.Add(b);
+      chars = chars + (b.Text ?? "").Length + (b.InputJson ?? "").Length + (b.ResultJson ?? "").Length
+            + (b.ProviderJson ?? "").Length + (b.CitationsJson ?? "").Length;
+      label = b.Kind == LlmBlockKind.Text ? FileLabelIn(b.Text ?? "") : "";
+    }
+    if (words.Content.Count > 0) {
+      parts.Add(new ContextPartEntry { Kind = kind, Role = message.Role, Stability = message.Stability, Name = named,
+        Size = chars, Tokens = EstimateTokens(new LlmRequest { Messages = [words] }) });
+    }
+    foreach (var f in files) { parts.Add(f); }
+    at = at + 1;
+  }
+  run.PartsMessages = run.Messages.Count;
+  return parts;
+}
+
+/// Which of the kit's own segments it is, by the name the kit gave it.
+ContextPartKind KitPartKind(string name) {
+  if (name == KitSkillPart()) { return ContextPartKind.Skill; }
+  if (name == KitToldPart()) { return ContextPartKind.Instructions; }
+  return ContextPartKind.Agent;
+}
+
+/// The names the kit gives its own segments.
+string KitAgentPart() { return "The agent"; }
+string KitSkillPart() { return "The skill"; }
+string KitToldPart() { return "What people told it"; }
+
+/// What the record calls a message: its own name; else, among what the work was given, "The brief" when it is the one
+/// message, or its place and role; else, by what the loop added it for — the model's answer, its tools' answers, or what
+/// was said to it — with the turn.
+string MessagePartName(AgentRun run, LlmMessage message, int at) {
+  if (message.Name != "") { return message.Name; }
+  if (at < run.GivenMessages) {
+    if (run.GivenMessages == 1 && message.Role == "user") { return "The brief"; }
+    return $"Message {at + 1} ({message.Role})";
+  }
+  var turn = run.Turn > 1 ? run.Turn - 1 : 1;
+  if (message.Role == "assistant") { return $"Its answer, turn {turn}"; }
+  foreach (var b in message.Content) { if (b.Kind == LlmBlockKind.ToolResult) { return $"What its tools answered, turn {turn}"; } }
+  return $"Said to it, turn {turn}";
+}
+
+// ── files a tool hands back (914 A9) ────────────────────────────────────────────────────────────────────────────────
+
+/// ⭐ WHAT A TOOL ANSWERS WHEN IT HANDS THE MODEL FILES TO LOOK AT — a picture, a PDF, a text file — beside its words. An
+/// `[Action]` an agent may use declares it as what it answers:
+///
+///     [Action("Read a material", Query)]
+///     public ToolAnswer ReadMaterial(Material m) => ToolAnswer.With($"{m.Name}, as uploaded.", ToolFile.Of(m.Name, m.MimeType, File.ReadAllBytes(m.File)));
+///
+/// The model reads `Text` as the tool's answer, and is shown each file after the turn's tool results, introduced by its
+/// name. A picture (PNG, JPEG, WebP, GIF) and a PDF go to the model as files — only to a model whose provider reads that
+/// kind (`LlmModel.Files()`): a call no model that may serve it can read is refused, naming what each lacked, and the work
+/// ends `Failed` with that. A text file (`text/…`, JSON, XML) goes as its text. Each file is at most `MostToolFileBytes`
+/// and one answer's files together at most `MostToolAnswerBytes`; a tool that hands back more, or a kind no model reads,
+/// is answered to the model as a failure naming the file, and none of its files is shown. The record keeps each file's
+/// name, kind and size — never its bytes.
+public class ToolAnswer {
+  /// What the tool says, as the model reads it.
+  public string Text = "";
+  public List<ToolFile> Files = [];
+
+  /// Words, and the files that go with them.
+  public static ToolAnswer With(string text, params ToolFile[] files) {
+    var answer = new ToolAnswer { Text = text };
+    foreach (var f in files) { answer.Files.Add(f); }
+    return answer;
+  }
+}
+
+/// One file a tool hands back: its name, its media type and its bytes, as base64.
+public class ToolFile {
+  public string Name = "";
+  public string MediaType = "";
+  public string DataBase64 = "";
+
+  public static ToolFile Of(string name, string mediaType, byte[] bytes) {
+    return new ToolFile { Name = name, MediaType = mediaType, DataBase64 = Convert.ToBase64String(bytes) };
+  }
+}
+
+/// The most bytes one file a tool hands back may have — 5 MB, what a provider takes in one picture — and all the files
+/// of one answer together: 10 MB.
+public int MostToolFileBytes() { return 5 * 1024 * 1024; }
+public int MostToolAnswerBytes() { return 10 * 1024 * 1024; }
+
+/// Whether an action hands back files: it is declared to answer a `ToolAnswer` — what its result's schema says.
+bool HandsBackFiles(ActionInfo action) { return action.ResultSchema != "" && action.ResultSchema == Json.SchemaOf<ToolAnswer>(); }
+
+/// What a tool that hands back files answered, as the loop uses it: what the model reads as the answer, the blocks it is
+/// shown after the turn's results, and — when the files cannot be shown — why, in a sentence (`Problem`).
+class FilesAnswer {
+  public string Said = "";
+  public List<LlmContentBlock> Shown = [];
+  public string Problem = "";
+}
+
+/// ⭐ READ A TOOL'S `ToolAnswer`: its words become the answer, each file is bounded, and each becomes what the model is
+/// shown — a picture or a PDF as a file block (the provider's own check of the kind is the Llm kit's, as the call leaves),
+/// a text file as its text — introduced by a line naming it. A file too large, an answer too large or a kind no model
+/// reads: none of them is shown, and the answer is a failure naming the file.
+[SuppressWarning("observability-catch-without-log")]
+FilesAnswer FilesOfAnswer(string toolName, string valueJson) {
+  var back = new FilesAnswer();
+  ToolAnswer answer;
+  try { answer = JsonSerializer.Deserialize<ToolAnswer>(valueJson); }
+  catch (Exception e) { back.Problem = $"{toolName} answered something that is not a ToolAnswer."; return back; }
+  var total = 0;
+  List<string> named = [];
+  foreach (var f in answer.Files) {
+    var name = f.Name.Trim() == "" ? "a file" : f.Name.Trim();
+    var type = f.MediaType.Trim().ToLower();
+    var bytes = BytesOf(f.DataBase64);
+    if (bytes > MostToolFileBytes()) {
+      back.Problem = $"{name} is {SizeInWords(bytes)}, and a file a tool hands back is at most {SizeInWords(MostToolFileBytes())}: none of its files was shown.";
+      return back;
+    }
+    total = total + bytes;
+    if (total > MostToolAnswerBytes()) {
+      back.Problem = $"The files {toolName} handed back are more than {SizeInWords(MostToolAnswerBytes())} together: none of them was shown.";
+      return back;
+    }
+    var label = $"{FileLabelHead()}{name} ({type}, {SizeInWords(bytes)}), handed back by {toolName}:";
+    if (type == "application/pdf" || type == "image/png" || type == "image/jpeg" || type == "image/webp" || type == "image/gif") {
+      back.Shown.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = label });
+      back.Shown.Add(new LlmContentBlock { Kind = type == "application/pdf" ? LlmBlockKind.Document : LlmBlockKind.Image,
+                                           MediaType = type, DataBase64 = f.DataBase64 });
+    } else if (type.StartsWith("text/") || type == "application/json" || type == "application/xml") {
+      string text;
+      try { text = Encoding.UTF8.GetString(Convert.FromBase64String(f.DataBase64)); }
+      catch (Exception e) { back.Problem = $"{name} is not text in UTF-8: none of the files was shown."; return back; }
+      back.Shown.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = label + "\n" + text });
+    } else {
+      back.Problem = $"{name} is '{f.MediaType}', and a model is shown a picture (PNG, JPEG, WebP, GIF), a PDF or a text file: none of the files was shown.";
+      return back;
+    }
+    named.Add($"{name} ({type}, {SizeInWords(bytes)})");
+  }
+  var said = answer.Text;
+  if (named.Count > 0) { said = (said == "" ? "" : said + "\n\n") + "Files shown after the tool results: " + string.Join(", ", named) + "."; }
+  back.Said = JsonSerializer.Serialize(said);
+  return back;
+}
+
+/// What a guard's `AfterTool` is shown of a tool that handed back files: its answer (JSON, as the model reads it) and the
+/// blocks shown after the turn's results — each file's line, a text file's text, a picture's or a PDF's bytes.
+class ShownAnswer {
+  public string Answer = "";
+  public List<LlmContentBlock> Shown = [];
+}
+
+/// How the line that introduces a file begins — and how the record finds the file's name in it.
+string FileLabelHead() { return "File: "; }
+
+/// The file a line introduces, as the record names it — "" when the text is not such a line.
+string FileLabelIn(string text) {
+  if (!text.StartsWith(FileLabelHead())) { return ""; }
+  var rest = text.Substring(FileLabelHead().Length);
+  var cut = rest.IndexOf(" (");
+  return Clipped(cut > 0 ? rest.Substring(0, cut) : rest, 200);
+}
+
+/// How many bytes a base64 text holds.
+int BytesOf(string base64) {
+  var text = base64.Trim();
+  var padding = text.EndsWith("==") ? 2 : text.EndsWith("=") ? 1 : 0;
+  return text.Length / 4 * 3 - padding;
+}
+
+/// A number of bytes as a person reads it: "820 bytes", "120 KB", "7.2 MB".
+string SizeInWords(int bytes) {
+  if (bytes < 1024) { return $"{bytes} bytes"; }
+  if (bytes < 1024 * 1024) { return $"{(bytes + 512) / 1024} KB"; }
+  return $"{Math.Round(bytes / 1048576m, 1)} MB";
+}

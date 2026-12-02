@@ -1,0 +1,119 @@
+// Osysharp.Agents — the limits a piece of work puts on its tool calls (PLATFORM-1031). Past `StopWhen.MostToolCalls`
+// the next call does not run and the model is told; a tool's own most (`StopWhen.PerTool`) is counted apart from the
+// other tools; and calls the model asks for in one answer cannot pass a most between them.
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+using Packhouse.Testing;
+using Packhouse;
+
+[TestFixture]
+void LimitsYard() {
+  Yard();
+  var dana = Person.Single(p => p.Email == "dana@packhouse.example");
+  new AgentSeat { Agent = "Packhouse.Counter", Sponsor = dana };
+}
+
+/// What was noted as `what` on round `round`.
+string NotedOnRound(string what, int round) { return Heard.Single(h => h.What == what + " " + round.ToString()).About; }
+
+/// Which round a request is: how many answers of the model it carries, plus one.
+int RoundAsked(LlmRequest request) { return request.Messages.Count(m => m.Role == "assistant") + 1; }
+
+const string PastTheMost = "error: \"Refused: this work makes at most 2 tool calls, and it did not run. Answer with what you have.\"";
+const string PastWeigh = "error: \"Refused: this work calls Weigh at most 1 times, and it did not run. Go on with what it answered.\"";
+const string PastCratesOf = "error: \"Refused: this work calls CratesOf at most 2 times, and it did not run. Go on with what it answered.\"";
+
+string GrowerArg(string email) { return "{\"growerEmail\":\"" + email + "\"}"; }
+
+// ── A1: past MostToolCalls the next call does not run, and the model is told ────────────────────────────────────────
+
+/// ⭐ The tally may make two tool calls. It weighs a crate, lists a grower's crates, and asks to weigh another: that
+/// third call does not run, its answer tells the model the most, and the model answers in words with what it has.
+[Test(LimitsYard)]
+[runas(Ada)]
+void most_tool_calls_stops_the_next_call_and_the_model_is_told() {
+  var first = Crate.Single(c => c.Code == "A-1");
+  var second = Crate.Single(c => c.Code == "A-2");
+  var script = AgentScript.Of(
+    Says.Tool(Actions.Of(Weigh), WeighArg(first)), Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")),
+    Says.Tool(Actions.Of(Weigh), WeighArg(second)), Says.Words("A-1 weighs 12.5 kg; Ada brought A-1 and A-2."));
+  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
+
+  var outcome = TallyYardBriefly();
+
+  Assert.True(outcome.Done);
+  Assert.Equal("A-1 weighs 12.5 kg; Ada brought A-1 and A-2.", outcome.Result);
+  // The second weighing did not run: two calls ran, and the model read why the third did not.
+  Assert.Equal(2, AgentTask.Single().ToolCalls);
+  Assert.Equal(["Weigh", "CratesOf"], Trajectory.Of(outcome.Task));
+  Assert.Equal("ran", NotedOnRound("results", 3));
+  Assert.Equal(PastTheMost, NotedOnRound("results", 4));
+  Assert.True(Trajectory.Said(outcome.Task).Any(l => l.StartsWith("It asked for Weigh, and the call was refused and did not run: Refused: this work makes at most 2 tool calls")));
+}
+
+// ── A2: a tool's own most is counted apart from the other tools ─────────────────────────────────────────────────────
+
+/// ⭐ The tally weighs once and lists crates at most twice. It weighs, lists twice — both run, though three calls were
+/// made in all — then asks to weigh again and to list a third time: each is refused by its own tool's most, and the
+/// model is told which.
+[Test(LimitsYard)]
+[runas(Ada)]
+void a_tools_own_most_is_counted_apart_from_the_others() {
+  var first = Crate.Single(c => c.Code == "A-1");
+  var second = Crate.Single(c => c.Code == "A-2");
+  var script = AgentScript.Of(
+    Says.Tool(Actions.Of(Weigh), WeighArg(first)),
+    Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
+    Says.Tool(Actions.Of(Weigh), WeighArg(second)), Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")),
+    Says.Words("A-1 weighs 12.5 kg; Ada brought two crates and Ben one."));
+  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
+
+  var outcome = TallyYardEach();
+
+  Assert.True(outcome.Done);
+  Assert.Equal(3, AgentTask.Single().ToolCalls);
+  Assert.Equal(["Weigh", "CratesOf", "CratesOf"], Trajectory.Of(outcome.Task));
+  Assert.Equal("ran", NotedOnRound("results", 4));
+  Assert.Equal(PastWeigh, NotedOnRound("results", 5));
+  Assert.Equal(PastCratesOf, NotedOnRound("results", 6));
+}
+
+// ── A3: calls asked for in one answer cannot pass the most between them ─────────────────────────────────────────────
+
+/// ⭐ In one answer the model asks to weigh two crates and list a grower's, where the work may make two calls: the
+/// weighings run, the listing is refused. In one answer under each tool's own most it asks to weigh twice and list three times: one weighing and two
+/// listings run, the rest are refused — each told why, in the order asked.
+[Test(LimitsYard)]
+[runas(Ada)]
+void calls_of_one_answer_cannot_pass_the_most_between_them() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var all = AgentScript.Of(
+    Says.Together(ToolCalled("w1", Actions.Of(Weigh), WeighArg(a1)), ToolCalled("w2", Actions.Of(Weigh), WeighArg(a2)),
+                  ToolCalled("c1", Actions.Of(CratesOf), GrowerArg("ada@packhouse.example"))),
+    Says.Words("A-1 and A-2 weigh 20.5 kg together."));
+  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "briefly " + RoundAsked(request).ToString()); return all.Answer(model, request); });
+
+  var briefly = TallyYardBriefly();
+
+  Assert.True(briefly.Done);
+  Assert.Equal(2, AgentTask.Single(t => t.Id == briefly.Task).ToolCalls);
+  Assert.Equal(["Weigh", "Weigh"], Trajectory.Of(briefly.Task));
+  Assert.Equal("ran | ran | " + PastTheMost, NotedOnRound("briefly", 2));
+
+  var each = AgentScript.Of(
+    Says.Together(ToolCalled("w1", Actions.Of(Weigh), WeighArg(a1)), ToolCalled("w2", Actions.Of(Weigh), WeighArg(a2)),
+                  ToolCalled("c1", Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")),
+                  ToolCalled("c2", Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
+                  ToolCalled("c3", Actions.Of(CratesOf), GrowerArg("rita@packhouse.example"))),
+    Says.Words("A-1 weighs 12.5 kg; Ada brought two crates and Ben one."));
+  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "each " + RoundAsked(request).ToString()); return each.Answer(model, request); });
+
+  var perTool = TallyYardEach();
+
+  Assert.True(perTool.Done);
+  Assert.Equal(3, AgentTask.Single(t => t.Id == perTool.Task).ToolCalls);
+  Assert.Equal(["Weigh", "CratesOf", "CratesOf"], Trajectory.Of(perTool.Task));
+  Assert.Equal("ran | " + PastWeigh + " | ran | ran | " + PastCratesOf, NotedOnRound("each", 2));
+}

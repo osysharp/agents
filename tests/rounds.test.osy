@@ -24,15 +24,15 @@ int RoundOf(LlmRequest request) { return request.Messages.Count(m => m.Role == "
 /// What was noted as `what` on round `round`.
 string NotedOn(string what, int round) { return Heard.Single(h => h.What == what + " " + round.ToString()).About; }
 
-// ── 912 A1: the app's tiers and breakpoints ─────────────────────────────────────────────────────────────────────────
+// ── 912 A1, 943: the app's segments and messages, by how long each is reused ────────────────────────────────────────
 
-/// ⭐ The archivist's skill gives its own standing prompt (AgentLevel) and the crate's file (EntityLevel), and marks the
-/// earlier turn for the cache. Both rounds carry the kit's tiers first, then the app's in its order; the app's mark stays
-/// where it was put; the round of tool results is marked as it is sent, and with four breakpoints taken (two tiers, the
-/// app's mark, the round) the tools are not marked. A skill that marks more than is left is refused before it starts.
+/// ⭐ The archivist's skill gives its own standing prompt (`Shared`, the default) and the crate's file (`Session`), and
+/// the earlier turns as the session's. Both rounds carry the kit's own `Shared` segments first, then the app's in its
+/// order, each as reused as the app said; the tools are `Shared`; the round the loop adds is `Turn` — the provider
+/// places the cache from that. A skill whose pieces come out of order is refused before the work is opened.
 [Test(RoundsYard)]
 [runas(Ada)]
-void the_request_carries_the_apps_tiers_and_breakpoints_in_order() {
+void the_request_carries_the_apps_levels_in_order() {
   var crate = Crate.Single(c => c.Code == "A-1");
   ScriptedAnswer.Stub((model, request) => {
     // The brief carries one answer of the model's already: the earlier turn.
@@ -46,15 +46,37 @@ void the_request_carries_the_apps_tiers_and_breakpoints_in_order() {
   Assert.True(outcome.Done);
   Assert.Equal("A-1, 12.5 kg: it came in wet.", outcome.Result);
   var file = CrateFile(crate);
-  Assert.Equal($"AgentLevel,AgentLevel,AgentLevel,EntityLevel | 0,1,0 | tools yes | {file}", NotedOn("layout", 1));
-  Assert.Equal($"AgentLevel,AgentLevel,AgentLevel,EntityLevel | 0,1,0,0,1 | tools no | {file}", NotedOn("layout", 2));
-  // What the work keeps is not marked: next round's mark moves on, and never piles up.
+  Assert.Equal($"Shared,Shared,Shared,Session | Session,Session,Turn | tools Shared | {file}", NotedOn("layout", 1));
+  Assert.Equal($"Shared,Shared,Shared,Session | Session,Session,Turn,Turn,Turn | tools Shared | {file}", NotedOn("layout", 2));
   Assert.Equal(["Weigh"], Trajectory.Of(outcome.Task));
 
-  var refused = OverMarkedOn(crate);
-  Assert.Equal("ValidationException|OverMarked marks 3 messages for the cache, and a request carries at most 4 cache "
-    + "breakpoints: its system tiers take 2, so at most 2 messages may be marked.", refused);
+  var refused = OutOfOrderOn(crate);
+  Assert.StartsWith("ValidationException|OutOfOrder starts its work from a request out of order (system segment 1 is the "
+    + "kit's own, then its segments as it gives them, then its messages): Message 1 is Session and comes after system "
+    + "segment 2, which is Turn", refused);
   Assert.Equal(1, AgentTask.Count());
+}
+
+/// ⭐ A conversation handed to `Ask` goes out as the app said: its earlier turns `Session` (`AgentTurn.Stability`'s
+/// default), the question `Turn`, after the kit's own `Shared` segments and the crate's file. A file that is this turn's
+/// alone, before the session's turns, is refused before anything is opened.
+[Test(RoundsYard)]
+[runas(Ada)]
+void a_conversations_turns_go_out_as_the_session_and_out_of_order_is_refused_before_the_work_starts() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  ScriptedAnswer.Stub((model, request) => {
+    NoteLayout(request, "asked " + RoundOf(request).ToString());
+    return Says.Words("Still wet.");
+  });
+
+  Assert.Equal("Still wet.", AskArchivistAbout(crate, LlmCacheStability.Session));
+  Assert.True(Regex.IsMatch(NotedOn("asked", 2), "^(Shared,)+Session \\| Session,Session,Turn \\| tools Shared \\| "),
+    NotedOn("asked", 2));
+
+  var opened = AgentTask.Count();
+  Assert.StartsWith("ValidationException|Archivist starts its work from a request out of order",
+    AskArchivistAbout(crate, LlmCacheStability.Turn));
+  Assert.Equal(opened, AgentTask.Count());
 }
 
 // ── 912 A4: the last answer, in words ───────────────────────────────────────────────────────────────────────────────
@@ -237,6 +259,38 @@ void the_last_call_offers_none_of_the_providers_tools() {
   Assert.StartsWith("None | ", NotedOn("choice", 2));
 }
 
+const string Waits = "{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_2\",\"name\":\"web_search\",\"input\":{\"query\":\"A-1 harvest\"}}";
+
+/// ⭐ PLATFORM-948. The model asks for a web search and a weighing in one breath, so the provider leaves the search
+/// waiting (`server_tool_use` with no result) and runs it when the next request goes on with the turn. When the turns are
+/// spent there, the last call goes on with the turn: the weighing's result alone after the model's answer (a question
+/// after it would end the turn with the search never run, which the provider refuses), the waiting search's tool still
+/// declared — for no more uses than the one waiting — and the choice `None`, so the answer is in words.
+[Test(RoundsYard)]
+[runas(Ada)]
+void the_last_call_goes_on_with_a_web_search_that_waits_and_answers_in_words() {
+  var crate = Crate.Single(c => c.Code == "A-1");
+  var both = Says.Tool(Actions.Of(Weigh), WeighArg(crate));
+  both.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.ServerToolUse, ToolUseId = "srvtoolu_2", ToolName = "web_search",
+                                               InputJson = "{\"query\":\"A-1 harvest\"}", ProviderJson = Waits });
+  var script = AgentScript.Of(both, Says.Words("A-1 weighs 12.5 kg; the harvest is not known yet."));
+  ScriptedAnswer.Stub((model, request) => {
+    var round = RoundOf(request);
+    NoteSentBack(request, round.ToString());
+    NoteLastAsk(request, "choice " + round.ToString());
+    return script.Answer(model, request);
+  });
+
+  var outcome = await Agents.Of<Researcher>().Do(new LookUpBriefly(), "What is known of A-1?");
+
+  Assert.Equal("", outcome.Problem);
+  Assert.True(outcome.Done);
+  Assert.True(outcome.LimitReached);
+  Assert.Equal("High | WebSearch:1:growers.example", NotedOn("asks for", 2));
+  Assert.Equal("None | ", NotedOn("choice", 2));
+  Assert.StartsWith("ServerToolUse=" + Waits + " ;; ToolUse=", NotedOn("sent back", 2));
+}
+
 /// ⭐ A provider's block the app wrote itself — a thinking block with none of the provider's own JSON — is refused
 /// before the work starts, with what to change: no receipt, no call.
 [Test(RoundsYard)]
@@ -250,6 +304,24 @@ void a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts() {
   Assert.Equal("ValidationException|ForgedThought starts its work with a Thinking block that has none of the provider's own JSON "
     + "(`ProviderJson`). A block a provider made goes back exactly as the provider handed it out: copy it from the answer "
     + "(`response.Content`), never write one.", ForgedThoughtOn(Crate.Single(c => c.Code == "A-1")));
+  Assert.Equal(0, AgentTask.Count());
+  Assert.Equal(0, Heard.Count(h => h.What == "asked"));
+}
+
+/// ⭐ PLATFORM-967. Two provider tool calls under one id in a brief — a search that ran and a page read under its id —
+/// are refused before the work starts, as every other malformed block is: no receipt, no call. (The LLM kit refuses the
+/// same request as it leaves; refused here, nothing is opened only to fail.)
+[Test(RoundsYard)]
+[runas(Ada)]
+void two_provider_calls_under_one_id_in_a_brief_are_refused_before_the_work_starts() {
+  ScriptedAnswer.Stub((model, request) => {
+    new Heard { What = "asked", About = "" };
+    return Says.Words("Wet.");
+  });
+
+  Assert.Equal("ValidationException|ForgedThought starts its work with two provider tool calls under the id `srvtoolu_1`. "
+    + "A provider gives every call an id of its own: copy the blocks from the answer (`response.Content`), never write one.",
+    ForgedThoughtOn(Crate.Single(c => c.Code == "A-2")));
   Assert.Equal(0, AgentTask.Count());
   Assert.Equal(0, Heard.Count(h => h.What == "asked"));
 }

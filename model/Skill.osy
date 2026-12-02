@@ -78,6 +78,21 @@ public class SkillBase {
   public virtual WorkBrief BriefingHanded(string inputJson) { return new WorkBrief { Messages = [UserSays(BriefHanded(inputJson))] }; }
 }
 
+/// ⭐ ONE TOOL ARGUMENT A PIECE OF WORK FIXES (`Skill.Pinned`): the action, the argument by its parameter's name, and the
+/// value the tool is run with, as JSON.
+///
+///     ToolPin.Of(Actions.Of(EditSection), "design", d.Id)
+public class ToolPin {
+  public string Action = "";
+  public string Argument = "";
+  public string ValueJson = "null";
+
+  /// The argument `argument` of `action`, fixed to `value`.
+  public static ToolPin Of<T>(ActionInfo action, string argument, T value) {
+    return new ToolPin { Action = action.Name, Argument = argument, ValueJson = JsonSerializer.Serialize(value) };
+  }
+}
+
 /// Where a proposal is put when a skill sends it somewhere other than the person the work is for.
 public class ProposalRoute {
   /// A work queue, by its name: the proposal waits there, and whoever works that queue decides it — "refunds go to
@@ -119,37 +134,34 @@ public class Skill<TIn, TOut> : SkillBase {
   /// What the model is shown about the input. The input as JSON, until you say it better.
   public virtual string Brief(TIn input) { return JsonSerializer.Serialize(input); }
 
-  /// ⭐ THE APP'S OWN SYSTEM TIERS for this work, placed after the kit's own (the agent, the job, what people told it),
-  /// in the order given, each with how stable it is — so a provider's prompt cache holds what does not change from one
-  /// piece of work to the next:
+  /// ⭐ THE APP'S OWN SYSTEM SEGMENTS for this work, placed after the kit's own (the agent, the job, what people told it,
+  /// all `Shared`), in the order given, each saying how long it is reused (`LlmCacheStability`, `Shared` unless said) — so
+  /// a provider's prompt cache holds what does not change from one piece of work to the next:
   ///
   ///     public override List<LlmSystemSegment> SystemFor(Design d) => [
-  ///       new LlmSystemSegment { Content = PromptInForce(), Stability = LlmCacheStability.AgentLevel },
-  ///       new LlmSystemSegment { Content = SnapshotOf(d), Stability = LlmCacheStability.EntityLevel },
+  ///       new LlmSystemSegment { Content = PromptInForce() },                                  // Shared, the default
+  ///       new LlmSystemSegment { Content = SnapshotOf(d), Stability = LlmCacheStability.Session },
   ///     ];
   ///
-  /// ⛔ MOST STABLE FIRST: `AgentLevel`, then `EntityLevel`, then `TurnLevel` — a tier after a less stable one is refused
-  /// before the work starts. Each cacheable tier takes one of the request's four cache breakpoints (see `MessagesFor`).
-  /// None: the kit's own alone.
+  /// ⛔ MOST STABLE FIRST: `Shared`, then `Session`, then `Turn`, through the segments and on into the messages — work whose
+  /// request would put a less stable piece before a more stable one is refused before it starts (`CacheOrderProblem`).
+  /// The provider places the cache from the levels; nothing is marked here. None: the kit's own alone.
   public virtual List<LlmSystemSegment> SystemFor(TIn input) { return []; }
 
   /// ⭐ WHAT THE MODEL IS GIVEN, AS MESSAGES — the conversation the work starts from, for a skill that has more to say
-  /// than one brief: earlier turns as real messages, a document to read, and where the provider may cache
-  /// (`LlmMessage.CacheBreakpoint`). The last message is the user's; tool calls and their results are the loop's own,
-  /// never the brief's; a block the provider made (thinking, its own tool's call or result, citations) goes only in an
-  /// `assistant` message, exactly as the provider handed it back. One user message of `Brief(input)`, until you say
-  /// otherwise.
+  /// than one brief: earlier turns as real messages, a document to read, each saying how long it is reused
+  /// (`LlmMessage.Stability`, `Turn` unless said). The last message is the user's; tool calls and their results are the
+  /// loop's own, never the brief's; a block the provider made (thinking, its own tool's call or result, citations) goes
+  /// only in an `assistant` message, exactly as the provider handed it back. One user message of `Brief(input)`, until
+  /// you say otherwise.
   ///
   ///     public override List<LlmMessage> MessagesFor(Design d) {
-  ///       var said = EarlierTurnsOf(d);                       // the turns before, the last of them marked
-  ///       said.Add(new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = AskedIn(d) } ] });
+  ///       var said = EarlierTurnsOf(d);                       // the turns before, each `Stability = Session`
+  ///       said.Add(new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = AskedIn(d) } ] });   // Turn
   ///       return said;
   ///     }
   ///
-  /// ⛔ FOUR CACHE BREAKPOINTS A REQUEST, AT MOST, in the provider's order — tools, then system, then messages. The
-  /// system's cacheable tiers take one each (the kit's own `AgentLevel` tier is one); what is left is the messages'.
-  /// Work that marks more is refused before it starts. The kit uses what is still free: one on each round's tool
-  /// results, so a long tool loop reads its earlier rounds from the cache, then one after the tools.
+  /// The rounds of tools the work adds are `Turn`; the provider caches each round for the next by itself.
   public virtual List<LlmMessage> MessagesFor(TIn input) { return [UserSays(Brief(input))]; }
 
   /// What is wrong with a result the model handed back — a sentence it is sent back with — or null when it is good.
@@ -182,11 +194,24 @@ public class Skill<TIn, TOut> : SkillBase {
     }
   }
 
-  public override string BriefHanded(string inputJson) { return Brief(Handed(inputJson)); }
-  public override WorkBrief BriefingHanded(string inputJson) {
-    var input = Handed(inputJson);
-    return new WorkBrief { System = SystemFor(input), Messages = MessagesFor(input) };
+  /// ⭐ THE TOOL ARGUMENTS THIS WORK FIXES, from its input — the record a skill's tools all act on, which the model must
+  /// never choose:
+  ///
+  ///     public override List<ToolPin> Pinned(Design d) => [ToolPin.Of(Actions.Of(EditSection), "design", d.Id)];
+  ///
+  /// A pinned argument is left out of the tool as the model is offered it; the tool runs with the pinned value whatever
+  /// the model sends; a call that sends another value is refused, naming the argument, and does not run. A pin holds
+  /// the work of this skill — given, handed on, run on demand or tried again — and nothing else: a conversation with the
+  /// agent (`Ask`, `Converse`) offers each tool as it is declared. None, until you say.
+  public virtual List<ToolPin> Pinned(TIn input) { return []; }
+
+  /// What a piece of this work starts from, made from its input: the app's system segments, its messages and its pins.
+  public WorkBrief BriefingOf(TIn input) {
+    return new WorkBrief { System = SystemFor(input), Messages = MessagesFor(input), Pins = Pinned(input) };
   }
+
+  public override string BriefHanded(string inputJson) { return Brief(Handed(inputJson)); }
+  public override WorkBrief BriefingHanded(string inputJson) { return BriefingOf(Handed(inputJson)); }
 
   public override string Takes() { return InType; }
   public override string HandsBack() { return OutType; }

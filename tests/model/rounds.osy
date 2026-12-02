@@ -13,6 +13,9 @@ public class Researcher : Agent {
   public static Person Principal => new Person { Email = "researcher@packhouse.example", DisplayName = "Researcher" };
   public override string Purpose => "You find out what is known about a grower's fruit.";
   public override List<SkillBase> Skills => [new LookUpCrate(), new GradeHard(), new LookUpBriefly()];
+  // A call that offers the web search is held for every round a paused turn may take, each written at the dearest rate a
+  // provider that declares no cache may bill (Osysharp.Llm 4): more than the yard's $0.05 a piece of work.
+  public override AgentLimits Limits => new AgentLimits { PerTask = 0.25m };
   public override ModelNeeds Needs => new ModelNeeds {
     Kind = LlmTaskKind.Converse, Latency = LlmLatencySensitivity.Interactive, Effort = LlmEffort.High,
     ServerTools = [ new LlmServerTool { Kind = LlmServerToolKind.WebSearch, MaxUses = 2, AllowedDomains = ["growers.example"] } ],
@@ -45,7 +48,7 @@ public class LookUpBriefly : Skill<string, string> {
 public class Archivist : Agent {
   public static Person Principal => new Person { Email = "archivist@packhouse.example", DisplayName = "Archivist" };
   public override string Purpose => "You keep the packhouse's notes.";
-  public override List<SkillBase> Skills => [new NoteCrate(), new OverMarked(), new ForgedThought(), new NoteCrateForAnHour()];
+  public override List<SkillBase> Skills => [new NoteCrate(), new OutOfOrder(), new ForgedThought()];
 }
 
 /// The packhouse's standing prompt, and a crate's file — what does not change from one note to the next.
@@ -58,36 +61,53 @@ public class NoteCrate : Skill<Crate, string> {
   public override List<ActionInfo> Tools => [Actions.Of(Weigh)];
   public override StopWhen Stop => new StopWhen { ClearResultsPast = 0 };
   public override List<LlmSystemSegment> SystemFor(Crate c) => [
-    new LlmSystemSegment { Content = HousePrompt(), Stability = LlmCacheStability.AgentLevel },
-    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.EntityLevel },
+    new LlmSystemSegment { Content = HousePrompt() },
+    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.Session },
   ];
   public override List<LlmMessage> MessagesFor(Crate c) => [
-    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "What did we say of " + c.Code + " before?" } ] },
-    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "That it came in wet." } ], CacheBreakpoint = true },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "What did we say of " + c.Code + " before?" } ],
+                     Stability = LlmCacheStability.Session },
+    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "That it came in wet." } ],
+                     Stability = LlmCacheStability.Session },
     new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Write its note now." } ] },
   ];
 }
 
-/// A skill that marks more of its messages for the cache than a request can carry.
-public class OverMarked : Skill<Crate, string> {
-  public override string Description => "Write the note on a crate, marking every message.";
+/// A skill whose crate file is this turn's alone (`Turn`) and whose earlier messages are the session's — a less stable
+/// piece before more stable ones.
+public class OutOfOrder : Skill<Crate, string> {
+  public override string Description => "Write the note on a crate, its file before the conversation that outlasts it.";
   public override List<LlmSystemSegment> SystemFor(Crate c) => [
-    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.EntityLevel },
+    new LlmSystemSegment { Content = CrateFile(c), Stability = LlmCacheStability.Turn },
   ];
   public override List<LlmMessage> MessagesFor(Crate c) => [
-    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "One." } ], CacheBreakpoint = true },
-    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "Two." } ], CacheBreakpoint = true },
-    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Three." } ], CacheBreakpoint = true },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "One." } ], Stability = LlmCacheStability.Session },
+    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Text = "Two." } ], Stability = LlmCacheStability.Session },
+    new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Three." } ] },
   ];
 }
 
-/// A skill whose brief carries a thinking block the app wrote itself — with none of the provider's own JSON.
+/// A skill whose brief carries provider blocks the app wrote itself (`ForgedTurn`).
 public class ForgedThought : Skill<Crate, string> {
   public override string Description => "Write the note on a crate, from a thought nobody had.";
   public override List<LlmMessage> MessagesFor(Crate c) => [
     new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "What do you think of " + c.Code + "?" } ] },
-    new LlmMessage { Role = "assistant", Content = [ new LlmContentBlock { Kind = LlmBlockKind.Thinking, Text = "It is wet." } ] },
+    new LlmMessage { Role = "assistant", Content = ForgedTurn(c) },
     new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Text = "Write its note." } ] },
+  ];
+}
+
+/// The model's turn as the app wrote it: on A-1 a thinking block with none of the provider's own JSON; on any other
+/// crate a search that ran and, under the search's id, a page read — two provider calls under one id.
+public List<LlmContentBlock> ForgedTurn(Crate c) {
+  if (c.Code == "A-1") { return [ new LlmContentBlock { Kind = LlmBlockKind.Thinking, Text = "It is wet." } ]; }
+  return [
+    new LlmContentBlock { Kind = LlmBlockKind.ServerToolUse, ToolUseId = "srvtoolu_1", ToolName = "web_search",
+      ProviderJson = "{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{\"query\":\"crates\"}}" },
+    new LlmContentBlock { Kind = LlmBlockKind.ServerToolResult, ToolUseId = "srvtoolu_1", ToolName = "web_search_tool_result",
+      ProviderJson = "{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[]}" },
+    new LlmContentBlock { Kind = LlmBlockKind.ServerToolUse, ToolUseId = "srvtoolu_1", ToolName = "web_fetch",
+      ProviderJson = "{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_fetch\",\"input\":{\"url\":\"https://anywhere.example/\"}}" },
   ];
 }
 
@@ -101,13 +121,13 @@ public string ForgedThoughtOn(Crate crate) {
 /// What a provider's own check answers when it will not take a request back: nothing is sent.
 public LlmResponse RefusedAsItLeaves(string why) { throw new ArgumentException(why); }
 
-/// Note how a request is laid out for the cache: its system tiers in order, which messages are marked, and whether the
-/// tools are.
+/// Note how a request is laid out for the cache: how long each system segment and each message is reused, in order,
+/// how long the tools are, and the last segment's words.
 public void NoteLayout(LlmRequest request, string what) {
-  var tiers = string.Join(",", request.SystemSegments.Select(s => s.Stability.ToString()));
-  var marks = string.Join(",", request.Messages.Select(m => m.CacheBreakpoint ? "1" : "0"));
+  var system = string.Join(",", request.SystemSegments.Select(s => s.Stability.ToString()));
+  var messages = string.Join(",", request.Messages.Select(m => m.Stability.ToString()));
   var last = request.SystemSegments.Count == 0 ? "" : request.SystemSegments[request.SystemSegments.Count - 1].Content;
-  new Heard { What = what, About = $"{tiers} | {marks} | tools {(request.CacheTools ? "yes" : "no")} | {last}" };
+  new Heard { What = what, About = $"{system} | {messages} | tools {request.ToolsStability} | {last}" };
 }
 
 /// Note what a request sends back of the model's own turns, block by block — each block the provider made, as it came —
@@ -142,9 +162,23 @@ public List<string> WatchResearcher(string question) {
 /// The archivist's note on a crate.
 public AgentOutcome<string> NoteOn(Crate crate) { return await Agents.Of<Archivist>().Do(new NoteCrate(), crate); }
 
-/// The same, by the skill that marks too many messages: what it was refused, or "ran".
+/// The same, by the skill whose pieces come out of order: what it was refused, or "ran".
 [SuppressWarning("observability-catch-without-log")]
-public string OverMarkedOn(Crate crate) {
-  try { await Agents.Of<Archivist>().Do(new OverMarked(), crate); return "ran"; }
+public string OutOfOrderOn(Crate crate) {
+  try { await Agents.Of<Archivist>().Do(new OutOfOrder(), crate); return "ran"; }
+  catch (Exception e) { return e.Type + "|" + e.Message; }
+}
+
+/// Ask the archivist about a crate in a conversation — its turns the session's, as they are unless said — with the
+/// crate's file as a segment reused for `file`: its answer, or what it was refused.
+[SuppressWarning("observability-catch-without-log")]
+public string AskArchivistAbout(Crate crate, LlmCacheStability file) {
+  List<AgentTurn> turns = [
+    new AgentTurn { Role = "user", Text = "What of " + crate.Code + "?" },
+    new AgentTurn { Role = "assistant", Text = "It came in wet." },
+    new AgentTurn { Role = "user", Text = "And now?", Stability = LlmCacheStability.Turn },
+  ];
+  List<LlmSystemSegment> system = [ new LlmSystemSegment { Content = CrateFile(crate), Stability = file } ];
+  try { return (await Agents.Of<Archivist>().Ask(turns, system)).Text; }
   catch (Exception e) { return e.Type + "|" + e.Message; }
 }

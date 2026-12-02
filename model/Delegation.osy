@@ -105,6 +105,8 @@ class WorkAbove {
   public string Key = "";
   /// The agents above, from the nearest up, by their own names.
   public List<string> Above = [];
+  /// The tool arguments the work above fixes: they hold this piece too, whatever input it was handed.
+  public List<ToolPin> Pins = [];
 
   /// The most this piece may spend: its share, or what its own declaration says — and never more than is left above.
   public long LimitFor(long own) {
@@ -499,7 +501,7 @@ ChildWork? StartChild(AgentRun run, Agent definition, LlmContentBlock asked) {
   var over = new WorkAbove {
     Task = run.Task, Root = run.Root, Depth = run.Depth, Person = run.Person, ChargedTo = mine.ChargedTo, RoomMicros = room,
     BudgetMicros = to!.Budget == null ? null : Micros(to!.Budget!), Scopes = run.Scopes, Limits = run.Limits, Above = above,
-    Key = run.Key,
+    Key = run.Key, Pins = run.Pins,
   };
   var who = new AgentRef { Name = agent, Actor = account! };
   var about = mine.About != "" ? mine.About : Words(BareName(skill));

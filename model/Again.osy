@@ -55,7 +55,16 @@ public Guid RetryAgentWork(AgentTask task) {
   // Charged to what the first was charged to. The limits those carried were the caller's to say then, and are not
   // kept; the attempt is held by its own.
   foreach (var scope in task.ChargedTo.Split("\n")) { if (scope.Trim() != "") { who = who.On(scope.Trim()); } }
-  var run = StartWork(who, skill!, brief, task.About, task.Id, task.Attempt + 1);
+  // SECURITY-INVARIANT(agents-a-pinned-tool-argument-is-the-works-not-the-models): what the first attempt fixed, the
+  // attempt after it fixes — read from the first's receipt as the caller, never handed in. A receipt whose pins the
+  // caller may not read (null) is not tried again, rather than tried with its tools open.
+  var pinned = task.Pinned;
+  if (pinned == null) {
+    throw new AgentRefused("Trying it again fixes what the first attempt fixed, and that is not yours to read. "
+      + "Whoever the work was for can try it again, and so can whoever audits the agents.");
+  }
+  List<ToolPin> pins = pinned == "" ? [] : JsonSerializer.Deserialize<List<ToolPin>>(pinned!)!;
+  var run = StartWork(who, skill!, brief, task.About, task.Id, task.Attempt + 1, null, new WorkBrief { Messages = [UserSays(brief)], Pins = pins });
   DriveWork(run, skill!);
   return run.Task;
 }

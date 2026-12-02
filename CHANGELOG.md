@@ -1,5 +1,59 @@
 # Osysharp.Agents — changes
 
+## 3.1.1
+- A brief (`MessagesFor`, an agent's turns) that carries two of the provider's own tool calls under one id is refused
+  before the work is opened, with what to change — no receipt, no call — as every other malformed provider block is.
+  Before, the work opened and its first call was refused as it left, ending it `Failed`.
+
+## 3.1.0
+On Osysharp.Llm 4.3.
+- A skill pins a tool's argument to its input (`Skill.Pinned(input)`, `ToolPin.Of(Actions.Of(EditSection), "design",
+  d.Id)`): the argument is left out of the tool as the model is offered it, the tool runs with the pinned value, and a
+  call that sets it to anything else is refused as that call's answer, naming the argument, and does not run. The pins
+  are checked before the work is opened, kept on the receipt (`AgentTask.Pinned`, read as the record's content is) and
+  fixed again when the work is resumed, run on demand or tried again. Work it hands on is held to them too, at every level
+  below it, whatever input a model handed it; a piece whose own pin would fix the same argument otherwise is not handed
+  on. `Skill.BriefingOf(input)` is what a piece of work starts from.
+- Each model call's record says what the model was given (`AgentContextPart`, `ContextOf(task)`): every part by its
+  kind and name — the agent, the skill, what people told it, each of the app's system segments (`LlmSystemSegment.Name`),
+  the tools, the brief and each message (`LlmMessage.Name`), the model's earlier answers, its tools' results, each file
+  — with its size and the kit's token estimate; what is new on each call. Never what it said. A part's name goes with
+  what the work said (`EraseAgentWorkContent`, `AnonymiseAgentWork`); the rows go with the record (`ForgetAgentWork`).
+- A tool hands back files (`ToolAnswer`, `ToolFile`): an `[Action]` that answers a `ToolAnswer` has its words read as its
+  answer, and its pictures and PDFs shown to the model as files — a text file as its text — after the turn's results,
+  each introduced by its name. At most 5 MB a file and 10 MB an answer (`MostToolFileBytes`, `MostToolAnswerBytes`); a
+  file past them, or of a kind no model is shown, is answered as a failure naming it, and none of the answer's files is
+  shown. A call carrying a file no model it may go to reads is refused (Osysharp.Llm 4.3) and the work ends `Failed`,
+  saying so. The organization's policy holds a file as it holds a prompt: its model list, its monthly ceiling (a file
+  counts toward it), its guards — `AfterTool` sees the answer with its files, a text file as its text. A tool a person approved
+  hands its answer back by the same road: its files bounded, and the app's `AfterTool` guards asked (they were not, for
+  an approved tool, before).
+- What a parked or checkpointed piece of work holds (`AgentTaskParking.State`: its conversation, its tools' answers,
+  its pins) is read as the record's content is: no longer by whoever supervises agents. The record keeps
+  each file's name and size, never its bytes.
+
+## 3.0.1
+On Osysharp.Llm 4.1.
+- The last call once the turns are spent goes on with a web search the model left waiting. When the model asked for a
+  web search and one of the agent's tools in the same answer, the provider runs the search only when the next request
+  goes on with its turn: the last call then sends the tool results alone (no "answer now" question after them), keeps
+  the agent's web tools declared for no more uses than the searches waiting, and lets the model call nothing, so the
+  answer is in words. Before, it dropped the web tools and asked after the results, and the provider refused the call.
+- Searches of earlier rounds go back unchanged on a last call that offers no web tool, as before.
+
+## 3.0.0
+On Osysharp.Llm 4: the work says how long each piece is reused, and the provider places the cache.
+- The kit's own system segments (the agent, the job, what people told it) and its tools are `Shared`; the app's
+  segments (`SystemFor`, `Ask(turns, system)`) and messages (`MessagesFor`) say their own; the rounds the loop adds are
+  `Turn`. The kit counts and places no breakpoints of its own any more.
+- `AgentTurn.Stability` (`Session` unless said) replaces `AgentTurn.CacheBreakpoint` and `AgentTurn.CacheLifetime`: a
+  conversation's turns are its session, so the provider caches the conversation up to its end.
+- Work whose request would be out of order — a less stable piece before a more stable one — is refused before it is
+  opened, saying which two. The four-breakpoint count and the lifetime order it checked are gone with the breakpoints.
+- Moving an app: `CacheBreakpoint = true` on a turn → nothing (turns are `Session`); `CacheLifetime` → nothing;
+  `AgentLevel` → `Shared`, `EntityLevel` → `Session`, `TurnLevel` → `Turn`.
+- A project moves when it bumps the kit: `use Osysharp.Agents@3;`, then the calls above.
+
 ## 2.29.0
 - A skill's tiers (`SystemFor`), its marked messages (`MessagesFor`) and a conversation's marked turn
   (`AgentTurn.CacheLifetime`) say how long the provider caches them: five minutes or an hour (`LlmCacheLifetime`). A

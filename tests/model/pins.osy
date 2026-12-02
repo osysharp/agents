@@ -1,0 +1,117 @@
+// The tool arguments a piece of work fixes (PLATFORM-913), what each model call was given (PLATFORM-914 A8), and the
+// files a tool hands back for the model to look at (PLATFORM-914 A9).
+namespace Packhouse;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// Looks after one crate at a time: flags it, and reads the sheets that came with it.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Minder : Agent {
+  public static Person Principal => new Person { Email = "minder@packhouse.example", DisplayName = "Minder" };
+  public override string Purpose => "You look after one crate at a time.";
+  public override List<SkillBase> Skills => [new MindCrate(), new ReadSheets(), new StampSheets()];
+  public override AgentLimits Limits => new AgentLimits { PerTask = 0.25m };
+  public override Permits May => Permits.ChangesAlone();
+}
+
+/// Flags the crate it is given — that crate and no other: the crate of each flag is the work's, not the model's.
+public class MindCrate : Skill<Crate, string> {
+  public override string Description => "Flag the crate you are given.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(FlagCrate)];
+  public override string Brief(Crate c) => $"Crate {c.Code}.";
+  public override List<ToolPin> Pinned(Crate c) => [ToolPin.Of(Actions.Of(FlagCrate), "crate", c.Id)];
+}
+
+/// Keeps one crate, and may hand its grading on: what it fixes holds whatever it hands on.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Keeper : Agent {
+  public static Person Principal => new Person { Email = "keeper@packhouse.example", DisplayName = "Keeper" };
+  public override string Purpose => "You keep one crate at a time.";
+  public override List<SkillBase> Skills => [new KeepCrate()];
+  public override AgentLimits Limits => new AgentLimits { PerTask = 0.25m };
+  public override Permits May => Permits.ChangesAlone();
+  public override Delegation Delegates => new Delegation {
+    To = [Specialist.Of<Inspector>(new GradeCrate()), Specialist.Of<Foreman>(new TakeInDelivery())],
+  };
+}
+
+/// Keeps the crate it is given — flagging that crate and no other, itself or through whoever it hands grading to.
+public class KeepCrate : Skill<Crate, string> {
+  public override string Description => "Keep the crate you are given.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(FlagCrate)];
+  public override string Brief(Crate c) => $"Crate {c.Code}.";
+  public override List<ToolPin> Pinned(Crate c) => [ToolPin.Of(Actions.Of(FlagCrate), "crate", c.Id)];
+}
+
+/// Reads the sheets that came with a crate — the files a tool hands back — under the packhouse's own rules.
+public class ReadSheets : Skill<Crate, string> {
+  public override string Description => "Read the sheets that came with a crate.";
+  public override List<ActionInfo> Tools => [Actions.Of(ShowSheet)];
+  public override List<LlmSystemSegment> SystemFor(Crate c) => [
+    new LlmSystemSegment { Content = HousePrompt(), Name = "House rules" },
+  ];
+  public override List<ToolPin> Pinned(Crate c) => [ToolPin.Of(Actions.Of(ShowSheet), "crate", c.Id)];
+}
+
+/// Stamps the sheets of a crate — a change, so it puts each stamp to whoever the work is for first — and hands the
+/// stamped sheet back.
+public class StampSheets : Skill<Crate, string> {
+  public override string Description => "Stamp the sheets that came with a crate.";
+  public override List<ActionInfo> Tools => [Actions.Of(StampSheet)];
+  public override Permits? May => new Permits();
+}
+
+/// Stamp a crate's sheet, and hand the stamped sheet back.
+[Action("Stamp the crate's sheet")]
+public ToolAnswer StampSheet(Crate crate, string kind) {
+  crate.Flag = "stamped";
+  return ShowSheet(crate, kind);
+}
+
+/// A PDF of the given size, as a sheet would be scanned: its header, then filler.
+public byte[] SheetPdf(int bytes) {
+  var text = "%PDF-1.4\n" + "".PadRight(bytes - 9, 'x');
+  return Encoding.UTF8.GetBytes(text);
+}
+
+/// The sheet of a crate, of a kind: a PDF and a text note; a PDF past what a tool may hand back; or an archive no model
+/// is shown.
+[Action("Show the crate's sheet", Query)]
+public ToolAnswer ShowSheet(Crate crate, string kind) {
+  if (kind == "large") {
+    return ToolAnswer.With("The scan of " + crate.Code + ".", ToolFile.Of("scan.pdf", "application/pdf", SheetPdf(6 * 1024 * 1024)));
+  }
+  if (kind == "zip") {
+    return ToolAnswer.With("The archive of " + crate.Code + ".", ToolFile.Of("sheets.zip", "application/zip", Encoding.UTF8.GetBytes("PK")));
+  }
+  if (kind == "vault") {
+    return ToolAnswer.With("The ledger of " + crate.Code + ".", ToolFile.Of("where.txt", "text/plain", Encoding.UTF8.GetBytes("Kept in the vault.")));
+  }
+  if (kind == "big") {
+    return ToolAnswer.With("The full sheet of " + crate.Code + ".", ToolFile.Of("full.pdf", "application/pdf", SheetPdf(60000)));
+  }
+  return ToolAnswer.With("The sheet of " + crate.Code + ", and the grower's note.",
+    ToolFile.Of("sheet.pdf", "application/pdf", SheetPdf(1200)),
+    ToolFile.Of("note.txt", "text/plain", Encoding.UTF8.GetBytes("Picked wet on Tuesday.")));
+}
+
+public AgentOutcome<string> MindOn(Crate crate) { return await Agents.Of<Minder>().Do(new MindCrate(), crate); }
+public AgentOutcome<string> StampSheetsOf(Crate crate) { return await Agents.Of<Minder>().Do(new StampSheets(), crate); }
+public AgentOutcome<string> KeepOn(Crate crate) { return await Agents.Of<Keeper>().Do(new KeepCrate(), crate); }
+public AgentOutcome<string> ReadSheetsOf(Crate crate) { return await Agents.Of<Minder>().Do(new ReadSheets(), crate); }
+/// The same on the yard's plain key, whose model is handed no file.
+public AgentOutcome<string> ReadSheetsPlainly(Crate crate) { return await Agents.Of<Minder>().WithKey("plain").Do(new ReadSheets(), crate); }
+
+/// Note each request a scripted model is asked: its tools' schemas, and its last message block by block.
+public void NoteRequest(LlmRequest request, string what) {
+  var tools = string.Join(" | ", request.Tools.Select(t => t.Name + " " + t.InputSchemaJson));
+  var last = request.Messages[request.Messages.Count - 1];
+  var blocks = string.Join(" | ", last.Content.Select(b => b.Kind.ToString() + ":" + (b.Kind == LlmBlockKind.Text ? (b.Text ?? "") : b.Kind == LlmBlockKind.ToolResult ? (b.ResultJson ?? "") : (b.MediaType ?? ""))));
+  new Heard { What = what + " tools", About = Cut(tools, 4000) };
+  new Heard { What = what + " last", About = Cut(blocks, 4000) };
+}
+
+/// At most `max` characters of `text`.
+string Cut(string text, int max) { return text.Length <= max ? text : text.Substring(0, max); }

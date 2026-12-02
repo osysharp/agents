@@ -1,0 +1,60 @@
+// VENDORED from kits/agents-testing/model/AgentScript.osy by scripts/release/vendored_test_sources.py --write. Do not edit: edit the source and re-run it.
+namespace Packhouse.Testing;
+
+using Osysharp.Llm;
+
+// A script for the model: what it answers on each turn of a piece of work.
+
+/// ⭐ WHAT THE MODELS ANSWER, TURN BY TURN. The model doing the work answers `Turns` in order — its first answer on
+/// the first turn, the next on the second, whatever went on between. A model that is CONSULTED answers what
+/// `Advises` gave it.
+///
+///     var script = AgentScript.Of(Says.Tool(…), Says.HandBack(…)).Advises("Strong", "Flag it and say so.");
+///     ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+///
+/// Stateless: which turn it is is read from the request, so the same script answers the same way however the calls
+/// are interleaved.
+public class AgentScript {
+  public List<LlmResponse> Turns = [];
+  public List<string> Advisers = [];
+  public List<LlmResponse> Advice = [];
+  /// Names of models that are down: asked, each fails as a provider that cannot be reached.
+  public List<string> Down = [];
+
+  /// A script whose working model answers these, in order.
+  public static AgentScript Of(params LlmResponse[] turns) {
+    var script = new AgentScript();
+    foreach (var turn in turns) { script.Turns.Add(turn); }
+    return script;
+  }
+
+  /// One more turn.
+  public AgentScript Then(LlmResponse turn) { Turns.Add(turn); return this; }
+
+  /// What `model` says when it is consulted (a request that offers it no tools).
+  public AgentScript Advises(string model, string advice, int input = 200, int output = 50) {
+    Advisers.Add(model);
+    Advice.Add(Scripted.Text(advice, input, output));
+    return this;
+  }
+
+  /// `model` cannot be reached.
+  public AgentScript IsDown(string model) { Down.Add(model); return this; }
+
+  /// What `model` answers to `request` — what a test hands `ScriptedAnswer.Stub`.
+  public LlmResponse Answer(string model, LlmRequest request) {
+    if (Down.Contains(model)) { throw new ExternalServiceException(model + " is down."); }
+    // A consult: no tools are offered, and the model is one that advises.
+    if (request.Tools.Count == 0) {
+      var at = Advisers.IndexOf(model);
+      if (at >= 0) { return Advice[at]; }
+    }
+    var turn = 0;
+    foreach (var m in request.Messages) { if (m.Role == "assistant") { turn = turn + 1; } }
+    if (turn >= Turns.Count) {
+      throw new ExternalServiceException($"The script has no answer for turn {turn + 1} of '{model}': it has {Turns.Count}. "
+        + "Add one with `.Then(Says.…)`.");
+    }
+    return Turns[turn];
+  }
+}

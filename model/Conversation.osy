@@ -293,7 +293,8 @@ AgentRun StartTurn(AgentConversation c, SkillBase skill, List<AgentTurn> said) {
     }
   }
   run.Tools = ToolsOf(tools, run, skill);
-  // One message a role at a time: what was said one after another by the same side is one message.
+  // One message a role at a time: what was said one after another by the same side is one message — reused as long as
+  // its least stable turn is (`AgentTurn.Stability`), so the conversation stays most stable first.
   foreach (var turn in said) {
     var role = turn.Role == "assistant" ? "assistant" : "user";
     var text = turn.Text.Trim();
@@ -301,8 +302,13 @@ AgentRun StartTurn(AgentConversation c, SkillBase skill, List<AgentTurn> said) {
     var last = run.Messages.Count == 0 ? null : run.Messages[run.Messages.Count - 1];
     if (last != null && last!.Role == role) {
       last!.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text });
+      if (turn.Stability == LlmCacheStability.Turn
+          || (turn.Stability == LlmCacheStability.Session && last!.Stability == LlmCacheStability.Shared)) {
+        last!.Stability = turn.Stability;
+      }
     } else {
-      run.Messages.Add(new LlmMessage { Role = role, Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text } ] });
+      run.Messages.Add(new LlmMessage { Role = role, Stability = turn.Stability,
+                                        Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text } ] });
     }
   }
   Trace(run, new TraceEntry {
