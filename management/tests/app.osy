@@ -6,7 +6,7 @@
 app FilmArchive {
   model "model/**/*.osy";
   tests "**/*.test.osy";
-  use Osysharp.Agents@2;
+  use Osysharp.Agents@3;
   use Osysharp.Agents.Testing@2;
   use Osysharp.Agents.Teaching@2;
   use Osysharp.Agents.Inspector@3;
@@ -14,7 +14,7 @@ app FilmArchive {
   use Osysharp.Agents.Management@3;
   use Osysharp.HumanRequests@1;
   use Osysharp.WorkQueues@1;
-  use Osysharp.Llm@3;
+  use Osysharp.Llm@4;
   use Osysharp.Identity@0;
   use Osysharp.Organizations@0;
   use Osysharp.Organizations.ServicePlans@0;
