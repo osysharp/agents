@@ -65,8 +65,8 @@ is an ordinary call in it:
 |---|---|
 | A line on the run for each piece of work the run gave | by itself — the bridge hears `AgentTaskStarted`, `AgentTaskWaiting`, `AgentTaskFinished`, `AgentTaskFailed`, `AgentWorkGaveUp`, `AgentTaskStopped`. A line names the agent and the skill, never what the work said. |
 | The work, opened in place on the run's page | a contribution to `ProcessMomentPanel` |
-| "Agent work in this run", with what each piece cost | a contribution to `ProcessRunPanel` · `AgentWorkInRun(run)` |
-| "Open the run", on the work's own page | a contribution to `AgentWorkOrigin` · `ProcessRunOfWork(task)` |
+| "Agent work in this run", with what each piece cost | a contribution to `ProcessRunPanel` · `AgentStepsOfRun.Read(run)` |
+| "Open the run", on the work's own page | a contribution to `AgentWorkOrigin` · `RunOfWork.Read(task)` |
 | `ProcessTrail.Skills / States / Ended / Proposed / Cost(item)` | in [`Osysharp.Agents.Testing`](../agents-testing): what the agents did in one run, for a test that walks a whole process with scripted models |
 
 Who reads what is decided where it always was: the run by `FollowsProcesses` and the app's rules for the row it is
@@ -111,7 +111,7 @@ osy test kits/agents-processes/tests --pixels   # the same in a real browser, ph
 
 - Package: `Osysharp.Agents.Processes` — arrives by itself in an app that uses both `Osysharp.Agents@2` and
   `Osysharp.Processes@1`
-- Source: [`kits/agents-processes`](.) — `model/Bridge.osy`, `model/ui/Steps.osy`
+- Source: [`kits/agents-processes`](.) — `model/AgentStepCard.osy`, `model/AgentStepsOfRun.osy`, `model/RunOfWork.osy`, `model/AgentWorkOnRuns.osy`, `model/ui/Steps.osy`
 - Uses [`Osysharp.Agents`](../agents), [`Osysharp.Agents.Inspector`](../agents-inspector),
   [`Osysharp.Processes`](../processes) and `Osysharp.Ui`.
 
@@ -209,18 +209,18 @@ void the_run_and_the_work_are_found_from_each_other() {
     var seen = InspectAgentWork(step.Id)!;
     Assert.Equal("Qualification", seen.Process);
     Assert.Equal("Deciding", seen.ProcessState);
-    var origin = ProcessRunOfWork(step.Id)!;
+    var origin = RunOfWork.Read(step.Id)!;
     Assert.Equal(run.Id, origin.Run);
     Assert.Equal("/qualifications/" + run.Id.ToString(), origin.Href);
     Assert.Equal("Brightwater Castings", origin.Title);
     Assert.Equal("Approved", origin.StateLabel);
     // …and the run's page leads to the work.
-    var work = AgentWorkInRun(run.Id);
+    var work = AgentStepsOfRun.Read(run.Id);
     Assert.Equal("/work/" + step.Id.ToString() + "/0", work.Steps.Last().Href);
   }
   // Somebody with no business in the office finds neither.
   runas (Rafi) {
-    Assert.Equal(0, AgentWorkInRun(Guid.NewGuid()).Steps.Count);
+    Assert.Equal(0, AgentStepsOfRun.Read(Guid.NewGuid()).Steps.Count);
     Assert.Equal(0, AgentTask.Count());
     Assert.Equal(0, ProcessRun.Count());
   }

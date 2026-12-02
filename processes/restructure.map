@@ -1,0 +1,15 @@
+# restructure.map — written by `osy restructure --apply`: old key -> new key, one line per moved declaration.
+# Read by the deploy and by repository checks that key by name. Keep it until the deployed move has passed them.
+Osysharp.Agents.Processes.AgentWorkInRun -> Osysharp.Agents.Processes.AgentStepsOfRun.Read
+Osysharp.Agents.Processes.AgentWorkSubject -> Osysharp.Agents.Processes.AgentWorkOnRuns.SubjectKind
+Osysharp.Agents.Processes.Doing -> Osysharp.Agents.Processes.AgentWorkOnRuns.Doing
+Osysharp.Agents.Processes.ProcessRunOfWork -> Osysharp.Agents.Processes.RunOfWork.Read
+Osysharp.Agents.Processes.SkillWords -> Osysharp.Agents.Processes.AgentWorkOnRuns.SkillWords
+Osysharp.Agents.Processes.TellTheRun -> Osysharp.Agents.Processes.AgentWorkOnRuns.TellTheRun
+Osysharp.Agents.Processes.ToneOfStep -> Osysharp.Agents.Processes.AgentWorkOnRuns.ToneOfStep
+Osysharp.Agents.Processes.WorkFailed -> Osysharp.Agents.Processes.AgentWorkOnRuns.WorkFailed
+Osysharp.Agents.Processes.WorkFinished -> Osysharp.Agents.Processes.AgentWorkOnRuns.WorkFinished
+Osysharp.Agents.Processes.WorkGaveUp -> Osysharp.Agents.Processes.AgentWorkOnRuns.WorkGaveUp
+Osysharp.Agents.Processes.WorkGiven -> Osysharp.Agents.Processes.AgentWorkOnRuns.WorkGiven
+Osysharp.Agents.Processes.WorkStopped -> Osysharp.Agents.Processes.AgentWorkOnRuns.WorkStopped
+Osysharp.Agents.Processes.WorkWaits -> Osysharp.Agents.Processes.AgentWorkOnRuns.WorkWaits

@@ -1,0 +1,23 @@
+namespace Osysharp.Agents.Processes;
+
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// One piece of agent work given in a run.
+public class AgentStepCard {
+  public Guid Task;
+  /// The agent and the skill, as a person reads them; what the work is about.
+  public string Name = "";
+  public string Skill = "";
+  public string About = "";
+  /// The state of the process that gave it the work.
+  public string State = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  /// What it spent, with the work it handed on.
+  public string Cost = "";
+  public long CostMicros = 0;
+  /// How many pieces of work it handed on.
+  public int HandedOn = 0;
+  /// Where the app shows it, when it has said.
+  public string Href = "";
+}

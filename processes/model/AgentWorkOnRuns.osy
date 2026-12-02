@@ -1,0 +1,75 @@
+namespace Osysharp.Agents.Processes;
+
+using Osysharp.Agents.Inspector;
+using Osysharp.Processes;
+using Osysharp.Ui;
+
+/// An agent's piece of work given by a workflow's run is told on that run: that it was given, waits, finished, failed,
+/// gave up or was stopped — by agent and skill, and nothing of what the work said.
+public static class AgentWorkOnRuns {
+  /// What a line of a run is about when it is about an agent's piece of work: the receipt, by its id.
+  public static string SubjectKind() { return "AgentTask"; }
+
+  /// "VetSupplier" → "vet supplier".
+  private static string SkillWords(string skill) {
+    var name = BareName(skill);
+    var words = "";
+    foreach (var c in name) {
+      if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }
+      else { words = words + char.ToLower(c); }
+    }
+    return words;
+  }
+
+  /// Say something about a piece of work on the run that gave it. Work handed on by other work is part of the step
+  /// that handed it on: only the work the run itself gave is told there.
+  ///
+  /// ⚑ NOTHING OF WHAT THE WORK SAID IS COPIED: a line names the agent and the skill, and the receipt — which is read
+  ///   under its own rules, and erased under its own — holds the rest.
+  ///
+  /// SECURITY-INVARIANT(agents-processes-a-run-line-copies-nothing-the-work-said): a run's lines are read by everybody
+  /// who follows the process, and are not erased with an agent's record. What the work was about, what it said and why
+  /// it failed are on the receipt, which `Osysharp.Agents` keeps to whoever the work was for, its supervisors and its
+  /// auditors, and erases on request. A line that quoted any of it would show it to more people and keep it longer.
+  /// Guarded by tests/walk.test.osy `a_run_tells_that_an_agent_worked_and_nothing_of_what_the_work_said`.
+  private static void TellTheRun(AgentTask task, string said, ProcessNoteTone tone, DateTime? at = null) {
+    if (task.Run == null || task.Parent != null) { return; }
+    NoteOnProcessRun(new ProcessLine {
+      Run = task.Run!, Workflow = task.RunWorkflow, Item = task.RunItem, Starter = task.RunStarter, State = task.RunState,
+      At = at, Said = said, Tone = tone, SubjectKind = AgentWorkOnRuns.SubjectKind(), Subject = task.Id,
+    });
+  }
+
+  internal static string Doing(AgentTask task) { return task.Skill == "" ? "a question" : SkillWords(task.Skill); }
+
+  [On] internal static void WorkGiven(AgentTaskStarted e) {
+    var again = e.Task.Attempt > 1 ? ", attempt " + e.Task.Attempt.ToString() : "";
+    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)} was given work: {Doing(e.Task)}{again}.", ProcessNoteTone.Plain, e.Task.StartedAt);
+  }
+
+  [On] internal static void WorkWaits(AgentTaskWaiting e) {
+    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)}'s work waits for a person.", ProcessNoteTone.Waiting);
+  }
+
+  [On] internal static void WorkFinished(AgentTaskFinished e) {
+    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)} finished: {Doing(e.Task)}.", ProcessNoteTone.Done, e.Task.EndedAt);
+  }
+
+  [On] internal static void WorkFailed(AgentTaskFailed e) {
+    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)}'s work failed.", ProcessNoteTone.Problem, e.Task.EndedAt);
+  }
+
+  [On] internal static void WorkGaveUp(AgentWorkGaveUp e) {
+    if (e.Attempts > 1) { TellTheRun(e.Task, $"{AgentName(e.Task.Agent)} gave up after {e.Attempts} attempts.", ProcessNoteTone.Problem, e.Task.EndedAt); }
+  }
+
+  [On] internal static void WorkStopped(AgentTaskStopped e) {
+    var how = e.Task.Status == AgentTaskStatus.Cancelled ? "was called off" : "was stopped before it finished";
+    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)}'s work {how}.", ProcessNoteTone.Problem, e.Task.EndedAt);
+  }
+
+  public static Tone ToneOfStep(AgentTaskStatus status) {
+    return status == AgentTaskStatus.Done ? Tone.Success : status == AgentTaskStatus.Failed ? Tone.Danger
+         : status == AgentTaskStatus.Waiting ? Tone.Warning : status == AgentTaskStatus.Working ? Tone.Primary : Tone.Ghost;
+  }
+}

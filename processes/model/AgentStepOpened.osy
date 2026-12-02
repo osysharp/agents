@@ -1,0 +1,15 @@
+namespace Osysharp.Agents.Processes;
+
+using Osysharp.Agents.Inspector;
+using Osysharp.Processes;
+
+// What the bridge draws: an agent's piece of work opened in place on a run's page, the table of a run's agent work
+// under its history, and — on the work's own page — the run it is a step of.
+
+/// A line of a run that is about an agent's piece of work opens as the whole inspector, in place.
+[Contribution("Agent step")]
+component AgentStepOpened(string kind, Guid subject) : ProcessMomentPanel {
+  render {
+    if (kind == AgentWorkOnRuns.SubjectKind()) { WorkInspector(subject, embedded: true); }
+  }
+}

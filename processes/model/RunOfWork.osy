@@ -1,0 +1,34 @@
+namespace Osysharp.Agents.Processes;
+
+using Osysharp.Processes;
+
+/// The run a piece of work is a step of, as the work's own page shows it.
+public class RunOfWork {
+  /// The kit's row for the run; where the app shows it ("" when it has said no page, or the reader follows none).
+  public Guid Run;
+  public string Href = "";
+  /// The process, and what the run is about ("" when that is not the reader's to read).
+  public string Process = "";
+  public string Title = "";
+  /// Where the run is now, and whether it is still going.
+  public string StateLabel = "";
+  public ProcessStatus Status = ProcessStatus.Running;
+
+  /// ⭐ THE RUN A PIECE OF WORK IS A STEP OF. Null when it is a step of none — or whoever is looking follows no
+  /// processes, or may not read the work.
+  [Server, Authorize(IsAuthenticated)]
+  public static RunOfWork? Read(Guid task) {
+    var t = AgentTask.FirstOrDefault(x => x.Id == task);
+    if (t == null || t!.Run == null) { return null; }
+    var me = Session.CurrentUser;
+    if (me == null || !Security.Authorize(me, FollowsProcesses)) { return null; }
+    var run = ProcessRun.FirstOrDefault(r => r.Run == t!.Run);
+    if (run == null) { return null; }
+    var view = ProcessRunOf(run!.Id);
+    if (view == null) { return null; }
+    return new RunOfWork {
+      Run = run!.Id, Href = view!.Card.Href, Process = view!.Card.Process, Title = view!.Card.Title,
+      StateLabel = view!.Card.StateLabel, Status = view!.Card.Status,
+    };
+  }
+}

@@ -1,0 +1,22 @@
+namespace Osysharp.Agents.Processes;
+
+using Osysharp.Agents.Inspector;
+using Osysharp.Processes;
+using Osysharp.Ui;
+
+/// On a piece of work's own page: the run it is a step of, and the way to it.
+[Contribution("Process run")]
+component RunOfThisWork(Guid task) : AgentWorkOrigin {
+  RunOfWork? run = null;
+  action Load() { try { run = RunOfWork.Read(task); } catch (Exception ex) { run = null; } }
+  on mount { Load(); }
+  render {
+    if (run != null) {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap, label: "Its process run") {
+        if (run.Href != "") { TextLink(run.Title == "" ? "Open the run" : "Open the run: " + run.Title, to: run.Href); }
+        if (run.Href == "" && run.Title != "") { Text(run.Title, fontSize: FontSize.Body, fontWeight: FontWeight.Medium); }
+        Text(run.Process + (run.StateLabel == "" ? "" : (run.Status == ProcessStatus.Running ? ", now at " : ", ended at ") + run.StateLabel), fontSize: FontSize.Label, color: Colors.TextMuted);
+      }
+    }
+  }
+}

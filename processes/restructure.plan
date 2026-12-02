@@ -1,0 +1,103 @@
+# restructure.plan — Osysharp.Agents.Processes
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins".
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 20 declarations: 13 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 7 stay.
+# names: 3 renamed, 0 need a name, 10 keep theirs.
+
+## dependents — 3 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../assignments-allocations/tests   app
+../assignments-work-queues/tests   app
+../human-requests-processes/tests  app
+
+## docs — 3 pages read, 7 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/guide-process.md
+../../Docs/reference/agent/processes.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:60
+# left untouched, does not parse as Osy#: README.md:6
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Docs/reference/agent/processes.md:14: AgentWorkInRun
+# ../../Docs/reference/agent/processes.md:14: AgentWorkSubject
+# ../../Docs/reference/agent/processes.md:14: ProcessRunOfWork
+
+## homes — name, kind, home, as; why; how many references name it
+AgentWorkInRun          function  -> AgentStepsOfRun     static              # pinned · 5 references in 3 files
+AgentWorkSubject        function  -> AgentWorkOnRuns     static              # pinned · 4 references in 3 files
+Doing                   function  -> AgentWorkOnRuns     static              # pinned · 3 references in 1 file
+ProcessRunOfWork        function  -> RunOfWork           static              # pinned · 3 references in 2 files
+SkillWords              function  -> AgentWorkOnRuns     static              # pinned · 1 reference in 1 file
+TellTheRun              function  -> AgentWorkOnRuns     static              # pinned · 6 references in 1 file
+ToneOfStep              function  -> AgentWorkOnRuns     static              # pinned · 1 reference in 1 file
+WorkFailed              function  -> AgentWorkOnRuns     static              # pinned · used by [On] AgentTaskFailed
+WorkFinished            function  -> AgentWorkOnRuns     static              # pinned · used by [On] AgentTaskFinished
+WorkGaveUp              function  -> AgentWorkOnRuns     static              # pinned · used by [On] AgentWorkGaveUp
+WorkGiven               function  -> AgentWorkOnRuns     static              # pinned · used by [On] AgentTaskStarted
+WorkStopped             function  -> AgentWorkOnRuns     static              # pinned · used by [On] AgentTaskStopped
+WorkWaits               function  -> AgentWorkOnRuns     static              # pinned · used by [On] AgentTaskWaiting
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+AgentStepCard           class     -> model/AgentStepCard.osy # from model/Bridge.osy
+AgentStepsOfRun         class     -> model/AgentStepsOfRun.osy # from model/Bridge.osy
+RunOfWork               class     -> model/RunOfWork.osy     # from model/Bridge.osy
+AgentStepOpened         component -> model/AgentStepOpened.osy # from model/Steps.osy
+AgentWorkOfRun          component -> model/AgentWorkOfRun.osy # from model/Steps.osy
+RunOfThisWork           component -> model/RunOfThisWork.osy # from model/Steps.osy
+
+## stays
+AgentStepCard           class     # kept a type of its own: your `keep` line
+AgentStepOpened         component # a type of its own
+AgentStepsOfRun         class     # a class the plan gives members stays its own type
+AgentWorkOfRun          component # a type of its own
+AgentWorkOnRuns         class     # a class with behaviour stays its own type
+RunOfThisWork           component # a type of its own
+RunOfWork               class     # a class the plan gives members stays its own type
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads or a caller passes null, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may
+SkillWords
+TellTheRun
+
+## pins
+pin AgentWorkInRun -> AgentStepsOfRun
+pin AgentWorkSubject -> AgentWorkOnRuns
+pin Doing -> AgentWorkOnRuns
+pin ProcessRunOfWork -> RunOfWork
+pin SkillWords -> AgentWorkOnRuns
+pin TellTheRun -> AgentWorkOnRuns
+pin ToneOfStep -> AgentWorkOnRuns
+pin WorkFailed -> AgentWorkOnRuns
+pin WorkFinished -> AgentWorkOnRuns
+pin WorkGaveUp -> AgentWorkOnRuns
+pin WorkGiven -> AgentWorkOnRuns
+pin WorkStopped -> AgentWorkOnRuns
+pin WorkWaits -> AgentWorkOnRuns
+keep AgentStepCard
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AgentWorkInRun          AgentStepsOfRun.WorkInRun         AgentStepsOfRun.Read              # yours
+AgentWorkSubject        AgentWorkOnRuns.AgentWorkSubject  AgentWorkOnRuns.SubjectKind       # needs a name: one word (candidate `Subject`); yours
+Doing                   AgentWorkOnRuns.Doing             AgentWorkOnRuns.Doing
+ProcessRunOfWork        RunOfWork.ProcessRunOfWork        RunOfWork.Read                    # needs a name: the name of a field of its home (`Process`); yours
+SkillWords              AgentWorkOnRuns.SkillWords        AgentWorkOnRuns.SkillWords
+TellTheRun              AgentWorkOnRuns.TellTheRun        AgentWorkOnRuns.TellTheRun
+ToneOfStep              AgentWorkOnRuns.ToneOfStep        AgentWorkOnRuns.ToneOfStep
+WorkFailed              AgentWorkOnRuns.WorkFailed        AgentWorkOnRuns.WorkFailed
+WorkFinished            AgentWorkOnRuns.WorkFinished      AgentWorkOnRuns.WorkFinished
+WorkGaveUp              AgentWorkOnRuns.WorkGaveUp        AgentWorkOnRuns.WorkGaveUp
+WorkGiven               AgentWorkOnRuns.WorkGiven         AgentWorkOnRuns.WorkGiven
+WorkStopped             AgentWorkOnRuns.WorkStopped       AgentWorkOnRuns.WorkStopped
+WorkWaits               AgentWorkOnRuns.WorkWaits         AgentWorkOnRuns.WorkWaits

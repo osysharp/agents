@@ -96,7 +96,7 @@ void a_supplier_is_qualified_through_three_agent_steps_a_failure_and_a_three_day
                  view.Stays[3].Moments.Select(m => m.Said).ToList());
     Assert.Equal("3 days", view.Stays[3].Lasted);
     // Each of the agents' lines opens the piece of work it is about.
-    Assert.Equal(AgentWorkSubject(), view.Stays[3].Moments[0].SubjectKind);
+    Assert.Equal(AgentWorkOnRuns.SubjectKind(), view.Stays[3].Moments[0].SubjectKind);
     Assert.Equal(StepAt(supplier, "Deciding").Id, view.Stays[3].Moments[0].Subject);
   }
 }
@@ -160,7 +160,7 @@ void a_process_run_rolls_up_its_agent_costs() {
     Assert.Equal(micros / 1000000m, SpentOn(RunScope("Qualification", run.Run)));
     Assert.Equal(micros / 1000000m, SpentOn(WorkflowScope("Qualification")));
     // The table of the run's agent work says the same, piece by piece.
-    var work = AgentWorkInRun(run.Id);
+    var work = AgentStepsOfRun.Read(run.Id);
     Assert.Equal(["Screener", "Assessor", "Assessor", "Registrar"], work.Steps.Select(s => s.Name).ToList());
     Assert.Equal(["Checking documents", "Assessing risk", "Assessing risk", "Settling terms"], work.Steps.Select(s => s.State).ToList());
     // The screener handed the insurance certificate on: that piece is part of its step, and of what the step cost.
@@ -228,18 +228,18 @@ void the_run_and_the_work_are_found_from_each_other() {
     var seen = InspectAgentWork(step.Id)!;
     Assert.Equal("Qualification", seen.Process);
     Assert.Equal("Deciding", seen.ProcessState);
-    var origin = ProcessRunOfWork(step.Id)!;
+    var origin = RunOfWork.Read(step.Id)!;
     Assert.Equal(run.Id, origin.Run);
     Assert.Equal("/qualifications/" + run.Id.ToString(), origin.Href);
     Assert.Equal("Brightwater Castings", origin.Title);
     Assert.Equal("Approved", origin.StateLabel);
     // …and the run's page leads to the work.
-    var work = AgentWorkInRun(run.Id);
+    var work = AgentStepsOfRun.Read(run.Id);
     Assert.Equal("/work/" + step.Id.ToString() + "/0", work.Steps.Last().Href);
   }
   // Somebody with no business in the office finds neither.
   runas (Rafi) {
-    Assert.Equal(0, AgentWorkInRun(Guid.NewGuid()).Steps.Count);
+    Assert.Equal(0, AgentStepsOfRun.Read(Guid.NewGuid()).Steps.Count);
     Assert.Equal(0, AgentTask.Count());
     Assert.Equal(0, ProcessRun.Count());
   }
@@ -284,7 +284,7 @@ void a_run_tells_that_an_agent_worked_and_nothing_of_what_the_work_said() {
     var view = ProcessRunOf(RunOf(supplier).Id)!;
     List<string> agentLines = [];
     foreach (var stay in view.Stays) {
-      foreach (var m in stay.Moments) { if (m.SubjectKind == AgentWorkSubject()) { agentLines.Add(m.Said); } }
+      foreach (var m in stay.Moments) { if (m.SubjectKind == AgentWorkOnRuns.SubjectKind()) { agentLines.Add(m.Said); } }
     }
     Assert.Equal(10, agentLines.Count);
     // Each says who worked and at what — and none what the work was about, what was proposed, or why it failed.
@@ -415,7 +415,7 @@ void the_inspector_shows_each_reader_what_is_theirs_to_read() {
   runas (Rafi) {
     Assert.Null(InspectAgentWork(screening));
     Assert.Null(InspectAgentWork(deciding));
-    Assert.Null(ProcessRunOfWork(screening));
+    Assert.Null(RunOfWork.Read(screening));
   }
 }
 

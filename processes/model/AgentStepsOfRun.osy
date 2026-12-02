@@ -1,0 +1,42 @@
+namespace Osysharp.Agents.Processes;
+
+using Osysharp.Agents.Inspector;
+using Osysharp.Llm;
+using Osysharp.Processes;
+
+/// A run's agent work, with what it adds up to.
+public class AgentStepsOfRun {
+  public List<AgentStepCard> Steps = [];
+  /// What the agents spent in the run, in all — "$0.0123".
+  public string Cost = "";
+  /// Receipts of this run that whoever is looking may not read were left out.
+  public bool SomeKept = false;
+
+  /// ⭐ THE AGENT WORK GIVEN IN A RUN, in order — each piece the run itself gave, with the state that gave it, how it
+  /// ended and what it cost with the work it handed on. `run` is the kit's row for the run (`ProcessRun.Id`).
+  ///
+  /// Read as whoever is looking: a receipt they may not read is not in the list.
+  [Server, Authorize(IsAuthenticated)]
+  public static AgentStepsOfRun Read(Guid run) {
+    var answer = new AgentStepsOfRun();
+    var row = ProcessRun.FirstOrDefault(r => r.Id == run);
+    if (row == null) { return answer; }
+    var all = AgentTask.Where(t => t.Run == row!.Run).OrderBy(t => t.RunStep).ThenBy(t => t.StartedAt).Take(1000).ToList();
+    long total = 0;
+    foreach (var task in all) {
+      total = total + task.SpentMicros;
+      if (task.Parent != null) { continue; }
+      long cost = task.SpentMicros;
+      var handedOn = 0;
+      foreach (var other in all) {
+        if (other.Root != null && other.Root!.Id == task.Id) { cost = cost + other.SpentMicros; handedOn = handedOn + 1; }
+      }
+      answer.Steps.Add(new AgentStepCard {
+        Task = task.Id, Name = AgentName(task.Agent), Skill = AgentWorkOnRuns.Doing(task), About = task.About, State = StateLabelOf(task.RunWorkflow, task.RunState),
+        Status = task.Status, Cost = "$" + Dollars(cost), CostMicros = cost, HandedOn = handedOn, Href = WorkPageOf(task.Id),
+      });
+    }
+    answer.Cost = "$" + Dollars(total);
+    return answer;
+  }
+}
