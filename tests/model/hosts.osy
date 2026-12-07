@@ -126,3 +126,20 @@ public class Docker : Agent {
   public override List<SkillBase> Skills => [new MindTheDock()];
   public override Permits May => Permits.ChangesAlone();
 }
+
+/// Gets a crate's labels laid out and weighs it, in two tool calls at most (PLATFORM-1046).
+public class LabelTight : Skill<Crate, Labels> {
+  public override string Description => "Get a crate's labels laid out and weigh it, in two calls.";
+  public override List<ActionInfo> Tools => [Actions.Of(LayOutLabels), Actions.Of(Weigh)];
+  public override string Brief(Crate c) => $"Crate {c.Code}. Its id is {c.Id}.";
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 2 };
+}
+
+/// Has the packhouse's machines lay labels out, within two tool calls a crate.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class TightLabeller : Agent {
+  public static Person Principal => new Person { Email = "tightlabeller@packhouse.example", DisplayName = "Tight labeller" };
+  public override string Purpose => "You get the labels laid out for the crates that arrive, and weigh them.";
+  public override List<SkillBase> Skills => [new LabelTight()];
+  public override Permits May => Permits.ChangesAlone();
+}

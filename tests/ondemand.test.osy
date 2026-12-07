@@ -12,12 +12,12 @@ using Packhouse;
 [runas(Ada)]
 void a_skill_run_on_demand_asks_for_what_it_takes_and_is_work_for_who_ran_it() {
   var grade = Skills.Of("Packhouse.Inspector").Single(s => s.Skill == "Packhouse.GradeCrate");
-  var fields = InputFieldsOf(new GradeCrate());
+  var fields = OnDemandWork.InputFieldsOf(new GradeCrate());
   Assert.Equal(["id"], fields.Select(f => f.Name).ToList());
   Assert.Equal("The crate to grade.", fields[0].Label);
   Assert.True(fields[0].Required);
   // A skill that takes text asks for the text.
-  var describe = InputFieldsOf(new DescribeDelivery());
+  var describe = OnDemandWork.InputFieldsOf(new DescribeDelivery());
   Assert.Equal("", describe.Single().Name);
   Assert.Equal("text", describe.Single().Kind);
 
@@ -27,8 +27,8 @@ void a_skill_run_on_demand_asks_for_what_it_takes_and_is_work_for_who_ran_it() {
     Says.HandBack(new Grade { Score = 8, Finding = "Full weight." }));
   ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
 
-  var input = InputJsonOf(fields, new Dictionary<string, string> { ["id"] = crate.Id.ToString() });
-  var task = RunSkill("Packhouse.Inspector", grade.Skill, input);
+  var input = OnDemandWork.InputJsonOf(fields, new Dictionary<string, string> { ["id"] = crate.Id.ToString() });
+  var task = OnDemandWork.Run("Packhouse.Inspector", grade.Skill, input);
 
   var receipt = AgentTask.Single(t => t.Id == task);
   Assert.Equal(AgentTaskStatus.Done, receipt.Status);
@@ -37,7 +37,7 @@ void a_skill_run_on_demand_asks_for_what_it_takes_and_is_work_for_who_ran_it() {
   Assert.Equal("Grade crate", receipt.About);
   Assert.Contains("Full weight.", receipt.Result!);
   // The model was given the brief the skill writes from the crate, as for work given in code.
-  Assert.Contains("Crate A-1. Its id is " + crate.Id.ToString(), Trajectory.Said(task)[0] + string.Join("\n", TraceOf(receipt).Select(l => l.Payload ?? "")));
+  Assert.Contains("Crate A-1. Its id is " + crate.Id.ToString(), Trajectory.Said(task)[0] + string.Join("\n", TraceEvent.ChainOf(receipt).Select(l => l.Payload ?? "")));
 }
 
 /// What is not right is said before any work is opened: a member left out, a skill the agent does not hold, a row the
@@ -45,10 +45,10 @@ void a_skill_run_on_demand_asks_for_what_it_takes_and_is_work_for_who_ran_it() {
 [Test(Yard)]
 [runas(Ada)]
 void what_cannot_be_run_is_refused_before_any_work_is_opened() {
-  var fields = InputFieldsOf(new GradeCrate());
-  Assert.Throws<ValidationException>(() => InputJsonOf(fields, new Dictionary<string, string>()));
-  Assert.Throws<SkillNotHeld>(() => RunSkill("Packhouse.Inspector", "Packhouse.SettleCrate", "{}"));
-  Assert.Throws<AgentNotListed>(() => RunSkill("Packhouse.Nobody", "Packhouse.GradeCrate", "{}"));
-  Assert.Throws<ValidationException>(() => RunSkill("Packhouse.Inspector", "Packhouse.GradeCrate", "{\"id\":\"" + Guid.NewGuid().ToString() + "\"}"));
+  var fields = OnDemandWork.InputFieldsOf(new GradeCrate());
+  Assert.Throws<ValidationException>(() => OnDemandWork.InputJsonOf(fields, new Dictionary<string, string>()));
+  Assert.Throws<SkillNotHeld>(() => OnDemandWork.Run("Packhouse.Inspector", "Packhouse.SettleCrate", "{}"));
+  Assert.Throws<AgentNotListed>(() => OnDemandWork.Run("Packhouse.Nobody", "Packhouse.GradeCrate", "{}"));
+  Assert.Throws<ValidationException>(() => OnDemandWork.Run("Packhouse.Inspector", "Packhouse.GradeCrate", "{\"id\":\"" + Guid.NewGuid().ToString() + "\"}"));
   Assert.Equal(0, AgentTask.Count());
 }

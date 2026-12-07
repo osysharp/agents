@@ -158,7 +158,7 @@ void work_tried_again_fixes_what_its_first_attempt_fixed() {
     NoteRequest(request, "again " + round.ToString());
     return round == 1 ? Says.Tool(Actions.Of(FlagCrate), "{\"flag\":\"short\"}") : Says.Words("Flagged short.");
   });
-  var again = RetryAgentWork(AgentTask.Single(t => t.Id == first.Task));
+  var again = AgentTask.Single(t => t.Id == first.Task).Retry();
 
   Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == again).Status);
   Assert.DoesNotContain("\"crate\"", SchemaOf(Noted("again 1 tools"), "FlagCrate"));
@@ -186,7 +186,7 @@ void each_model_call_records_what_it_was_given_by_name_and_size() {
     var receipt = AgentTask.Single(t => t.Id == task);
     var calls = TraceEvent.Where(e => e.Task == receipt && e.Kind == TraceKind.ModelCall).OrderBy(e => e.Seq).ToList();
     Assert.Equal(2, calls.Count);
-    var parts = ContextOf(receipt);
+    var parts = receipt.ContextOf();
     var first = parts.Where(p => p.Line == calls[0].Seq).ToList();
     Assert.Equal(["The agent", "The skill", "House rules", "1 tool", "The brief"], first.Select(p => p.Name).ToList());
     Assert.Equal(["Agent", "Skill", "System", "Tools", "Message"], first.Select(p => p.Kind.Name).ToList());
@@ -200,7 +200,7 @@ void each_model_call_records_what_it_was_given_by_name_and_size() {
 
   runas (Rita) { EraseAgentWorkContent(AgentTask.Single(t => t.Id == task), "Its time was up."); }
   runas (Omar) {
-    var after = ContextOf(AgentTask.Single(t => t.Id == task));
+    var after = AgentTask.Single(t => t.Id == task).ContextOf();
     Assert.Equal(8, after.Count);
     Assert.True(after.All(p => p.Name == ""));
     Assert.Equal(1200, after[7].Size);

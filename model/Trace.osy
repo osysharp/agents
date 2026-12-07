@@ -42,7 +42,7 @@ public enum TraceKind {
 /// audits the agents.
 ///
 /// ⚑ CHAINED. `Hash` is the SHA-256 of the line before it and of this line's own facts, per top piece of work, so a
-///   line changed, removed or slipped in afterwards — by anyone, with any access — is found by `VerifyTrace`. What a
+///   line changed, removed or slipped in afterwards — by anyone, with any access — is found by `AgentTask.VerifyTrace`. What a
 ///   line SAID is chained through its hashes (`PayloadHash`, `SummaryHash`), never as itself — so the content, and
 ///   the sentence, can be erased for the person they are about without breaking the chain: the record of what
 ///   happened, in what order, by which model and tool and at what cost, still checks.
@@ -85,32 +85,115 @@ public entity TraceEvent {
   security {
     allow read when UsesAgents where Task.Requester == user || Task.StartedBy == user;
     allow read when SupervisesAgents || AuditsAgents || TeachesAgents || ErasesAgentRecords;
+    // SECURITY-INVARIANT(agents-record-content-is-read-by-fewer): the record is read by whoever the work was for,
+    // whoever gave it, and whoever supervises, audits, teaches or erases; what a line SAID (`Payload`) only by those
+    // two people, the auditors and the teachers, so a supervisor sees that work happened without reading it. The
+    // receipt (`AgentTask`) and a request for help (`AgentHelp`) hold the same split. Guarded by tests/trace.test.osy
+    // `the_record_is_read_by_whoever_asked_the_supervisor_and_the_auditor_and_its_content_by_fewer`.
     // What was said is for whoever it was for, whoever gave the work, the auditors and whoever teaches the agents —
     // not for everyone who may see that it happened (`agents-whoever-teaches-reads-the-work-with-what-it-said`).
     deny read Payload when !AuditsAgents && !TeachesAgents where Task.Requester != user && Task.StartedBy != user;
     allow create when UsesAgents;
     allow update, delete when ErasesAgentRecords;
-    deny create except via AppendAgentTrace;
+    // SECURITY-INVARIANT(agents-record-is-append-only-and-chained): a line is made only by `Chain`, one at a
+    // time per chain (through `AgentTraceHead`), carrying the SHA-256 of the line before it, of its own fields and of
+    // its content (`LineHash`); its members are immutable. So a line changed, removed or slipped in afterwards is found
+    // by `AgentTask.CheckChain`, by a reader who cannot read the content, and after the content is erased. Guarded by
+    // tests/trace.test.osy `the_record_is_written_only_by_the_kit_and_never_changed`,
+    // `a_line_that_was_changed_removed_or_slipped_in_is_found`, `a_line_whose_content_is_gone_still_verifies`.
+    deny create except via Chain;
     // SECURITY-INVARIANT(an-agent-record-changes-only-by-losing-its-words): every other member is immutable, and
     // these three are written only by the kit's erasure functions, for a caller `ErasesAgentRecords` admits. A grant
-    // or an `except via` widened here lets a record be rewritten; `CheckChain` is what finds one that was. Guarded by
+    // or an `except via` widened here lets a record be rewritten; `AgentTask.CheckChain` is what finds one that was. Guarded by
     // tests/erasure.test.osy `only_whoever_the_app_names_erases_and_only_through_the_kit` and
     // `a_changed_line_is_still_found_after_an_erasure`.
     deny update Payload except via EraseAgentWorkContent;
     deny update Summary, ErasedAt except via AnonymiseAgentWork;
     deny delete except via ForgetAgentWork;
   }
+
+  /// What a piece of work had found: what its tools answered, the last few — for the work above it when it did not
+  /// finish.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static string FoundBy(Guid task) {
+    List<string> found = [];
+    foreach (var line in TraceEvent.Where(e => e.Task.Id == task && e.Kind == TraceKind.ToolResult).OrderByDescending(e => e.Seq).Take(4).ToList()) {
+      var said = line.Payload ?? "";
+      if (said == "") { continue; }
+      found.Insert(0, AgentLoop.BareName(line.Tool) + " answered " + AgentLoop.Clipped(said, 300));
+    }
+    return string.Join("; ", found);
+  }
+
+  /// ⭐ APPEND ONE LINE to the chain of `root`, for the piece of work `task`.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void Chain(Guid root, Guid task, TraceEntry entry) {
+    // One at a time per chain: whoever arrives second waits here for the first to be stored, then reads its hash.
+    AgentTraceHead.Where(h => h.Root == root).Update(h => { h.Turn = h.Turn + 1; });
+    var last = TraceEvent.Where(e => e.Root.Id == root).OrderByDescending(e => e.Seq).FirstOrDefault();
+    var seq = last == null ? 1 : last.Seq + 1;
+    var prev = last == null ? "" : last.Hash;
+    var at = DateTime.UtcNow;
+    var summary = AgentLoop.Clipped(entry.Summary, 600);
+    var summaryHash = Crypto.Sha256Hex(summary);
+    var payloadHash = entry.PayloadJson == null ? "" : Crypto.Sha256Hex(entry.PayloadJson!);
+    var line = new TraceEvent {
+      Task = AgentTask.Single(t => t.Id == task), Root = AgentTask.Single(t => t.Id == root), Seq = seq,
+      Kind = entry.Kind, At = at, Summary = summary, SummaryHash = summaryHash, Model = entry.Model, RouteRule = entry.RouteRule,
+      Attempts = entry.Attempts, Call = entry.Call, CostMicros = entry.CostMicros, Tool = AgentLoop.Clipped(entry.Tool, 300),
+      Help = entry.Help == null ? null : AgentHelp.FirstOrDefault(h => h.Id == entry.Help),
+      PayloadHash = payloadHash, PrevHash = prev,
+    };
+    if (entry.PayloadJson != null) { line.Payload = entry.PayloadJson!; }
+    line.Hash = LineHash(prev, root, task, seq, entry.Kind, at, summaryHash, entry.Model, entry.RouteRule, entry.Attempts,
+                         entry.Call, entry.CostMicros, line.Tool, entry.Help, payloadHash);
+    var order = 0;
+    foreach (var part in entry.Parts) {
+      order = order + 1;
+      new AgentContextPart { Task = line.Task, Root = line.Root, Line = seq, Order = order, Kind = part.Kind, Role = AgentLoop.Clipped(part.Role, 20),
+                             Stability = part.Stability, Name = AgentLoop.Clipped(part.Name, 200), Size = part.Size, Tokens = part.Tokens };
+    }
+  }
+
+  /// The hash of one line: the line before it, then this line's own facts, each on a line of its own. What the line
+  /// said goes in as its hashes — the sentence's and the content's — so erasing either leaves this hash true.
+  internal static string LineHash(string prev, Guid root, Guid task, int seq, TraceKind kind, DateTime at, string summaryHash, string model,
+                  string routeRule, int attempts, Guid? call, long costMicros, string tool, Guid? help, string payloadHash) {
+    var facts = string.Join("\n", [
+      prev, root.ToString(), task.ToString(), seq.ToString(), kind.Name, at.Ticks.ToString(), summaryHash, model, routeRule,
+      attempts.ToString(), call == null ? "" : call!.ToString(), costMicros.ToString(), tool,
+      help == null ? "" : help!.ToString(), payloadHash,
+    ]);
+    return Crypto.Sha256Hex(facts);
+  }
+
+  /// The record of the work `task` belongs to — every line of its chain, in order — as plain values. Each line carries
+  /// its content only when whoever is reading may see it.
+  public static List<TraceLine> ChainOf(AgentTask task) {
+    var root = task.Root ?? task;
+    List<TraceLine> lines = [];
+    foreach (var line in TraceEvent.Where(e => e.Root == root).OrderBy(e => e.Seq).ToList()) {
+      lines.Add(new TraceLine {
+        Task = line.Task.Id, Root = root.Id, Seq = line.Seq, Kind = line.Kind, At = line.At, Summary = line.Summary,
+        SummaryHash = line.SummaryHash, Erased = line.ErasedAt != null,
+        Model = line.Model, RouteRule = line.RouteRule, Attempts = line.Attempts, Call = line.Call,
+        CostMicros = line.CostMicros, Tool = line.Tool, Help = line.Help == null ? null : line.Help.Id,
+        Payload = line.Payload, PayloadHash = line.PayloadHash, PrevHash = line.PrevHash, Hash = line.Hash,
+      });
+    }
+    return lines;
+  }
 }
 
 /// The turnstile of one chain: lines are appended one at a time, each waiting for the one before it to be stored. Made by
-/// `OpenAgentTask` with the chain's first piece of work, moved only by `AppendAgentTrace`.
+/// `AgentTask.Open` with the chain's first piece of work, moved only by `TraceEvent.Chain`.
 [Unique(Root)]
 public entity AgentTraceHead {
   [Required, Immutable] Guid Root;
   long Turn = 0;
 
   security {
-    // Read by whoever may use an agent: `AppendAgentTrace` runs as that caller, and its one statement selects the row
+    // Read by whoever may use an agent: `TraceEvent.Chain` runs as that caller, and its one statement selects the row
     // through the caller's read. `Turn` counts lines and says nothing else.
     allow read, create, update when UsesAgents;
     allow delete when ErasesAgentRecords;
@@ -118,8 +201,8 @@ public entity AgentTraceHead {
     // kit's internal functions, never by a request — so nobody holds a chain's appends in a write of their own or makes
     // heads for chains that do not exist. Guarded by tests/trace.test.osy
     // `a_signed_in_caller_cannot_make_or_move_a_chains_turnstile`.
-    deny create except via OpenAgentTask;
-    deny update Turn except via AppendAgentTrace;
+    deny create except via AgentTask.Open;
+    deny update Turn except via TraceEvent.Chain;
     deny delete except via ForgetAgentWork;
   }
 }
@@ -138,55 +221,7 @@ public class TraceEntry {
   /// The content, as JSON. Null: none.
   public string? PayloadJson;
   /// A model call: what it was given that the call before it was not, each part named, with its size (`AgentContextPart`).
-  public List<ContextPartEntry> Parts = [];
-}
-
-/// ⭐ APPEND ONE LINE to the chain of `root`, for the piece of work `task`.
-[Server, Authorize(UsesAgents), CommitsAlone]
-internal void AppendAgentTrace(Guid root, Guid task, TraceEntry entry) {
-  // One at a time per chain: whoever arrives second waits here for the first to be stored, then reads its hash.
-  AgentTraceHead.Where(h => h.Root == root).Update(h => { h.Turn = h.Turn + 1; });
-  var last = TraceEvent.Where(e => e.Root.Id == root).OrderByDescending(e => e.Seq).FirstOrDefault();
-  var seq = last == null ? 1 : last.Seq + 1;
-  var prev = last == null ? "" : last.Hash;
-  var at = DateTime.UtcNow;
-  var summary = Clipped(entry.Summary, 600);
-  var summaryHash = Crypto.Sha256Hex(summary);
-  var payloadHash = entry.PayloadJson == null ? "" : Crypto.Sha256Hex(entry.PayloadJson!);
-  var line = new TraceEvent {
-    Task = AgentTask.Single(t => t.Id == task), Root = AgentTask.Single(t => t.Id == root), Seq = seq,
-    Kind = entry.Kind, At = at, Summary = summary, SummaryHash = summaryHash, Model = entry.Model, RouteRule = entry.RouteRule,
-    Attempts = entry.Attempts, Call = entry.Call, CostMicros = entry.CostMicros, Tool = Clipped(entry.Tool, 300),
-    Help = entry.Help == null ? null : AgentHelp.FirstOrDefault(h => h.Id == entry.Help),
-    PayloadHash = payloadHash, PrevHash = prev,
-  };
-  if (entry.PayloadJson != null) { line.Payload = entry.PayloadJson!; }
-  line.Hash = LineHash(prev, root, task, seq, entry.Kind, at, summaryHash, entry.Model, entry.RouteRule, entry.Attempts,
-                       entry.Call, entry.CostMicros, line.Tool, entry.Help, payloadHash);
-  var order = 0;
-  foreach (var part in entry.Parts) {
-    order = order + 1;
-    new AgentContextPart { Task = line.Task, Root = line.Root, Line = seq, Order = order, Kind = part.Kind, Role = Clipped(part.Role, 20),
-                           Stability = part.Stability, Name = Clipped(part.Name, 200), Size = part.Size, Tokens = part.Tokens };
-  }
-}
-
-/// ⭐ WHAT EACH MODEL CALL OF A PIECE OF WORK WAS GIVEN — every part, by the call's line, in order: its kind, its name, how
-/// long it is reused and its size (`AgentContextPart`). The name only where whoever is reading may read what the work said.
-public List<AgentContextPart> ContextOf(AgentTask task) {
-  return AgentContextPart.Where(p => p.Task == task).OrderBy(p => p.Line).ThenBy(p => p.Order).ToList();
-}
-
-/// The hash of one line: the line before it, then this line's own facts, each on a line of its own. What the line
-/// said goes in as its hashes — the sentence's and the content's — so erasing either leaves this hash true.
-string LineHash(string prev, Guid root, Guid task, int seq, TraceKind kind, DateTime at, string summaryHash, string model,
-                string routeRule, int attempts, Guid? call, long costMicros, string tool, Guid? help, string payloadHash) {
-  var facts = string.Join("\n", [
-    prev, root.ToString(), task.ToString(), seq.ToString(), kind.Name, at.Ticks.ToString(), summaryHash, model, routeRule,
-    attempts.ToString(), call == null ? "" : call!.ToString(), costMicros.ToString(), tool,
-    help == null ? "" : help!.ToString(), payloadHash,
-  ]);
-  return Crypto.Sha256Hex(facts);
+  public List<AgentContextPart.Entry> Parts = [];
 }
 
 /// What checking a chain found.
@@ -202,11 +237,7 @@ public class TraceCheck {
   public int Erased = 0;
 }
 
-/// What stands where a line's sentence was, once it is erased. The same for every line, so nothing can be written
-/// in an erased line's place.
-public string ErasedSummary() { return "Erased."; }
-
-/// One line of a record as plain values — what an export carries, and what `CheckChain` checks.
+/// One line of a record as plain values — what an export carries, and what `AgentTask.CheckChain` checks.
 public class TraceLine {
   public Guid Task;
   public Guid Root;
@@ -215,7 +246,7 @@ public class TraceLine {
   public DateTime At;
   public string Summary = "";
   public string SummaryHash = "";
-  /// Its sentence was erased: `Summary` is `ErasedSummary()`.
+  /// Its sentence was erased: `Summary` is `AgentTask.ErasedSummary()`.
   public bool Erased = false;
   public string Model = "";
   public string RouteRule = "";
@@ -231,60 +262,3 @@ public class TraceLine {
   public string Hash = "";
 }
 
-/// The record of the work `task` belongs to — every line of its chain, in order — as plain values. Each line carries
-/// its content only when whoever is reading may see it.
-public List<TraceLine> TraceOf(AgentTask task) {
-  var root = task.Root ?? task;
-  List<TraceLine> lines = [];
-  foreach (var line in TraceEvent.Where(e => e.Root == root).OrderBy(e => e.Seq).ToList()) {
-    lines.Add(new TraceLine {
-      Task = line.Task.Id, Root = root.Id, Seq = line.Seq, Kind = line.Kind, At = line.At, Summary = line.Summary,
-      SummaryHash = line.SummaryHash, Erased = line.ErasedAt != null,
-      Model = line.Model, RouteRule = line.RouteRule, Attempts = line.Attempts, Call = line.Call,
-      CostMicros = line.CostMicros, Tool = line.Tool, Help = line.Help == null ? null : line.Help.Id,
-      Payload = line.Payload, PayloadHash = line.PayloadHash, PrevHash = line.PrevHash, Hash = line.Hash,
-    });
-  }
-  return lines;
-}
-
-/// ⭐ CHECK A RECORD: recompute the chain of the work `task` belongs to and say whether every line is as it was
-/// written — none changed, none removed, none slipped in. The first line that does not fit is named.
-///
-/// A line whose content or sentence was erased still fits: the chain holds their hashes, not the words. A line
-/// whose words are there and were changed does not — and nor does an erased line with anything but `Erased.` in it.
-public TraceCheck VerifyTrace(AgentTask task) { return CheckChain(TraceOf(task)); }
-
-/// The same check, over lines held as values — a record that was exported, or read some other way.
-public TraceCheck CheckChain(List<TraceLine> lines) {
-  var check = new TraceCheck();
-  var prev = "";
-  var expected = 1;
-  foreach (var line in lines) {
-    check.Lines = check.Lines + 1;
-    if (line.Seq != expected) { return Broken(check, expected, $"Line {expected} is missing."); }
-    if (line.PrevHash != prev) { return Broken(check, line.Seq, $"Line {line.Seq} does not follow the line before it."); }
-    var hash = LineHash(prev, line.Root, line.Task, line.Seq, line.Kind, line.At, line.SummaryHash, line.Model, line.RouteRule,
-                        line.Attempts, line.Call, line.CostMicros, line.Tool, line.Help, line.PayloadHash);
-    if (hash != line.Hash) { return Broken(check, line.Seq, $"Line {line.Seq} is not as it was written."); }
-    if (line.Erased) {
-      if (line.Summary != ErasedSummary()) { return Broken(check, line.Seq, $"Line {line.Seq} was erased, and something was written in its place."); }
-      check.Erased = check.Erased + 1;
-    } else if (Crypto.Sha256Hex(line.Summary) != line.SummaryHash) {
-      return Broken(check, line.Seq, $"Line {line.Seq} is not as it was written.");
-    }
-    if (line.Payload != null && line.Payload != "" && Crypto.Sha256Hex(line.Payload!) != line.PayloadHash) {
-      return Broken(check, line.Seq, $"The content of line {line.Seq} is not what was written.");
-    }
-    prev = line.Hash;
-    expected = expected + 1;
-  }
-  return check;
-}
-
-TraceCheck Broken(TraceCheck check, int at, string problem) {
-  check.Intact = false;
-  check.BrokenAt = at;
-  check.Problem = problem;
-  return check;
-}

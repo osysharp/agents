@@ -186,10 +186,10 @@ public AgentCorrection CorrectAgentWork(AgentTask task, Correction correction) {
     Task = task, Agent = task.Agent, Skill = task.Skill,
     About = proposal != null ? CorrectionAbout.Proposal : correction.Step > 0 ? CorrectionAbout.Step : CorrectionAbout.Result,
     Step = correction.Step, StepSaid = said, Proposal = proposal,
-    Wrong = Clipped(correction.Wrong.Trim(), 2000), Right = Clipped(correction.Right.Trim(), 2000),
-    Because = Clipped(correction.Because.Trim(), 2000), CorrectedOutput = correction.CorrectedOutput,
+    Wrong = AgentLoop.Clipped(correction.Wrong.Trim(), 2000), Right = AgentLoop.Clipped(correction.Right.Trim(), 2000),
+    Because = AgentLoop.Clipped(correction.Because.Trim(), 2000), CorrectedOutput = correction.CorrectedOutput,
     Severity = correction.Severity, InstructionSet = task.InstructionSet, Sent = task.InstructionsSent, Despite = despite, By = person,
-    Source = CorrectionSource.Person, Kind = Clipped(correction.Kind.Trim(), 100),
+    Source = CorrectionSource.Person, Kind = AgentLoop.Clipped(correction.Kind.Trim(), 100),
   };
   Raise(new AgentWorkCorrected { Correction = made });
   return made;
@@ -230,10 +230,10 @@ public AgentCorrection CorrectAgentWorkFromOutcome(AgentTask task, Correction co
   }
   var made = new AgentCorrection {
     Task = task, Agent = task.Agent, Skill = task.Skill, About = CorrectionAbout.Result,
-    Wrong = Clipped(correction.Wrong.Trim(), 2000), Right = Clipped(correction.Right.Trim(), 2000),
-    Because = Clipped(correction.Because.Trim(), 2000), CorrectedOutput = correction.CorrectedOutput,
+    Wrong = AgentLoop.Clipped(correction.Wrong.Trim(), 2000), Right = AgentLoop.Clipped(correction.Right.Trim(), 2000),
+    Because = AgentLoop.Clipped(correction.Because.Trim(), 2000), CorrectedOutput = correction.CorrectedOutput,
     Severity = correction.Severity, InstructionSet = task.InstructionSet, Sent = task.InstructionsSent, Despite = despite,
-    Source = CorrectionSource.Outcome, Kind = Clipped(outcome.Trim(), 100),
+    Source = CorrectionSource.Outcome, Kind = AgentLoop.Clipped(outcome.Trim(), 100),
   };
   Raise(new AgentWorkCorrected { Correction = made });
   return made;
@@ -254,7 +254,7 @@ public void WithdrawAgentCorrection(AgentCorrection correction, string why) {
   }
   if (why.Trim() == "") { throw new ValidationException("Say why it is taken back."); }
   correction.WithdrawnAt = DateTime.UtcNow;
-  correction.WithdrawnWhy = Clipped(why.Trim(), 300);
+  correction.WithdrawnWhy = AgentLoop.Clipped(why.Trim(), 300);
 }
 
 /// ⭐ ERASE WHAT A CORRECTION SAID: what was wrong, what right looks like, why, the right result and the step's own
@@ -263,9 +263,9 @@ public void WithdrawAgentCorrection(AgentCorrection correction, string why) {
 public void EraseAgentCorrection(AgentCorrection correction, string why) {
   if (why.Trim() == "") { throw new ValidationException("Say why it is erased: that much is kept."); }
   if (correction.ErasedAt != null) { return; }
-  correction.Wrong = ErasedSummary();
-  correction.Right = ErasedSummary();
-  correction.Because = ErasedSummary();
+  correction.Wrong = AgentTask.ErasedSummary();
+  correction.Right = AgentTask.ErasedSummary();
+  correction.Because = AgentTask.ErasedSummary();
   correction.CorrectedOutput = null;
   correction.StepSaid = "";
   correction.ErasedAt = DateTime.UtcNow;

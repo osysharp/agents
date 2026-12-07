@@ -328,7 +328,7 @@ internal Delegated OpenAgentDelegation(Guid task, string toolUseId, DelegationRe
   var made = new AgentDelegation {
     Task = receipt, ToolUseId = toolUseId, Agent = receipt.Agent, Actor = receipt.Actor, Kind = kind.Name,
     Instruction = request.Instruction, InputsJson = request.InputsJson == "" ? "{}" : request.InputsJson,
-    Key = receipt.Key, Payer = request.Payer.Trim(), Scopes = Clipped(string.Join("\n", DelegationScopes(receipt)), 2000),
+    Key = receipt.Key, Payer = request.Payer.Trim(), Scopes = AgentLoop.Clipped(string.Join("\n", DelegationScopes(receipt)), 2000),
     LimitMicros = limit, Timeout = request.Timeout, StaleAfter = request.StaleAfter, GiveUpAfter = giveUp, Grace = giveUp,
     Conversation = receipt.Conversation,
   };
@@ -710,11 +710,11 @@ internal DelegationReportAnswer HeardAs(Guid id, int attempt, string host, long 
   if (Over(d) || seq <= d.LastSeq) { return answer; }
   var now = DateTime.UtcNow;
   var newest = AgentDelegationProgress.Where(x => x.Delegation == d && x.Attempt == attempt).OrderByDescending(x => x.HeardAt).FirstOrDefault();
-  var step = Clipped(p.Step.Trim(), 80);
-  var said = Clipped(p.Now.Trim(), 140);
-  var why = Clipped(p.Why.Trim(), 420);
-  var next = Clipped(p.Next.Trim(), 420);
-  var worry = Clipped(p.Worry.Trim(), 420);
+  var step = AgentLoop.Clipped(p.Step.Trim(), 80);
+  var said = AgentLoop.Clipped(p.Now.Trim(), 140);
+  var why = AgentLoop.Clipped(p.Why.Trim(), 420);
+  var next = AgentLoop.Clipped(p.Next.Trim(), 420);
+  var worry = AgentLoop.Clipped(p.Worry.Trim(), 420);
   // At most one row in ten seconds: a later report in that time replaces the newest.
   if (newest != null && newest!.HeardAt > now.AddSeconds(-10)) {
     newest!.Seq = seq; newest!.Step = step; newest!.Now = said; newest!.Why = why; newest!.Next = next; newest!.Worry = worry;
@@ -819,7 +819,7 @@ internal void EndAs(Guid id, int attempt, string host, DelegationResult? result,
     d.End = AgentDelegationEnd.Failed;
     d.FailedAs = failed!.Code;
     d.ResultText = failed!.Text;
-    d.Reason = Clipped(failed!.Text.Trim() == "" ? "The host said it failed (" + failed!.Code.ToString() + ")." : failed!.Text.Trim(), 600);
+    d.Reason = AgentLoop.Clipped(failed!.Text.Trim() == "" ? "The host said it failed (" + failed!.Code.ToString() + ")." : failed!.Text.Trim(), 600);
   } else {
     if (result!.Json.Length > 262144) { throw new ValidationException("A result is at most 256 KB of JSON."); }
     if (result!.Text.Length > 65536) { throw new ValidationException("A result's words are at most 64 KB."); }
@@ -836,7 +836,7 @@ internal void EndAs(Guid id, int attempt, string host, DelegationResult? result,
       // Data that does not fit is not a result: it ends failed, and says why.
       d.End = AgentDelegationEnd.Failed;
       d.FailedAs = DelegationFailure.Other;
-      d.Reason = Clipped("What it handed back does not fit " + d.Kind + ": " + wrong!, 600);
+      d.Reason = AgentLoop.Clipped("What it handed back does not fit " + d.Kind + ": " + wrong!, 600);
     } else {
       d.End = AgentDelegationEnd.Completed;
       d.Reason = "Completed.";
@@ -865,7 +865,7 @@ internal void SpentAs(Guid id, Guid call) {
   var row = ModelCall.FirstOrDefault(c => c.Call == call);
   if (d == null || row == null) { return; }
   d!.SpentMicros = d!.SpentMicros + row!.CostMicros;
-  SettleAgentTask(d!.Task.Id, new AgentTaskUse { Micros = row!.CostMicros, OutsideMicros = row!.CostMicros });
+  AgentTask.Settle(d!.Task.Id, new AgentTaskUse { Micros = row!.CostMicros, OutsideMicros = row!.CostMicros });
 }
 
 // ── in the app: calling it off, starting it again ──────────────────────────────────────────────────────────────────
@@ -922,7 +922,7 @@ internal void CancelAs(Guid id, string why) {
   if (Over(d)) { return; }
   d.CancelAsked = true;
   d.End = AgentDelegationEnd.Cancelled;
-  d.Reason = Clipped(why.Trim() == "" ? "It was called off." : "It was called off: " + why.Trim(), 600);
+  d.Reason = AgentLoop.Clipped(why.Trim() == "" ? "It was called off." : "It was called off: " + why.Trim(), 600);
   d.EndedAt = DateTime.UtcNow;
   UnitOfWork.Commit();
   AgentDelegationFlow.RaiseEnded(d);

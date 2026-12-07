@@ -143,7 +143,7 @@ public string AskedOf(LlmRequest request) { return Scripted.Asked(request); }
 
 /// A request of the packhouse's own that offers the model a tool.
 LlmRequest RequestWithATool() {
-  var request = RequestOf("Which drawer?");
+  var request = Osysharp.Llm.RequestOf("Which drawer?");
   request.Tools.Add(new LlmToolDefinition { Name = "OpenDrawer", Description = "Opens a drawer.", InputSchemaJson = "{}" });
   return request;
 }
@@ -194,7 +194,7 @@ public class Embargo : AgentGuard {
 
 [On] void WorkWaits(AgentTaskWaiting e)        { new Heard { What = "waiting", About = e.On }; }
 [On] void WorkGaveUp(AgentWorkGaveUp e)        { new Heard { What = "gave up", About = e.Attempts.ToString() + ": " + e.Problem }; }
-[On] void Proposed(AgentProposed e)            { new Heard { What = "proposed", About = BareName(e.Proposal.Action) }; }
+[On] void Proposed(AgentProposed e)            { new Heard { What = "proposed", About = AgentLoop.BareName(e.Proposal.Action) }; }
 [On] void Decided(AgentProposalDecided e)      { new Heard { What = "decided", About = e.Proposal.Status.Name }; }
 [On] void NoLongerAwaited(AgentWorkNoLongerAwaited e) { new Heard { What = "no longer awaited", About = e.Task.About }; }
 

@@ -1,0 +1,434 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+partial entity AgentTask {
+  /// ⭐ TRY A PIECE OF WORK AGAIN: the same agent, the same skill, the same brief — started from the beginning, on a
+  /// receipt of its own that says which attempt it follows (`RetryOf`, `Attempt`), for the person the first was for.
+  /// Answers the new receipt's id.
+  ///
+  ///     var again = AgentTask.Single(t => t.Id == failed).Retry();
+  ///
+  /// ⚑ ONLY WHAT YOU MAY READ IS YOURS TO RUN AGAIN. It starts from what the work was given, which is the work's
+  ///   content: the person it was for and whoever gave it read that, and so does an auditor who gives agents work. Somebody who
+  ///   reads only that the work happened is refused — and so is anybody trying somebody else's work again without the
+  ///   app's leave to give an agent work for others (`DirectsAgentsForOthers`), because it runs for that person again.
+  ///
+  /// Refused for work that is still under way or that finished; for a piece another piece of work handed on, and for
+  /// a step of a process — each of those was told how it ended and went on from there; and for work that has been
+  /// tried again already.
+  [Server, Authorize(UsesAgents)]
+  public Guid Retry() {
+    var bare = AgentLoop.BareName(this.Agent);
+    if (this.Status == AgentTaskStatus.Working || this.Status == AgentTaskStatus.Waiting) {
+      throw new AgentRefused("It is still under way. Call it off first, if it should start again from the beginning.");
+    }
+    if (this.Status == AgentTaskStatus.Done) { throw new AgentRefused($"It finished. Give {bare} the work again where it is given, if it should be done twice."); }
+    if (this.Skill == "") { throw new AgentRefused($"{bare} was asked something, not given a job. Ask it again."); }
+    if (this.Parent != null) {
+      throw new AgentRefused("It was handed on by another piece of work, which was told how it ended and went on. Try the work at the top again.");
+    }
+    if (this.Run != null) {
+      throw new AgentRefused("It was a step of a process, which was told how it ended and has gone on from there. The process says what happens after a step fails.");
+    }
+    if (AgentTask.Any(t => t.RetryOf == this)) { throw new AgentRefused("It has been tried again already. Open the attempt that followed it."); }
+    SkillBase? skill = null;
+    foreach (var s in Definition(this.Agent).Skills) { if (SkillNameOf(s) == this.Skill) { skill = s; } }
+    if (skill == null) { throw new SkillNotHeld($"{bare} no longer holds the skill {AgentLoop.BareName(this.Skill)}."); }
+
+    // SECURITY-INVARIANT(agents-work-is-tried-again-only-from-what-its-reader-may-read): the brief is read here as
+    // whoever is calling, under the record's own rule — never handed in, and never read for them. A caller who may not
+    // read what the work was given cannot have it run again, so trying again never shows or reuses content its caller
+    // could not see; and the new work is opened like any other, so it is for the same person only when the caller may
+    // give work for them. Guarded by tests/again.test.osy `work_is_tried_again_only_by_who_may_read_what_it_was_given`.
+    var first = TraceEvent.Where(e => e.Task == this && e.Kind == TraceKind.Started).OrderBy(e => e.Seq).FirstOrDefault();
+    var given = first == null ? null : first!.Payload;
+    if (given == null || given == "") {
+      throw new AgentRefused("Trying it again starts from what it was given, and that is not yours to read, or has been erased. "
+        + "Whoever the work was for can try it again, and so can whoever audits the agents.");
+    }
+    // The record keeps the brief as a JSON string; read it back exactly, as the one member of an object.
+    var brief = JsonSerializer.Deserialize<GivenBrief>("{\"Text\":" + given! + "}").Text;
+    // On the key the first ran on — checked again for whoever tries it now.
+    var who = new AgentRef { Name = this.Agent, Actor = this.Actor, SameAs = this.Id, ForSomebody = true, Key = this.Key == "" ? null : this.Key };
+    // Charged to what the first was charged to. The limits those carried were the caller's to say then, and are not
+    // kept; the attempt is held by its own.
+    foreach (var scope in this.ChargedTo.Split("\n")) { if (scope.Trim() != "") { who = who.On(scope.Trim()); } }
+    // SECURITY-INVARIANT(agents-a-pinned-tool-argument-is-the-works-not-the-models): what the first attempt fixed, the
+    // attempt after it fixes — read from the first's receipt as the caller, never handed in. A receipt whose pins the
+    // caller may not read (null) is not tried again, rather than tried with its tools open.
+    var pinned = this.Pinned;
+    if (pinned == null) {
+      throw new AgentRefused("Trying it again fixes what the first attempt fixed, and that is not yours to read. "
+        + "Whoever the work was for can try it again, and so can whoever audits the agents.");
+    }
+    List<ToolPin> pins = pinned == "" ? [] : JsonSerializer.Deserialize<List<ToolPin>>(pinned!)!;
+    var run = AgentLoop.StartWork(who, skill!, brief, this.About, this.Id, this.Attempt + 1, null, new WorkBrief { Messages = [AgentLoop.UserSays(brief)], Pins = pins });
+    AgentLoop.DriveWork(run, skill!);
+    return run.Task;
+  }
+
+  internal void HearTurnEnded() {
+    if (this.Conversation == null || this.Parent != null) { return; }
+    TellTurnEnded(this.Id);
+  }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void TellTurnEnded(Guid task) {
+    var t = AgentTask.Single(x => x.Id == task);
+    if (t.Conversation == null) { return; }
+    var c = t.Conversation!;
+    AgentConversation.CloseTurn(c.Id, task);
+    AgentConversationFlow.RaiseTurnEnded(c);
+  }
+
+  /// What a piece of work is about, as its receipt says.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static ReceiptAbove ReceiptAboveOf(Guid task) {
+    var t = AgentTask.Single(x => x.Id == task);
+    return new ReceiptAbove { About = t.About, ChargedTo = t.ChargedTo, WaitingOn = t.WaitingOn };
+  }
+
+  /// Call off every piece of work under `task` that is still going: each stops at its next step, and one that waits —
+  /// on a person, or on work of its own — is told now.
+  internal static void CallOffWorkUnder(Guid task, string why) {
+    foreach (var waiting in CallOff(task, why)) { AgentWait.TellWaits(waiting); }
+  }
+
+  /// Mark every piece of work under `under` that has not ended as called off. Answers the ones that are waiting.
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static List<Guid> CallOff(Guid under, string why) {
+    List<Guid> waiting = [];
+    var top = AgentTask.FirstOrDefault(t => t.Id == under);
+    if (top == null) { return waiting; }
+    var root = top!.Root ?? top!;
+    var going = AgentTask.Where(t => t.Root == root && (t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting)).ToList();
+    List<Guid> reached = [under];
+    var grew = true;
+    while (grew) {
+      grew = false;
+      foreach (var t in going) {
+        if (t.Parent == null || reached.Contains(t.Id) || !reached.Contains(t.Parent!.Id)) { continue; }
+        reached.Add(t.Id);
+        grew = true;
+        if (!t.StopAsked) {
+          t.StopAsked = true;
+          t.StopWhy = AgentLoop.Clipped(why, 300);
+        }
+        if (t.Status == AgentTaskStatus.Waiting) { waiting.Add(t.Id); }
+      }
+    }
+    return waiting;
+  }
+
+  /// What a piece of work and everything under it spent on models, in millionths of a US dollar.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static long TreeMicrosOf(Guid task) {
+    var top = AgentTask.FirstOrDefault(t => t.Id == task);
+    if (top == null) { return 0; }
+    var root = top!.Root ?? top!;
+    var all = AgentTask.Where(t => t.Root == root).ToList();
+    long spent = top!.SpentMicros;
+    List<Guid> reached = [task];
+    var grew = true;
+    while (grew) {
+      grew = false;
+      foreach (var t in all) {
+        if (t.Parent == null || reached.Contains(t.Id) || !reached.Contains(t.Parent!.Id)) { continue; }
+        reached.Add(t.Id);
+        spent = spent + t.SpentMicros;
+        grew = true;
+      }
+    }
+    return spent;
+  }
+
+  /// ⭐ CLOSE A PIECE OF RECORDED WORK: what it handed back (JSON of the skill's result, or the words of an answer) and
+  /// how it ended, in a sentence. `failed`: it could not finish. For whoever began it — the app's own code for work the
+  /// app's own code began — and whoever supervises the agents. Work the kit's loop did is closed by the loop alone.
+  [Server, Authorize(UsesAgents)]
+  public static void Finish(Guid task, string? resultJson, string outcome, bool failed = false) {
+    var receipt = AgentTask.FirstOrDefault(t => t.Id == task);
+    if (receipt == null) { throw new ValidationException("There is no such piece of work, or it is not yours to read."); }
+    if (receipt!.Cause != AgentTaskCause.Recorded) {
+      throw new AgentRefused("This piece of work was done by the kit, and the kit closes it. Only work recorded with `BeginAgentWork` is closed here.");
+    }
+    if (receipt!.Status != AgentTaskStatus.Working) { throw new AgentRefused($"This piece of work has ended: {receipt!.Status.Label.ToLower()}."); }
+    var me = Security.CurrentUserId;
+    var began = receipt!.StartedBy == null ? null : receipt!.StartedBy!.Id;
+    if (me != began) {
+      var person = me == null ? null : Principal.FirstOrDefault(p => p.Id == me);
+      if (person == null || !Security.Authorize(person!, SupervisesAgents)) {
+        throw new AgentRefused("Recorded work is closed by whoever began it, or by whoever supervises the agents.");
+      }
+    }
+    var status = failed ? AgentTaskStatus.Failed : AgentTaskStatus.Done;
+    TraceEvent.Chain(receipt!.Root == null ? task : receipt!.Root!.Id, task, new TraceEntry {
+      Kind = TraceKind.Ended, Summary = $"{status.Label}. {outcome}", PayloadJson = failed ? null : resultJson,
+    });
+    Close(task, status, outcome, failed ? null : resultJson);
+  }
+
+  /// Call a piece of work off: it stops at its next step, as `Cancelled`, and keeps what it has done and spent. Whoever
+  /// asked for the work may stop it, and so may whoever supervises the agents. Work that was abandoned — the process
+  /// doing it is gone (`AgentTask.WasAbandoned`) — has no next step, and is closed at once.
+  [Server, Authorize(IsAuthenticated)]
+  public void Stop(string why = "") {
+    if (this.Status != AgentTaskStatus.Working && this.Status != AgentTaskStatus.Waiting) { return; }
+    // Read before anything is written: calling work off writes on its record, and a record just written on is not quiet.
+    var abandoned = this.AbandonedAtOrUnder();
+    var quietSince = this.LastStepOf();
+    this.StopAsked = true;
+    this.StopWhy = AgentLoop.Clipped(why, 300);
+    // Everything it handed on stops with it — each piece at its own next step, and a piece that waits now.
+    var waiting = CallOff(this.Id, why == "" ? "The work it was part of was called off." : "The work it was part of was called off: " + why);
+    if (waiting.Count > 0) {
+      UnitOfWork.Commit();
+      foreach (var piece in waiting) { AgentWait.TellWaits(piece); }
+    }
+    // Work that waits on a person is not at a step: its wait is told, and ends it.
+    if (this.Status == AgentTaskStatus.Waiting) { AgentWait.Wake(this.Id); }
+    // Work nothing is doing any more never reaches a next step: it, and what is under way beneath it, is closed now.
+    CloseAbandoned(abandoned, quietSince);
+  }
+
+  /// ⭐ OPEN THE RECEIPT. Refused — before anything is written — when the agent has no sponsor or is paused.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static Guid Open(AgentTaskOpening opening) {
+    var seat = AgentSeat.OfAgent(opening.Agent);
+    // SECURITY-INVARIANT(agents-work-is-given-only-as-the-app-says): an agent runs only when the app lists its class
+    // (`Definition`), the caller is one `UsesAgents` admits (the `[Authorize]` above), somebody answers for it and it is
+    // not paused (here), and it holds the skill (`AgentLoop.StartWork`); each refusal comes before any model is called and leaves
+    // no receipt. No one of these is enough alone: they hold as a set. Guarded by tests/tasks.test.osy
+    // `a_class_the_app_does_not_list_is_not_one_of_its_agents`, `an_agent_without_a_sponsor_does_not_run`,
+    // `an_agent_is_given_work_only_for_a_skill_it_holds`, `who_may_give_an_agent_work_is_the_apps_answer`.
+    var bare = AgentLoop.BareName(opening.Agent);
+    if (seat == null || seat.Sponsor == null) {
+      throw new AgentNotSponsored($"{bare} has no sponsor, so it does not run. Whoever supervises the agents names the "
+        + $"person accountable for it: `SponsorAgent(Agents.Of<{bare}>().Name, person)`.");
+    }
+    if (seat.Paused) {
+      throw new AgentPaused(seat.PausedWhy == "" ? $"{bare} is paused." : $"{bare} is paused: {seat.PausedWhy}");
+    }
+    // The agent's account belongs to no part of the app a caller is in — no organisation, no team — so when the opening
+    // holds it, as `Actor.Of` gave it, it is never read again here as the caller. Only an opening that names it by id
+    // alone is read, as before.
+    var actor = opening.Account ?? Principal.Single(p => p.Id == opening.Actor);
+    var requester = opening.Requester == null ? null : Principal.FirstOrDefault(p => p.Id == opening.Requester);
+    // Read here, from the session, and never taken from the caller: who gave the work is not something to be told.
+    var me = Security.CurrentUserId;
+    var startedBy = me == null ? null : Principal.FirstOrDefault(p => p.Id == me);
+    // SECURITY-INVARIANT(agents-work-for-somebody-else-needs-the-apps-leave): an agent's tools run on behalf of whoever
+    // the work is for, so naming a colleague borrows what THEY may do. A signed-in caller names themselves; anybody else
+    // only when the app's `DirectsAgentsForOthers` admits the caller. Guarded by tests/autonomy.test.osy
+    // `nobody_borrows_a_colleagues_rights_through_an_agent`.
+    var parent = opening.Parent == null ? null : AgentTask.FirstOrDefault(t => t.Id == opening.Parent);
+    var runStep = 0;
+    var sequence = parent == null ? 0 : AgentTask.Count(t => t.Parent == parent) + 1;
+    if (parent != null) { runStep = parent!.RunStep; }
+    else if (opening.Run != null) { runStep = AgentTask.Count(t => t.Run == opening.Run && t.Parent == null) + 1; }
+    if (opening.Parent != null) {
+      // SECURITY-INVARIANT(agents-handed-on-work-is-for-whoever-the-work-above-is-for): a piece of work that is handed
+      // on works for the person the work above it works for — read here from that work's own receipt, never taken from
+      // whoever opens it — so nothing down a tree acts for anybody the top was not given for, and a tree hangs only
+      // under work that is still under way. Failure mode: a child opened "for" somebody else borrows what THEY may do.
+      // Guarded by tests/delegation.test.osy `a_child_never_holds_more_than_its_parent`.
+      if (parent == null || parent!.Status != AgentTaskStatus.Working) {
+        throw new AgentRefused($"{bare} cannot be handed this: the work that hands it on is not under way.");
+      }
+      var forWhom = parent!.Requester == null ? null : parent!.Requester!.Id;
+      var asked = requester == null ? null : requester!.Id;
+      if (forWhom != asked) {
+        throw new AgentRefused($"{bare} is handed this by another piece of work, and works for whoever that work is for — nobody else.");
+      }
+    } else if (startedBy != null && (requester == null ? opening.ForInBlock : requester!.Id != startedBy!.Id)
+               && !Security.Authorize(startedBy!, DirectsAgentsForOthers)) {
+      // …and "for nobody" — a row nobody is recorded as making — is somebody else too: the agent's own roles alone.
+      throw new AgentRefused($"You may give {bare} work for yourself, not for somebody else: it would act with what they may do. "
+        + "The app says who may: `policy DirectsAgentsForOthers => …;`.");
+    }
+    var task = new AgentTask {
+      Agent = opening.Agent, Skill = opening.Skill, SkillVersion = opening.SkillVersion, Cause = opening.Cause,
+      InstructionSet = opening.InstructionSet, InstructionsSent = opening.InstructionsSent, InstructionsHash = opening.InstructionsHash,
+      Actor = actor, Requester = requester, StartedBy = startedBy, Parent = parent, Root = parent == null ? null : (parent.Root ?? parent),
+      Depth = parent == null ? 0 : parent.Depth + 1, Sequence = sequence, About = AgentLoop.Clipped(opening.About, 300), Given = opening.Given,
+      Pinned = opening.Pinned,
+      Lineage = parent == null ? "" : AgentLoop.Clipped(parent.Agent + "|" + parent.Skill + (parent.Lineage == "" ? "" : "\n" + parent.Lineage), 4000),
+      LimitMicros = opening.LimitMicros, ChargedTo = AgentLoop.Clipped(opening.ChargedTo, 1000), Attempt = opening.Attempt,
+      Key = parent == null ? opening.Key : parent.Key,
+      // Work handed on belongs to the step that handed it on, wherever it is opened.
+      Run = parent == null ? opening.Run : parent.Run, RunWorkflow = parent == null ? opening.RunWorkflow : parent.RunWorkflow,
+      RunState = parent == null ? opening.RunState : parent.RunState, RunItem = parent == null ? opening.RunItem : parent.RunItem,
+      RunStarter = parent == null ? opening.RunStarter : parent.RunStarter, RunStep = runStep,
+      RetryOf = opening.RetryOf == null ? null : AgentTask.FirstOrDefault(t => t.Id == opening.RetryOf),
+      Conversation = opening.Conversation == null || parent != null ? null : AgentConversation.FirstOrDefault(c => c.Id == opening.Conversation),
+    };
+    if (parent == null) { new AgentTraceHead { Root = task.Id }; }
+    // Whom it is for, as the platform records it here: whoever this is judged for — the signed-in caller, a run's
+    // starter, or nobody.
+    if (!opening.ForInBlock) { new AgentWorkFor { Task = task.Id }; }
+    Raise(new AgentTaskStarted { Task = task });
+    return task.Id;
+  }
+
+  /// Count what a step used onto its receipt.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void Settle(Guid id, AgentTaskUse use) {
+    var task = AgentTask.Single(t => t.Id == id);
+    task.SpentMicros = task.SpentMicros + use.Micros;
+    task.OutsideMicros = task.OutsideMicros + use.OutsideMicros;
+    task.ModelCalls = task.ModelCalls + use.ModelCalls;
+    task.ToolCalls = task.ToolCalls + use.ToolCalls;
+    task.Turns = task.Turns + use.Turns;
+    task.InputTokens = task.InputTokens + use.InputTokens;
+    task.OutputTokens = task.OutputTokens + use.OutputTokens;
+    task.CacheReadTokens = task.CacheReadTokens + use.CacheReadTokens;
+  }
+
+  /// Close the receipt: how it ended, and what it handed back.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void Close(Guid id, AgentTaskStatus status, string outcome, string? resultJson, bool lastAttempt = true, string toolCount = "") {
+    var task = AgentTask.Single(t => t.Id == id);
+    if (task.Status != AgentTaskStatus.Working && task.Status != AgentTaskStatus.Waiting) { return; }
+    task.Status = status;
+    task.WaitingOn = "";
+    task.Outcome = AgentLoop.Clipped(outcome, 600);
+    task.EndedAt = DateTime.UtcNow;
+    if (resultJson != null) { task.Result = resultJson; }
+    if (toolCount != "") { task.ToolCount = AgentLoop.Clipped(toolCount, 4000); }
+    // Ended work goes on from nowhere: the point it would have gone on from goes with it.
+    foreach (var kept in AgentTaskParking.Where(p => p.Task == task).ToList()) { kept.Delete(); }
+    foreach (var ran in AgentToolRun.Where(r => r.Task == task).ToList()) { ran.Delete(); }
+    if (status == AgentTaskStatus.Done) { Raise(new AgentTaskFinished { Task = task }); }
+    else if (status == AgentTaskStatus.Failed) {
+      Raise(new AgentTaskFailed { Task = task, Problem = task.Outcome });
+      // Work that was handed on fails to the work that handed it on, which decides what to do; only the top gives up.
+      if (lastAttempt && task.Parent == null) { Raise(new AgentWorkGaveUp { Task = task, Attempts = task.Attempt, Problem = task.Outcome }); }
+    }
+    else { Raise(new AgentTaskStopped { Task = task, Why = task.Outcome }); }
+  }
+
+  /// The receipt says the work waits, and on what.
+  [Server, Authorize(UsesAgents)]
+  internal static void MarkWaiting(Guid id, string waitingOn) {
+    var task = AgentTask.Single(t => t.Id == id);
+    if (task.Status != AgentTaskStatus.Working) { return; }
+    task.Status = AgentTaskStatus.Waiting;
+    task.WaitingOn = AgentLoop.Clipped(waitingOn, 300);
+  }
+
+  /// The receipt says the work goes on.
+  [Server, Authorize(UsesAgents)]
+  internal static void MarkWorking(Guid id) {
+    var task = AgentTask.Single(t => t.Id == id);
+    if (task.Status != AgentTaskStatus.Waiting) { return; }
+    task.Status = AgentTaskStatus.Working;
+    task.WaitingOn = "";
+  }
+
+  /// Whether somebody has asked for the work to stop — read from what is stored now, not from what this run remembers.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static string? StopAskedOf(Guid id) {
+    var task = AgentTask.Single(t => t.Id == id);
+    if (!task.StopAsked) { return null; }
+    return task.StopWhy == "" ? "It was called off." : "It was called off: " + task.StopWhy;
+  }
+
+  /// How a piece of work stands where it is stored — read each turn by the process doing it, which is how that process
+  /// hears what happened to the work meanwhile: that somebody called it off, or that it was closed.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static ReceiptNow ReceiptAsStored(Guid id) {
+    var task = AgentTask.Single(t => t.Id == id);
+    return new ReceiptNow {
+      Status = task.Status, Outcome = task.Outcome,
+      Called = !task.StopAsked ? null : task.StopWhy == "" ? "It was called off." : "It was called off: " + task.StopWhy,
+    };
+  }
+
+  /// ⭐ HOW A PIECE OF WORK ENDED, AS A PERSON READS IT — the record's own sentence, except that money which ran out
+  /// is said as money: whose limit it was, and how much, never the row of the meter that refused (`task:<id>`).
+  public string OutcomeInWords() {
+    var outcome = this.Outcome ?? "";
+    if (!outcome.StartsWith("Its money ran out")) { return outcome; }
+    return outcome.Contains("task:" + this.Id.ToString()) ? "Its money ran out: it could spend $" + Dollars(this.LimitMicros) + "."
+         : outcome.Contains("agent:") ? "Its money ran out: there was no room left in what the agent may spend in a day."
+         : outcome.Contains("assignment:") ? "Its money ran out: there was no room left in what its assignment may spend."
+         : "Its money ran out: the work above it had no more to spend.";
+  }
+
+  /// ⭐ WHAT EACH MODEL CALL OF A PIECE OF WORK WAS GIVEN — every part, by the call's line, in order: its kind, its name, how
+  /// long it is reused and its size (`AgentContextPart`). The name only where whoever is reading may read what the work said.
+  public List<AgentContextPart> ContextOf() {
+    return AgentContextPart.Where(p => p.Task == this).OrderBy(p => p.Line).ThenBy(p => p.Order).ToList();
+  }
+
+  /// What stands where a line's sentence was, once it is erased. The same for every line, so nothing can be written
+  /// in an erased line's place.
+  internal static string ErasedSummary() { return "Erased."; }
+
+  /// ⭐ CHECK A RECORD: recompute the chain of the work `task` belongs to and say whether every line is as it was
+  /// written — none changed, none removed, none slipped in. The first line that does not fit is named.
+  ///
+  /// A line whose content or sentence was erased still fits: the chain holds their hashes, not the words. A line
+  /// whose words are there and were changed does not — and nor does an erased line with anything but `Erased.` in it.
+  public TraceCheck VerifyTrace() { return CheckChain(TraceEvent.ChainOf(this)); }
+
+  /// The same check, over lines held as values — a record that was exported, or read some other way.
+  public static TraceCheck CheckChain(List<TraceLine> lines) {
+    var check = new TraceCheck();
+    var prev = "";
+    var expected = 1;
+    foreach (var line in lines) {
+      check.Lines = check.Lines + 1;
+      if (line.Seq != expected) { return Broken(check, expected, $"Line {expected} is missing."); }
+      if (line.PrevHash != prev) { return Broken(check, line.Seq, $"Line {line.Seq} does not follow the line before it."); }
+      var hash = TraceEvent.LineHash(prev, line.Root, line.Task, line.Seq, line.Kind, line.At, line.SummaryHash, line.Model, line.RouteRule,
+                          line.Attempts, line.Call, line.CostMicros, line.Tool, line.Help, line.PayloadHash);
+      if (hash != line.Hash) { return Broken(check, line.Seq, $"Line {line.Seq} is not as it was written."); }
+      if (line.Erased) {
+        if (line.Summary != ErasedSummary()) { return Broken(check, line.Seq, $"Line {line.Seq} was erased, and something was written in its place."); }
+        check.Erased = check.Erased + 1;
+      } else if (Crypto.Sha256Hex(line.Summary) != line.SummaryHash) {
+        return Broken(check, line.Seq, $"Line {line.Seq} is not as it was written.");
+      }
+      if (line.Payload != null && line.Payload != "" && Crypto.Sha256Hex(line.Payload!) != line.PayloadHash) {
+        return Broken(check, line.Seq, $"The content of line {line.Seq} is not what was written.");
+      }
+      prev = line.Hash;
+      expected = expected + 1;
+    }
+    return check;
+  }
+
+  internal static TraceCheck Broken(TraceCheck check, int at, string problem) {
+    check.Intact = false;
+    check.BrokenAt = at;
+    check.Problem = problem;
+    return check;
+  }
+
+  /// Call a piece of work off for the app itself — the run that was waiting for it is gone — with everything it
+  /// handed on.
+  [Server, Authorize(IsTheApp)]
+  internal void CallOffWorkNobodyAwaits(string why) {
+    if (this.Status != AgentTaskStatus.Working && this.Status != AgentTaskStatus.Waiting) { return; }
+    this.StopAsked = true;
+    this.StopWhy = AgentLoop.Clipped(why, 300);
+    UnitOfWork.Commit();
+    CallOffWorkUnder(this.Id, "The work it was part of was called off: " + why);
+    if (this.Status == AgentTaskStatus.Waiting) { AgentWait.Wake(this.Id); }
+  }
+
+  public bool StillGoing() { return this.Status == AgentTaskStatus.Working || this.Status == AgentTaskStatus.Waiting; }
+
+  /// A receipt's status as it is stored now.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static AgentTaskStatus ReceiptStatus(Guid task) { return AgentTask.Single(t => t.Id == task).Status; }
+
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static ReceiptEnd ReceiptEndOf(Guid task) {
+    var t = AgentTask.Single(x => x.Id == task);
+    return new ReceiptEnd { Status = t.Status, Outcome = t.Outcome, ResultJson = t.Result ?? "", SpentMicros = t.SpentMicros, Counted = t.ToolCount };
+  }
+}

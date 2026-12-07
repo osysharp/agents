@@ -91,7 +91,7 @@ void a_proposal_a_skill_sends_elsewhere_is_not_decided_by_who_the_work_is_for() 
     var receipt = AgentTask.Single();
     Assert.Equal(AgentTaskStatus.Done, receipt.Status);
     Assert.Contains("Gus approved MoveToLine, and it ran as them.", Trajectory.Said(task));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     Assert.Equal(0, AgentProposal.Count(p => p.Status == ProposalStatus.Waiting));
   }
 }
@@ -123,7 +123,7 @@ void the_catalogue_says_where_a_tools_proposals_are_put() {
   var skill = Skills.Find("Packhouse.Warden", "Packhouse.SettleForQuality")!;
   // Said of what is proposed: a tool it runs alone, or never, is put to nobody.
   Assert.Equal(["Weigh:", "FlagCrate:Quality", "CondemnCrate:", "MoveToLine:(one person)"],
-    skill.Tools.Select(t => BareName(t.Action) + ":" + (t.DecidedByOnePerson ? "(one person)" : t.DecidedByQueue)).ToList());
+    skill.Tools.Select(t => AgentLoop.BareName(t.Action) + ":" + (t.DecidedByOnePerson ? "(one person)" : t.DecidedByQueue)).ToList());
   // A skill that says nothing sends its proposals to the person the work is for.
   var plain = Skills.Find("Packhouse.Clerk", "Packhouse.SettleCrate")!;
   Assert.True(plain.Tools.All(t => t.DecidedByQueue == "" && !t.DecidedByOnePerson));

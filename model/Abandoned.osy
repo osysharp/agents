@@ -23,139 +23,6 @@ internal sealed class AgentWorkAbandoned {
   public DateTime QuietSince;
 }
 
-/// When anything was last written on the record of the whole a piece of work belongs to — a step of any piece of
-/// it, at any depth.
-DateTime LastStepOf(AgentTask task) {
-  var root = task.Root ?? task;
-  var last = TraceEvent.Where(e => e.Root == root).OrderByDescending(e => e.Seq).FirstOrDefault();
-  return last == null ? root.StartedAt : last!.At;
-}
-
-/// ⭐ WHETHER A PIECE OF WORK WAS ABANDONED: it says it is under way, and nothing has been written on the record of
-/// the whole it belongs to for `AgentsSetup.AbandonedAfter` — whatever was doing it is gone.
-///
-/// Work that waits for a person is never abandoned by waiting: it is `Waiting`, not `Working`, however long it takes.
-public bool WasAbandoned(AgentTask task) {
-  if (task.Status != AgentTaskStatus.Working) { return false; }
-  return GoneQuiet(task);
-}
-
-/// Whether the whole a piece of work belongs to has written nothing for `AbandonedAfter`.
-bool GoneQuiet(AgentTask task) {
-  var after = App.Setting<AgentsSetup>().AbandonedAfter;
-  if (after <= TimeSpan.Zero) { return false; }
-  return DateTime.UtcNow - LastStepOf(task) >= after;
-}
-
-/// The pieces under way at or under `task` in a whole that has gone quiet — the deepest first, so that a piece is
-/// closed before the piece that handed it on.
-List<AgentTask> AbandonedAtOrUnder(AgentTask task) {
-  List<AgentTask> found = [];
-  if (!GoneQuiet(task)) { return found; }
-  var root = task.Root ?? task;
-  var working = AgentTask.Where(t => (t.Root == root || t.Id == root.Id) && t.Status == AgentTaskStatus.Working)
-    .OrderByDescending(t => t.Depth).ToList();
-  foreach (var t in working) { if (t.Id == task.Id || IsUnder(t, task)) { found.Add(t); } }
-  return found;
-}
-
-/// Whether `piece` was handed on, at any remove, by `above`.
-bool IsUnder(AgentTask piece, AgentTask above) {
-  var at = piece.Parent;
-  while (at != null) {
-    if (at!.Id == above.Id) { return true; }
-    at = at!.Parent;
-  }
-  return false;
-}
-
-/// ⭐ CLOSE THE WORK NOTHING IS DOING ANY MORE — or, when a run of the kit's was doing it and it kept where it stood,
-/// have that run go on with it (`StartedAgain`). Every other piece of work that says it is under way in a whole that
-/// has written nothing for `AgentsSetup.AbandonedAfter` is closed — `Failed`, "It stopped without reporting back", or
-/// `Cancelled` when somebody had called it off — and with it everything it handed on: a piece that waited for a
-/// person is called off and its proposal withdrawn; a piece above that was waiting for it is told, and goes on.
-/// Answers how many pieces were found.
-///
-/// Run it from a schedule of the app's — a workflow on the row a `Schedule` makes; every few minutes is plenty — or
-/// by hand: whoever supervises the agents may. Calling off one piece that was abandoned (`StopAgentTask`) closes
-/// that piece and what is under it at once, for whoever may call it off.
-[Server, Authorize(SupervisesAgents)]
-public int CloseAbandonedAgentWork() { return SweepAbandonedWork(); }
-
-/// What the sweep and the kit's clock both do: find every piece of abandoned work, and say so of each.
-[Server, Authorize(IsAuthenticated)]
-internal int SweepAbandonedWork() {
-  var after = App.Setting<AgentsSetup>().AbandonedAfter;
-  if (after <= TimeSpan.Zero) { return 0; }
-  var working = AgentTask.Where(t => t.Status == AgentTaskStatus.Working).OrderByDescending(t => t.Depth).ToList();
-  // Decided for every piece before any is closed: closing one writes a line on the record of its whole.
-  List<AgentWorkAbandoned> abandoned = [];
-  foreach (var t in working) { if (GoneQuiet(t)) { abandoned.Add(new AgentWorkAbandoned { Task = t, QuietSince = LastStepOf(t) }); } }
-  foreach (var found in abandoned) { Raise(found); }
-  return abandoned.Count;
-}
-
-/// Say of pieces of work that they were abandoned. What `StopAgentTask` does with what it found before it wrote
-/// anything, so that calling off work nothing is doing takes effect.
-void CloseAbandoned(List<AgentTask> pieces, DateTime quietSince) {
-  foreach (var t in pieces) { Raise(new AgentWorkAbandoned { Task = t, QuietSince = quietSince }); }
-}
-
-[On]
-void HearWorkWasAbandoned(AgentWorkAbandoned e) { CloseAbandonedWork(e.Task.Id, e.QuietSince); }
-
-/// Close one piece of work that was abandoned: the last line of its record, its receipt, what it had put to people,
-/// whoever waited for it, and everything it had handed on.
-[Server, Authorize(IsTheApp)]
-internal void CloseAbandonedWork(Guid id, DateTime quietSince) {
-  var task = AgentTask.Single(t => t.Id == id);
-  if (task.Status != AgentTaskStatus.Working) { return; }
-  // Work under a run that kept where it stood is not closed: its run is told to go on with it.
-  if (!task.StopAsked && StartedAgain(task, quietSince)) { return; }
-  var root = task.Root ?? task;
-  var bare = BareName(task.Agent);
-  var status = task.StopAsked ? AgentTaskStatus.Cancelled : AgentTaskStatus.Failed;
-  var outcome = task.StopAsked
-    ? (task.StopWhy == "" ? "It was called off." : "It was called off: " + task.StopWhy)
-    : "It stopped without reporting back: whatever was doing it is gone.";
-  AppendAgentTrace(root.Id, task.Id, new TraceEntry {
-    Kind = TraceKind.Ended, Summary = $"{status.Label}. {outcome} Nothing had been done in it since {quietSince.ToString("yyyy-MM-dd HH:mm")} UTC.",
-  });
-  CloseAgentTask(task.Id, status, outcome, null, true);
-  foreach (var p in AgentProposal.Where(p => p.Task == task && p.Status == ProposalStatus.Waiting).ToList()) { WithdrawProposal(p.Id); }
-  foreach (var q in AgentHelp.Where(h => h.Task == task && h.Status == HelpStatus.Waiting).ToList()) {
-    CloseAgentQuestion(q.Id, HelpStatus.Unavailable, "The work it belonged to stopped without reporting back.", null);
-  }
-  // Whoever waits for this work — a workflow that gave it — is let go.
-  ReleaseWorkWait(task.Id);
-  // What it handed on: a piece that waits is told now; one that is under way was abandoned with it, and is closed
-  // by the same sweep.
-  CallOffWorkUnder(task.Id, $"{bare}'s work, which it was part of, stopped without reporting back.");
-  // The work above, if it waits for this piece, hears that it has ended.
-  if (task.Parent != null && task.Parent!.Status == AgentTaskStatus.Waiting) { TellWaits(task.Parent!.Id); }
-}
-
-/// ⭐ WORK UNDER A RUN GOES ON, RATHER THAN BEING CLOSED. Work that kept where it stood (a checkpoint, `Checkpoint`)
-/// and is driven by a run of the kit's — a conversation's turn, or work going on after a wait — is not abandoned when
-/// the process doing it dies: the run is told to go on with it, from its checkpoint, and the record says so. Work that
-/// has gone on from the same checkpoint `MostResumes` times is closed as before. Answers whether it was told.
-bool StartedAgain(AgentTask task, DateTime quietSince) {
-  var kept = AgentTaskParking.FirstOrDefault(p => p.Task == task && !p.Parked);
-  if (kept == null || kept!.Resumes >= MostResumes) { return false; }
-  var conversation = task.Conversation;
-  AgentWait? wait = AgentWait.Where(w => w.Task == task && w.Status == AgentWaitStatus.Waiting).OrderByDescending(w => w.Since).FirstOrDefault();
-  var byConversation = conversation != null && conversation!.Status == AgentConversationStatus.Turning;
-  if (!byConversation && wait == null) { return false; }
-  var root = task.Root ?? task;
-  AppendAgentTrace(root.Id, task.Id, new TraceEntry {
-    Kind = TraceKind.Resumed,
-    Summary = $"Nothing had been done in it since {quietSince.ToString("yyyy-MM-dd HH:mm")} UTC: its run was told to go on from where it stood after turn {kept!.Turn}.",
-  });
-  if (byConversation) { AgentConversationFlow.RaiseResume(conversation!); }
-  else { AgentWaitFlow.RaiseWake(wait!); }
-  return true;
-}
-
 // ── the kit's own clock ──────────────────────────────────────────────────────────────────────────────────────────
 
 public enum AgentWorkWatchState {
@@ -169,29 +36,51 @@ public entity AgentWorkWatch {
   security {
     allow read when SupervisesAgents;
     allow create when IsAuthenticated;
-    deny create except via WatchForAbandonedWork;
+    deny create except via Start;
+  }
+
+  /// ⭐ CLOSE THE WORK NOTHING IS DOING ANY MORE — or, when a run of the kit's was doing it and it kept where it stood,
+  /// have that run go on with it (`AgentTask.StartedAgain`). Every other piece of work that says it is under way in a whole that
+  /// has written nothing for `AgentsSetup.AbandonedAfter` is closed — `Failed`, "It stopped without reporting back", or
+  /// `Cancelled` when somebody had called it off — and with it everything it handed on: a piece that waited for a
+  /// person is called off and its proposal withdrawn; a piece above that was waiting for it is told, and goes on.
+  /// Answers how many pieces were found.
+  ///
+  /// Run it from a schedule of the app's — a workflow on the row a `Schedule` makes; every few minutes is plenty — or
+  /// by hand: whoever supervises the agents may. Calling off one piece that was abandoned (`AgentTask.Stop`) closes
+  /// that piece and what is under it at once, for whoever may call it off.
+  [Server, Authorize(SupervisesAgents)]
+  public static int CloseAbandoned() { return AgentTask.SweepAbandonedWork(); }
+
+  [On]
+  internal static void HearWorkWasAbandoned(AgentWorkAbandoned e) { AgentTask.CloseAbandonedWork(e.Task.Id, e.QuietSince); }
+
+  [On] internal static void StartTheClock(AgentTaskStarted e) {
+    if (e.Task.Parent != null) { return; }
+    Start();
+  }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void Start() {
+    var setup = App.Setting<AgentsSetup>();
+    if (setup.AbandonedAfter <= TimeSpan.Zero || setup.AbandonedCheckEvery <= TimeSpan.Zero) { return; }
+    if (!AgentWorkWatch.Any()) { new AgentWorkWatch(); }
+  }
+
+  internal static TimeSpan AbandonedCheckEvery() {
+    var every = App.Setting<AgentsSetup>().AbandonedCheckEvery;
+    return every > TimeSpan.Zero ? every : TimeSpan.FromDays(36500);
+  }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void CloseWhatWasAbandoned() {
+    if (App.Setting<AgentsSetup>().AbandonedCheckEvery <= TimeSpan.Zero) { return; }
+    AgentTask.SweepAbandonedWork();
   }
 }
 
-[On] void StartTheClock(AgentTaskStarted e) {
-  if (e.Task.Parent != null) { return; }
-  WatchForAbandonedWork();
-}
-
-[Server, Authorize(IsTheApp)]
-internal void WatchForAbandonedWork() {
-  var setup = App.Setting<AgentsSetup>();
-  if (setup.AbandonedAfter <= TimeSpan.Zero || setup.AbandonedCheckEvery <= TimeSpan.Zero) { return; }
-  if (!AgentWorkWatch.Any()) { new AgentWorkWatch(); }
-}
-
-TimeSpan AbandonedCheckEvery() {
-  var every = App.Setting<AgentsSetup>().AbandonedCheckEvery;
-  return every > TimeSpan.Zero ? every : TimeSpan.FromDays(36500);
-}
-
-/// ⭐ EVERY `AbandonedCheckEvery` (ten minutes; zero: never) the kit closes work that was abandoned, as
-/// `CloseAbandonedAgentWork` does — nobody has to remember to.
+/// ⭐ EVERY `AgentWorkWatch.AbandonedCheckEvery` (ten minutes; zero: never) the kit closes work that was abandoned, as
+/// `AgentWorkWatch.CloseAbandoned` does — nobody has to remember to.
 public workflow AbandonedWorkClock {
   Tracks    = AgentWorkWatch.State;
   Autostart = true;
@@ -203,7 +92,7 @@ public workflow AbandonedWorkClock {
     subscribe Stop() as Stopping {
       Finished {
         Within = TimeSpan.FromDays(36500);
-        Remind Look(After = AbandonedCheckEvery(), ThenEvery = AbandonedCheckEvery()) { CloseWhatWasAbandoned(); }
+        Remind Look(After = AgentWorkWatch.AbandonedCheckEvery(), ThenEvery = AgentWorkWatch.AbandonedCheckEvery()) { AgentWorkWatch.CloseWhatWasAbandoned(); }
         Unfinished { }
       }
     }
@@ -212,8 +101,3 @@ public workflow AbandonedWorkClock {
   terminal cancel Stopped { }
 }
 
-[Server, Authorize(IsTheApp)]
-internal void CloseWhatWasAbandoned() {
-  if (App.Setting<AgentsSetup>().AbandonedCheckEvery <= TimeSpan.Zero) { return; }
-  SweepAbandonedWork();
-}

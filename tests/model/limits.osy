@@ -38,7 +38,7 @@ public AgentOutcome<string> TallyYardEach() { return await Agents.Of<Counter>().
 
 /// It asks for one of the app's actions under its own call id — how one answer asks for the same tool twice.
 public LlmResponse ToolCalled(string id, ActionInfo action, string argumentsJson) {
-  return Scripted.ToolUse(BareName(action.Name), argumentsJson, id);
+  return Scripted.ToolUse(AgentLoop.BareName(action.Name), argumentsJson, id);
 }
 
 /// Note, in one line and in order, what each tool the last message answers did: "ran", or the refusal it was told.
@@ -49,4 +49,86 @@ public void NoteResults(LlmRequest request, string what) {
     if (b.Kind == LlmBlockKind.ToolResult) { answers.Add(b.IsError ? "error: " + (b.ResultJson ?? "") : "ran"); }
   }
   if (answers.Count > 0) { new Heard { What = what, About = string.Join(" | ", answers) }; }
+}
+
+// ── PLATFORM-1046: a limit holds whatever route a call takes ─────────────────────────────────────────────────────────
+
+/// Weighs freely — three weighings — within three calls.
+public class WeighFreely : Skill<string, string> {
+  public override string Description => "Weigh the yard's crates.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 3, PerTool = [ToolCallLimit.Of(Actions.Of(Weigh), 3)] };
+}
+
+/// Weighs once, within four calls.
+public class WeighOnce : Skill<string, string> {
+  public override string Description => "List the yard's crates, weighing once.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 4, PerTool = [ToolCallLimit.Of(Actions.Of(Weigh), 1)] };
+}
+
+/// Answers questions about the yard with both skills' tools, and no most of its own.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Tallier : Agent {
+  public static Person Principal => new Person { Email = "tallier@packhouse.example", DisplayName = "Tallier" };
+  public override string Purpose => "You answer questions about the yard.";
+  public override List<SkillBase> Skills => [new WeighFreely(), new WeighOnce()];
+}
+
+/// The same, with a most of its own for every conversation turn.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class ShiftLead : Agent {
+  public static Person Principal => new Person { Email = "shiftlead@packhouse.example", DisplayName = "Shift lead" };
+  public override string Purpose => "You answer questions about the yard, briefly.";
+  public override List<SkillBase> Skills => [new WeighFreely(), new WeighOnce()];
+  public override AgentLimits Limits => new AgentLimits { MostToolCalls = 2 };
+}
+
+/// Lists the yard for whoever hands it the job, with no limit of its own.
+public class ListTheYard : Skill<string, string> {
+  public override string Description => "List and weigh the yard's crates.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+}
+
+/// Lists the yard when it is handed the job.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Lister : Agent {
+  public static Person Principal => new Person { Email = "lister@packhouse.example", DisplayName = "Lister" };
+  public override string Purpose => "You list the yard's crates.";
+  public override List<SkillBase> Skills => [new ListTheYard()];
+}
+
+/// Tallies the yard in five calls, listing a grower's crates at most twice — and may hand the listing on.
+public class TallyWithHelp : Skill<string, string> {
+  public override string Description => "Tally the yard, with help.";
+  public override List<ActionInfo> Tools => [Actions.Of(CratesOf)];
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 5, PerTool = [ToolCallLimit.Of(Actions.Of(CratesOf), 2)] };
+}
+
+/// Grades the yard in three calls, tried again once when it fails.
+public class GradeTheYard : Skill<string, Grade> {
+  public override string Description => "Grade the yard.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 3 };
+  public override RetryRule Retry => new RetryRule { Attempts = 2 };
+  public override string? Check(Grade g) => g.Score < 0 || g.Score > 10 ? "A score is from 0 to 10." : null;
+}
+
+/// Looks growers up on the web: three searches, six calls in all.
+public class LookUpGrowers : Skill<string, string> {
+  public override string Description => "Look the yard's growers up.";
+  public override List<ActionInfo> Tools => [Actions.Of(Weigh), Actions.Of(CratesOf)];
+  public override ModelNeeds Needs => new ModelNeeds { ServerTools = [new LlmServerTool { Kind = LlmServerToolKind.WebSearch, MaxUses = 5 }] };
+  public override StopWhen Stop => new StopWhen { MostToolCalls = 6, PerTool = [ToolCallLimit.Of(LlmServerToolKind.WebSearch, 3)] };
+  /// Room for every search the provider might make, reserved before each call leaves.
+  public override decimal? Budget => 5m;
+}
+
+/// Runs the tally: hands the listing to the lister, grades the yard, and looks growers up.
+[Actor(Roles = [PackhouseRole.Grader])]
+public class Gaffer : Agent {
+  public static Person Principal => new Person { Email = "gaffer@packhouse.example", DisplayName = "Gaffer" };
+  public override string Purpose => "You run the yard's tally.";
+  public override List<SkillBase> Skills => [new TallyWithHelp(), new GradeTheYard(), new LookUpGrowers()];
+  public override Delegation Delegates => new Delegation { To = [Specialist.Of<Lister>(new ListTheYard())] };
 }

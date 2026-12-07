@@ -75,7 +75,7 @@ public class SkillBase {
   public virtual string BriefHanded(string inputJson) { return inputJson; }
   /// The same, with the skill's own system tiers and messages (`Skill.SystemFor`, `MessagesFor`): what work handed on
   /// by another agent, or run from its JSON, starts from.
-  public virtual WorkBrief BriefingHanded(string inputJson) { return new WorkBrief { Messages = [UserSays(BriefHanded(inputJson))] }; }
+  public virtual WorkBrief BriefingHanded(string inputJson) { return new WorkBrief { Messages = [AgentLoop.UserSays(BriefHanded(inputJson))] }; }
 }
 
 /// ⭐ ONE TOOL ARGUMENT A PIECE OF WORK FIXES (`Skill.Pinned`): the action, the argument by its parameter's name, and the
@@ -162,7 +162,7 @@ public class Skill<TIn, TOut> : SkillBase {
   ///     }
   ///
   /// The rounds of tools the work adds are `Turn`; the provider caches each round for the next by itself.
-  public virtual List<LlmMessage> MessagesFor(TIn input) { return [UserSays(Brief(input))]; }
+  public virtual List<LlmMessage> MessagesFor(TIn input) { return [AgentLoop.UserSays(Brief(input))]; }
 
   /// What is wrong with a result the model handed back — a sentence it is sent back with — or null when it is good.
   /// The place for what a schema cannot say: "every refusal names a reason".
@@ -189,7 +189,7 @@ public class Skill<TIn, TOut> : SkillBase {
     } catch (Exception e) {
       // A row is not read from JSON: the skill has to say how it is found.
       if (!e.Message.Contains("is an entity")) { throw; }
-      throw new ValidationException($"{BareName(this.GetType().FullName)} takes a row ({BareName(InType)}), and does not say how the row is found when "
+      throw new ValidationException($"{AgentLoop.BareName(this.GetType().FullName)} takes a row ({AgentLoop.BareName(InType)}), and does not say how the row is found when "
         + "another agent hands the work on. Override `Handed` and `HandedSchema` on the skill — see `HandOn.ById`.");
     }
   }
@@ -304,14 +304,14 @@ public class Skills {
   static SkillInfo Describe(Agent agent, string agentName, SkillBase skill) {
     var name = SkillNameOf(skill);
     var info = new SkillInfo {
-      Agent = agentName, Skill = name, Label = Words(BareName(name)), Description = skill.Description,
+      Agent = agentName, Skill = name, Label = Words(AgentLoop.BareName(name)), Description = skill.Description,
       Version = skill.Version, Takes = skill.Takes(), TakesSchema = skill.TakesSchema(), HandsBack = skill.HandsBack(),
       HandsBackSchema = skill.HandsBackSchema(),
     };
     foreach (var tool in skill.Tools) {
       // Where what it proposes is put — said only of a tool that is proposed. A skill that names a person looks them
       // up; when that fails here, the page still says the skill names somebody.
-      var leave = DeclaredLeave(agent, name, tool) ?? Leave.Never;
+      var leave = AgentStandingRule.DeclaredLeave(agent, name, tool) ?? Leave.Never;
       ProposalRoute? route = null;
       var named = false;
       if (leave == Leave.Propose || leave == Leave.ProposeEveryTime) {

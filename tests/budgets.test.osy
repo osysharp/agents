@@ -35,7 +35,7 @@ void a_piece_of_work_is_stopped_when_its_money_runs_out_and_keeps_what_it_did() 
   Assert.Equal(2, receipt.ModelCalls);
   // What it had done stays done, and its record is whole.
   Assert.Equal("bruised", Crate.Single(c => c.Code == "A-1").Flag);
-  Assert.True(VerifyTrace(receipt).Intact);
+  Assert.True(receipt.VerifyTrace().Intact);
   Assert.Equal("Ended", Trajectory.Kinds(receipt.Id)[Trajectory.Kinds(receipt.Id).Count - 1]);
   Background.Settle();
   Assert.Equal(1, Heard.Count(h => h.What == "stopped"));

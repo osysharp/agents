@@ -18,6 +18,7 @@ void Dock() {
   new RoleGrant { Member = ivy, Role = PackhouseRole.Host };
   // The labeller hands its labels to the machines; Dana answers for it.
   new AgentSeat { Agent = "Packhouse.Labeller", Sponsor = Person.Single(p => p.Email == "dana@packhouse.example") };
+  new AgentSeat { Agent = "Packhouse.TightLabeller", Sponsor = Person.Single(p => p.Email == "dana@packhouse.example") };
 }
 
 principal Hal => Person.Single(p => p.Email == "hal@machines.packhouse.example");
@@ -35,7 +36,7 @@ DelegationRequest Sheet() {
 Guid HandedOut() {
   Guid id;
   runas (Dana) {
-    var work = BeginAgentWork("Packhouse.Inspector", "Packhouse.GradeCrate", about: "Delivery 7");
+    var work = RecordedWork.Begin("Packhouse.Inspector", "Packhouse.GradeCrate", about: "Delivery 7");
     id = DelegateOutsideFor(work.Task, Sheet()).Id;
   }
   return id;
@@ -311,5 +312,51 @@ void a_stalled_delegation_lets_the_agent_restart_it() {
     Assert.Contains("Laid out by the second machine.", receipt.Result!);
     Assert.Equal(1, Heard.Count(h => h.What == "came back" && h.About.Contains("status=\"completed\" attempt=\"2\"")));
     Assert.Equal(AgentDelegationStatus.Completed, AgentDelegation.Single(x => x.Id == id).Status);
+  }
+}
+
+/// ⭐ STARTING OUTSIDE WORK AGAIN IS OUTSIDE THE COUNT (PLATFORM-1046 A6). The work may make two tool calls. It hands
+/// the sheet out (one), the sheet stalls, and the model starts it again: that restart is held by its own cap of two,
+/// not by the work's most. Once the second machine hands the sheet back, the model weighs the crate — its second
+/// call — and the weighing runs.
+[Test(Dock)]
+void a_restart_of_outside_work_stays_outside_the_count() {
+  TestClock.Set(new DateTime(2041, 3, 4, 9, 0, 0));
+  Guid task;
+  runas (Dana) {
+    var crate = Crate.Single(c => c.Code == "A-1");
+    var script = AgentScript.Of(
+      Says.Tool(Actions.Of(LayOutLabels), CrateArg(crate)),
+      Says.Words("A machine is on it; I will wait."),
+      Says.Words("(the restart: made below, with the id the model was given)"),
+      Says.Words("Started again; I will wait."),
+      Says.Tool(Actions.Of(Weigh), WeighArg(crate)),
+      Says.HandBack(new Labels { Count = 12, Note = "Laid out by the second machine; the crate is weighed." }));
+    ScriptedAnswer.Stub((model, request) => {
+      NoteOffer(request, "offered"); NoteAsked(model, request); NoteCameBack(request);
+      if (TurnOf(request) == 2) { return Says.Tool("delegation_restart", "{\"Id\":\"" + PendingIn(request) + "\",\"Fresh\":true}"); }
+      return script.Answer(model, request);
+    });
+    task = (await Agents.Of<TightLabeller>().Do(new LabelTight(), crate, about: "Labels for A-1")).Task;
+  }
+  Background.Settle();
+  Guid id;
+  runas (Dana) { id = AgentDelegation.Single().Id; }
+  runas (Hal) { ClaimDelegation(id, 1); }
+  TestClock.Advance(TimeSpan.FromMinutes(11));
+  LetOutsideWorkGoOn();
+  runas (Ivy) {
+    ClaimDelegation(id, 2);
+    CompleteDelegation(id, 2, new DelegationResult { Json = "{\"labels\":12}", Text = "Twelve labels." });
+  }
+  LetOutsideWorkGoOn();
+
+  runas (Dana) {
+    Assert.Equal(1, AgentDelegation.Single(x => x.Id == id).Restarts);
+    Assert.Contains("It started work it handed outside again, as attempt 2.", Trajectory.Said(task));
+    // The weighing ran: the restart did not use one of the work's two calls.
+    Assert.False(Trajectory.Said(task).Any(l => l.Contains("Refused: this work makes at most 2 tool calls")));
+    Assert.Equal(["LayOutLabels", "delegation_restart", "Weigh"], Trajectory.Of(task));
+    Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == task).Status);
   }
 }

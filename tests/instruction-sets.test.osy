@@ -301,7 +301,7 @@ void a_yes_does_not_carry_from_one_instruction_set_to_another() {
     Assert.Equal("short", Crate.Single(c => c.Code == "A-2").Flag);
     GoOn(task);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == task).Status);
-    Assert.True(VerifyTrace(AgentTask.Single(t => t.Id == task)).Intact);
+    Assert.True(AgentTask.Single(t => t.Id == task).VerifyTrace().Intact);
   }
 }
 

@@ -1,0 +1,408 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+public static partial class AgentLoop {
+  // SECURITY-INVARIANT(agents-work-stops-at-its-limit): every model call of a piece of work carries the work's own limit
+  // and the agent's daily one (`run.Limits`) and its `task:`/`agent:`/`skill:` scopes, so the meter reserves against them
+  // before the call leaves (`HoldModelSpend`); a call that does not fit is not sent and the work ends `Stopped`, keeping
+  // what it did. Dropping them lets the work spend past its limit. Guarded by tests/budgets.test.osy
+  // `a_piece_of_work_is_stopped_when_its_money_runs_out_and_keeps_what_it_did`,
+  // `an_agents_own_daily_limit_binds_every_piece_of_its_work`, `what_a_receipt_says_was_spent_is_what_the_meter_says`.
+  internal static LlmCall CallOf(AgentRun run, ModelNeeds needs) {
+    return new LlmCall {
+      Model = needs.Model, Kind = needs.Kind, Step = LlmStep.Act, Latency = needs.Latency, MinQuality = needs.MinQuality,
+      Scopes = run.Scopes, Limits = run.Limits, Key = run.Key == "" ? null : run.Key,
+      // What the call was for, in words a person reads on the meter: "grade crate", not `GradeCrate`.
+      Purpose = run.Skill == "" ? "ask" : Words(BareName(run.Skill)).ToLower(),
+      // The run the work belongs to is among its scopes already (`AgentConversation.Opened`); the run this call happens to be made in is
+      // not what it is charged to.
+      ChargedToItsRun = false,
+    };
+  }
+
+  /// The model answered: its message joins the conversation, the call joins the record and the receipt.
+  internal static void Answered(AgentRun run, LlmResponse response, string model, string routeRule, Guid? call, long costMicros, int attempts) {
+    // What it was given, read before its answer joins the work: what this call had that the one before it did not.
+    var parts = AgentContextPart.NewParts(run);
+    run.Messages.Add(new LlmMessage { Role = "assistant", Content = response.Content });
+    run.SpentMicros = run.SpentMicros + costMicros;
+    // The provider ran its own web tools inside the call: each use it reports counts against the work's most, and
+    // against a per-tool limit that names it — so the next call offers them no more uses than are left (`RequestOf`).
+    run.Counted = run.Counted + response.WebSearches + response.WebFetches;
+    AgentWait.CountOnCap(run, WebToolCountedAs(LlmServerToolKind.WebSearch), response.WebSearches);
+    AgentWait.CountOnCap(run, WebToolCountedAs(LlmServerToolKind.WebFetch), response.WebFetches);
+    var asks = 0;
+    foreach (var block in response.Content) { if (block.Kind == LlmBlockKind.ToolUse) { asks = asks + 1; } }
+    var did = asks == 0 ? "answered" : asks == 1 ? "asked for a tool" : $"asked for {asks} tools";
+    var by = routeRule == "" ? "" : $" (chosen by {routeRule})";
+    var tried = attempts > 1 ? $", after {attempts - 1} other model{(attempts > 2 ? "s" : "")} failed" : "";
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.ModelCall, Summary = $"{model}{by} {did}{tried}; it cost ${Dollars(costMicros)}.",
+      Model = model, RouteRule = routeRule, Attempts = attempts, Call = call, CostMicros = costMicros,
+      PayloadJson = JsonSerializer.Serialize(response.Content), Parts = parts,
+    });
+    AgentTask.Settle(run.Task, new AgentTaskUse {
+      Micros = costMicros, ModelCalls = 1, Turns = 1, InputTokens = response.InputTokens, OutputTokens = response.OutputTokens,
+      CacheReadTokens = response.CacheReadTokens,
+    });
+  }
+
+  /// The tools the last answer asked for, in order.
+  internal static List<LlmContentBlock> AskedFor(LlmResponse response) {
+    List<LlmContentBlock> asked = [];
+    foreach (var block in response.Content) { if (block.Kind == LlmBlockKind.ToolUse) { asked.Add(block); } }
+    return asked;
+  }
+
+  /// The last answer asked for no tool: for a job that answers in words, that is the answer; for a typed job it is a
+  /// miss, and the model is told how to hand its result back.
+  internal static void AnsweredInWords(AgentRun run, LlmResponse response) {
+    var text = TextOf(response);
+    if (!run.Typed) {
+      run.Text = text;
+      run.ResultJson = JsonSerializer.Serialize(text);
+      End(run, AgentTaskStatus.Done, "It answered.");
+      return;
+    }
+    var problem = $"The result was not handed back: call `{HandBackTool}` with it.";
+    Missed(run, problem);
+    if (run.Status == AgentTaskStatus.Working) {
+      run.Messages.Add(UserSays(run.Advice == "" ? problem : problem + "\n\n" + run.Advice));
+      run.Advice = "";
+    }
+  }
+
+  /// Run one tool the model asked for, and answer the block that goes back to it.
+  internal static LlmContentBlock RunTool(AgentRun run, SkillBase skill, LlmContentBlock asked) {
+    var name = asked.ToolName ?? "";
+    var input = asked.InputJson ?? "{}";
+    var back = new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = asked.ToolUseId };
+
+    if (name == HandBackTool && run.Typed) {
+      var problem = skill.Problem(input);
+      if (problem == null) {
+        run.ResultJson = input;
+        back.ResultJson = JsonSerializer.Serialize("Received.");
+        End(run, AgentTaskStatus.Done, "It handed back its result.");
+        return back;
+      }
+      Trace(run, new TraceEntry { Kind = TraceKind.SentBack, Summary = "The result was sent back: " + problem!, PayloadJson = input });
+      Missed(run, problem!);
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(problem!);
+      return back;
+    }
+
+    if (name == ConsultTool && run.Consults != "") {
+      ConsultAsk ask;
+      try { ask = JsonSerializer.Deserialize<ConsultAsk>(input); }
+      catch (Exception e) {
+        back.IsError = true;
+        back.ResultJson = JsonSerializer.Serialize("Ask with a `Question` and the `Context` it needs.");
+        return back;
+      }
+      var help = Consulted(run, HelpReason.Chosen, ask.Question, ask.Context);
+      back.IsError = !help.Came();
+      back.ResultJson = JsonSerializer.Serialize(help.Answer);
+      return back;
+    }
+
+    if (name == SuggestTool && run.Suggests) { return SuggestedInstruction(run, input, back); }
+
+    // The tools for work handed outside look after work already out: they stay outside the work's count of tool calls
+    // (`RefusalOf`, `CallsCounted` — none of them joins `run.Calls`), held instead by their own cap — a delegation is
+    // started again at most twice (`RestartAs`). Guarded by tests/outside.test.osy
+    // `a_restart_of_outside_work_stays_outside_the_count`.
+    if (IsOutsideTool(run, name)) { return RunOutsideTool(run, asked, back); }
+
+    if (name == AskPersonTool && run.PeopleMayChoose) {
+      PersonAsk ask;
+      try { ask = JsonSerializer.Deserialize<PersonAsk>(input); }
+      catch (Exception e) {
+        back.IsError = true;
+        back.ResultJson = JsonSerializer.Serialize("Ask with a `Question` and the `Context` the person needs.");
+        return back;
+      }
+      var whom = PersonToAsk(run);
+      if (ask.Question.Trim() == "" || whom == null || run.PeopleAsked >= run.PeopleMost) {
+        back.IsError = true;
+        back.ResultJson = JsonSerializer.Serialize(ask.Question.Trim() == "" ? "Ask a question."
+          : whom == null ? "There is nobody to ask. Go on without, or say what you cannot do."
+          : $"This work has put the {run.PeopleMost} questions it may to a person. Go on without, or say what you cannot do.");
+        return back;
+      }
+      run.PeopleAsked = run.PeopleAsked + 1;
+      var question = AskAgentQuestion(new HelpRecord {
+        Agent = run.Agent, Task = run.Task, Requester = run.Person, Why = HelpReason.Chosen,
+        Question = ask.Question.Trim(), Context = ask.Context, Options = ask.Options, AskedThrough = WorkAbove.ThroughWhom(run),
+      }, whom!.Value);
+      var asked1 = PrincipalNameOf(whom!.Value);
+      Trace(run, new TraceEntry { Kind = TraceKind.AskedForHelp, Help = question, Summary = $"It asked {asked1} a question because it chose to.", PayloadJson = JsonSerializer.Serialize(ask.Question) });
+      Park(run, asked.ToolUseId ?? "", $"an answer from {asked1}", null, question);
+      return back;
+    }
+
+    AgentTool? tool = null;
+    foreach (var t in run.Tools) { if (t.Name == name && t.Action != "") { tool = t; } }
+    if (tool == null) {
+      // Not one of this work's tools — whatever the model called it. Nothing runs.
+      Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = name, Summary = $"It asked for `{name}`, which is not one of its tools. Nothing ran.", PayloadJson = input });
+      Missed(run, $"`{name}` is not one of your tools.");
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(run.LastProblem);
+      return back;
+    }
+
+    // The arguments the work pins: what the call runs with, whatever the model sent — refused when it sent another value.
+    var held = HoldPins(run, tool!, input);
+    if (held.Refusal != "") {
+      Refused(run, tool!.Action, input, held.Refusal);
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(held.Refusal);
+      return back;
+    }
+    input = held.Input;
+
+    // Going in circles — the same call with the same arguments again — or past a most the skill sets: refused, and the
+    // model is told why in the call's answer; the work goes on.
+    var refusal = RefusalOf(run, tool!.Name, tool!.Action, input);
+    if (refusal != null) {
+      Refused(run, tool!.Action, input, refusal!);
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(refusal!);
+      return back;
+    }
+
+    // The gate: what the agent's declaration says of this tool, for this work, now.
+    var definition = Definition(run.Agent);
+    var info = Actions.Find(tool!.Action);
+    if (info == null) {
+      Missed(run, $"`{name}` is no longer an action of this app.");
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(run.LastProblem);
+      return back;
+    }
+    var stopped = GuardVerdict.BeforeTool(run, info!, input);
+    if (stopped != null) {
+      Missed(run, $"{BareName(tool!.Action)} was stopped: {stopped!.Why}");
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize("This was stopped before it ran: " + stopped!.Why);
+      return back;
+    }
+    var gate = AgentStandingRule.GateFor(run, definition, info!);
+    if (gate.Leave == Leave.Never) {
+      // SECURITY-INVARIANT(agents-out-of-envelope-is-never-approvable): what the declaration says the agent never does
+      // is refused here, outright — it is not proposed, so there is nothing for anybody to approve.
+      Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = tool!.Action, PayloadJson = input,
+        Summary = $"It asked for {BareName(tool!.Action)}, and {gate.Why}. Nothing ran, and nothing was proposed." });
+      Missed(run, $"You may not do {BareName(tool!.Action)}, and no person can approve it.");
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(run.LastProblem);
+      return back;
+    }
+    if (gate.Leave != Leave.Alone) {
+      // Where the skill sends what it proposes for this tool — else the person the work is for, or the sponsor.
+      ProposalRoute? route = null;
+      try { route = run.Skill == "" ? null : skill.DecidedBy(tool!.Action, input); }
+      catch (Exception e) {
+        // The skill names somebody who could not be found: it is put to nobody rather than to somebody else.
+        Missed(run, $"{BareName(tool!.Action)} is proposed first, and whoever {BareName(run.Skill)} sends it to could not be found: {e.Message}");
+        back.IsError = true;
+        back.ResultJson = JsonSerializer.Serialize(run.LastProblem);
+        return back;
+      }
+      var toQueue = route == null ? "" : route!.Queue.Trim();
+      var routed = route != null && (toQueue != "" || route!.Person != null);
+      var decider = toQueue != "" ? null : routed ? route!.Person : PersonToAsk(run);
+      if (decider == null && toQueue == "") {
+        Missed(run, $"{BareName(tool!.Action)} is proposed to a person first, and there is nobody to propose it to.");
+        back.IsError = true;
+        back.ResultJson = JsonSerializer.Serialize(run.LastProblem);
+        return back;
+      }
+      var why = LastWords(run);
+      var proposal = ProposeAgentAction(new ProposalDraft {
+        Task = run.Task, Agent = run.Agent, Skill = run.Skill, SkillVersion = run.Skill == "" ? "" : skill.Version,
+        Action = tool!.Action, Label = info!.Label, Does = tool!.Does,
+        Changes = info!.Effects.Creates.Count + info!.Effects.Modifies.Count + info!.Effects.Deletes.Count > 0,
+        Sends = info!.Effects.Sends, Spends = info!.Effects.Spends, ArgumentsJson = input, ShownJson = JsonSerializer.Serialize(ShownCallOf(run.Agent, run.Skill, tool!.Action, input).Lines), Why = why,
+        EvidenceJson = EvidenceOf(run), SubjectVersion = skill.VersionOf(tool!.Action, input), InstructionSet = run.InstructionSet, InstructionSetHash = run.InstructionSetHash, DecideBy = decider, ToolUseId = asked.ToolUseId ?? "",
+        Routed = routed, DecideQueue = toQueue,
+        AskedThrough = WorkAbove.ThroughWhom(run),
+      });
+      var whoDecides = toQueue != "" ? "the " + toQueue + " queue" : PrincipalNameOf(decider!.Value);
+      Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = tool!.Action, PayloadJson = input,
+        Summary = $"It asked for {BareName(tool!.Action)} ({tool!.Does}); {gate.Why}, so it was put to {whoDecides}." });
+      Park(run, asked.ToolUseId ?? "", $"a decision from {whoDecides}", proposal, null);
+      return back;
+    }
+
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.ToolCall, Tool = tool!.Action, PayloadJson = input,
+      Summary = $"It asked for {BareName(tool!.Action)} ({tool!.Does}); " + (gate.Rule == null && gate.RulesAbove.Count == 0 ? "it is one of this work's tools" : gate.Why)
+              + ", so it runs as the agent" + (run.Person == null ? "." : ", for whoever asked."),
+    });
+    if (gate.Rule != null) { AgentStandingRule.NoteUsed(gate.Rule!.Value); }
+    foreach (var above in gate.RulesAbove) { AgentStandingRule.NoteUsed(above); }
+    ActionResult result;
+    // Answered before, by a run that stopped before it kept the answer: what it said then is its answer now.
+    var again = false;
+    // In a run the tool runs in a commit of its own (`AgentToolRun.RunOnce`), which reads committed rows only — so what this work
+    // wrote before it asked (the case it was opened on, the answer that started it) is committed first, and the tool
+    // reads it.
+    if (Workflow.InRun) { UnitOfWork.Commit(); }
+    try {
+      if (Workflow.InRun) {
+        var ran = AgentToolRun.RunOnce(run.Task, asked.ToolUseId ?? "", tool!.Action, input);
+        result = ran.Result;
+        again = ran.Again;
+      } else {
+        result = RunAsAgent(run, tool!.Action, input);
+      }
+    } catch (Exception e) {
+      result = new ActionResult { Outcome = ActionOutcome.Failed, Said = "", Value = "", Problem = e.Message, RanAs = "" };
+    }
+    var ok = result.Outcome == ActionOutcome.Done;
+    var said = ok ? (result.Value == "" ? JsonSerializer.Serialize("Done.") : result.Value) : JsonSerializer.Serialize(result.Outcome.Name + ": " + result.Problem);
+    // A tool that hands work outside answers that it is pending — the delegation is opened here, on this work.
+    if (ok) {
+      var outside = HandedOutside(run, info!, asked.ToolUseId ?? "", result.Value);
+      if (outside != null) {
+        said = outside!.Said;
+        if (outside!.Failed) { ok = false; result.Problem = PlainText(said); }
+      }
+    }
+    if (ok) {
+      var shown = AgentWait.AnswerShown(run, info!, tool!.Name, said, result.Value);
+      said = shown.Said;
+      if (!shown.Ok) { ok = false; result.Problem = shown.Problem; }
+    }
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.ToolResult, Tool = tool!.Action, PayloadJson = said,
+      Summary = again ? $"{BareName(tool!.Action)} had already answered, before the run doing the work stopped: it was answered from what it said then, and did not run again."
+              : ok ? $"{BareName(tool!.Action)} answered." : $"{BareName(tool!.Action)} did not run: {result.Outcome.Label.ToLower()}. {Clipped(result.Problem, 300)}",
+    });
+    // A call is counted once, when it ran — never again when it is answered from what it said.
+    if (!again) { AgentTask.Settle(run.Task, new AgentTaskUse { ToolCalls = 1 }); }
+    if (ok) { run.Failures = 0; } else { Missed(run, $"{BareName(tool!.Action)}: {result.Problem}"); }
+    back.IsError = !ok;
+    back.ResultJson = said;
+    return back;
+  }
+
+  /// ⭐ RUN ONE ACTION AS THE AGENT — its own account, and, when the work is for a person, never past what that person
+  /// may do themselves. Every change it makes is recorded with the agent, the person and this piece of work.
+  internal static ActionResult RunAsAgent(AgentRun run, string action, string argumentsJson) { return AgentToolRun.RunAction(run.Task, action, argumentsJson); }
+
+  /// Stop the work where it stands, on a person: the record says so, its state is kept, and nothing more runs.
+  internal static void Park(AgentRun run, string toolUse, string on, Guid? proposal, Guid? question) {
+    run.WaitingToolUse = toolUse;
+    Trace(run, new TraceEntry { Kind = TraceKind.Waiting, Summary = $"It waits for {on}." });
+    AgentTaskParking.Park(run.Task, JsonSerializer.Serialize(run), on, proposal, question);
+    run.Status = AgentTaskStatus.Waiting;
+  }
+
+  /// Stuck work that turns to a person does so here, once the turn under way has been answered.
+  internal static bool StuckParks(AgentRun run) {
+    var problem = run.StuckAsk;
+    run.StuckAsk = "";
+    if (problem == "" || run.Status != AgentTaskStatus.Working) { return false; }
+    var whom = PersonToAsk(run);
+    if (whom == null) { End(run, AgentTaskStatus.Failed, "It could not finish: " + problem); return true; }
+    var question = AskAgentQuestion(new HelpRecord {
+      Agent = run.Agent, Task = run.Task, Requester = run.Person, Why = HelpReason.Stuck,
+      Question = "I am stuck on this piece of work: what I tried was refused. What should I do?",
+      Context = "What I was asked to do:\n" + JobOf(run) + "\n\nWhat went wrong last:\n" + problem, AskedThrough = WorkAbove.ThroughWhom(run),
+    }, whom!.Value);
+    var name = PrincipalNameOf(whom!.Value);
+    Trace(run, new TraceEntry { Kind = TraceKind.AskedForHelp, Help = question, Summary = $"It asked {name} for help because it was stuck." });
+    Park(run, "", $"help from {name}", null, question);
+    return true;
+  }
+
+  /// A person's name, by their id.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static string PrincipalNameOf(Guid id) {
+    var p = Principal.FirstOrDefault(x => x.Id == id);
+    return p == null ? "a person" : NameOfPrincipal(p!);
+  }
+
+  /// What the model said as it asked for its tools this turn — why it wants what it proposes.
+  internal static string LastWords(AgentRun run) {
+    var words = "";
+    if (run.Messages.Count == 0) { return words; }
+    var last = run.Messages[run.Messages.Count - 1];
+    if (last.Role != "assistant") { return words; }
+    foreach (var block in last.Content) { if (block.Kind == LlmBlockKind.Text) { words = words + (block.Text ?? ""); } }
+    return words.Trim();
+  }
+
+  /// What the work had looked at before it proposed: each tool it ran, with what came back — the last eight.
+  internal static string EvidenceOf(AgentRun run) {
+    List<ProposalEvidence> seen = [];
+    var names = new Dictionary<string, string>();
+    foreach (var message in run.Messages) {
+      foreach (var block in message.Content) {
+        if (block.Kind == LlmBlockKind.ToolUse) { names[block.ToolUseId ?? ""] = ToolLabel(run, block.ToolName ?? ""); }
+        if (block.Kind == LlmBlockKind.ToolResult && !block.IsError && names.ContainsKey(block.ToolUseId ?? "") && names[block.ToolUseId ?? ""] != "") {
+          seen.Add(new ProposalEvidence { Tool = names[block.ToolUseId ?? ""], Said = Clipped(PlainText(block.ResultJson ?? ""), 600) });
+        }
+      }
+    }
+    foreach (var block in run.Answered) {
+      if (!block.IsError && names.ContainsKey(block.ToolUseId ?? "") && names[block.ToolUseId ?? ""] != "") {
+        seen.Add(new ProposalEvidence { Tool = names[block.ToolUseId ?? ""], Said = Clipped(PlainText(block.ResultJson ?? ""), 600) });
+      }
+    }
+    while (seen.Count > 8) { seen.RemoveAt(0); }
+    return JsonSerializer.Serialize(seen);
+  }
+
+  /// One of the work's tools as a person reads it — the action's own label, "Weigh the crate". "": not one of the
+  /// app's actions (the hand-back, a consult, a question).
+  internal static string ToolLabel(AgentRun run, string name) {
+    foreach (var t in run.Tools) {
+      if (t.Name == name && t.Action != "") {
+        var info = Actions.Find(t.Action);
+        return info == null || info!.Label == "" ? Words(BareName(t.Action)) : info!.Label;
+      }
+    }
+    return "";
+  }
+
+  /// A JSON string as its text; anything else as it stands.
+  internal static string PlainText(string json) {
+    if (json.StartsWith("\"") && json.EndsWith("\"") && json.Length >= 2) {
+      return json.Substring(1, json.Length - 2).Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\u0027", "'");
+    }
+    return json;
+  }
+
+  /// Answer the tools of the turn under way, one by one. False: the work stopped on a person part-way; what is left
+  /// stays where it is, for when it goes on.
+  internal static bool FinishTurn(AgentRun run, SkillBase skill) {
+    // Each tool is the pass of this loop with its place in the turn: work that goes on part-way through a turn passes
+    // the tools already answered, so whatever a tool records in a run keeps its place.
+    for (var place = 0; run.Pending.Count > 0 && run.Status == AgentTaskStatus.Working; place++) {
+      if (place < run.Answered.Count) { continue; }
+      // Work it hands on: every piece asked for together goes out together, and the turn waits for all of them.
+      if (WorkAbove.IsHandOn(run, run.Pending[0])) {
+        if (!WorkAbove.HandWorkOn(run)) { return false; }
+        Checkpoint(run);
+        continue;
+      }
+      var back = RunTool(run, skill, run.Pending[0]);
+      if (run.Status == AgentTaskStatus.Waiting) { return false; }
+      run.Pending.RemoveAt(0);
+      run.Answered.Add(back);
+      // Each tool's answer is kept as it comes: it never runs again for this tool call.
+      Checkpoint(run);
+    }
+    ToolsAnswered(run, run.Answered);
+    run.Answered = [];
+    run.Pending = [];
+    return !StuckParks(run);
+  }
+}

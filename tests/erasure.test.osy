@@ -44,7 +44,7 @@ void the_chain_verifies_after_what_a_piece_of_work_said_is_erased() {
     Assert.Equal("Inspector was given grade crate: Crate A-2.", TraceEvent.Single(e => e.Task.Id == task && e.Seq == 1).Summary);
     Assert.Equal(2200, receipt.SpentMicros);
     // And the chain checks: it holds each content's hash, not the content.
-    var check = VerifyTrace(receipt);
+    var check = receipt.VerifyTrace();
     Assert.True(check.Intact);
     Assert.Equal(9, check.Lines);
     Assert.Equal(0, check.Erased);
@@ -85,7 +85,7 @@ void the_chain_verifies_after_the_person_is_taken_off_the_work() {
     Assert.Equal(600, TraceEvent.Single(e => e.Task.Id == task && e.Seq == 2).CostMicros);
     Assert.Equal("Packhouse.Weigh", TraceEvent.Single(e => e.Task.Id == task && e.Seq == 3).Tool);
     // The chain checks, and says how many lines no longer say what they said.
-    var check = VerifyTrace(receipt);
+    var check = receipt.VerifyTrace();
     Assert.True(check.Intact);
     Assert.Equal(9, check.Lines);
     Assert.Equal(9, check.Erased);
@@ -108,47 +108,47 @@ void a_changed_line_is_still_found_after_an_erasure() {
   }
   runas (Omar) {
     var receipt = AgentTask.Single(t => t.Id == task);
-    Assert.True(CheckChain(TraceOf(receipt)).Intact);
+    Assert.True(AgentTask.CheckChain(TraceEvent.ChainOf(receipt)).Intact);
 
     // What a call cost, turned down.
-    var lines = TraceOf(receipt);
+    var lines = TraceEvent.ChainOf(receipt);
     lines[1].CostMicros = 6;
-    var cheaper = CheckChain(lines);
+    var cheaper = AgentTask.CheckChain(lines);
     Assert.False(cheaper.Intact);
     Assert.Equal(2, cheaper.BrokenAt);
     Assert.Equal("Line 2 is not as it was written.", cheaper.Problem);
 
     // Which tool ran, swapped.
-    lines = TraceOf(receipt);
+    lines = TraceEvent.ChainOf(receipt);
     lines[2].Tool = "Packhouse.CondemnCrate";
-    Assert.Equal(3, CheckChain(lines).BrokenAt);
+    Assert.Equal(3, AgentTask.CheckChain(lines).BrokenAt);
 
     // A sentence written where an erased one was.
-    lines = TraceOf(receipt);
+    lines = TraceEvent.ChainOf(receipt);
     lines[3].Summary = "Weigh was never asked for.";
-    var written = CheckChain(lines);
+    var written = AgentTask.CheckChain(lines);
     Assert.Equal(4, written.BrokenAt);
     Assert.Equal("Line 4 was erased, and something was written in its place.", written.Problem);
 
     // An erased line passed off as never erased.
-    lines = TraceOf(receipt);
+    lines = TraceEvent.ChainOf(receipt);
     lines[3].Erased = false;
-    Assert.Equal(4, CheckChain(lines).BrokenAt);
+    Assert.Equal(4, AgentTask.CheckChain(lines).BrokenAt);
 
     // Content put back that is not what was there.
-    lines = TraceOf(receipt);
+    lines = TraceEvent.ChainOf(receipt);
     lines[2].Payload = "{\"crate\":\"another\"}";
-    var swapped = CheckChain(lines);
+    var swapped = AgentTask.CheckChain(lines);
     Assert.Equal(3, swapped.BrokenAt);
     Assert.Equal("The content of line 3 is not what was written.", swapped.Problem);
 
     // A line taken out, and the last line replaced by one with a hash of its own making.
-    lines = TraceOf(receipt);
+    lines = TraceEvent.ChainOf(receipt);
     lines.RemoveAt(5);
-    Assert.Equal("Line 6 is missing.", CheckChain(lines).Problem);
-    lines = TraceOf(receipt);
+    Assert.Equal("Line 6 is missing.", AgentTask.CheckChain(lines).Problem);
+    lines = TraceEvent.ChainOf(receipt);
     lines[8].Hash = Crypto.Sha256Hex("made up");
-    Assert.Equal(9, CheckChain(lines).BrokenAt);
+    Assert.Equal(9, AgentTask.CheckChain(lines).BrokenAt);
   }
 }
 
@@ -158,11 +158,11 @@ void a_line_that_was_not_erased_cannot_be_passed_off_as_erased() {
   runas (Ada) { task = Graded("A-2"); }
   runas (Omar) {
     // Positive control: untouched, it checks.
-    var lines = TraceOf(AgentTask.Single(t => t.Id == task));
-    Assert.True(CheckChain(lines).Intact);
+    var lines = TraceEvent.ChainOf(AgentTask.Single(t => t.Id == task));
+    Assert.True(AgentTask.CheckChain(lines).Intact);
     // Marked erased with its sentence still there: found.
     lines[0].Erased = true;
-    var marked = CheckChain(lines);
+    var marked = AgentTask.CheckChain(lines);
     Assert.Equal(1, marked.BrokenAt);
     Assert.Equal("Line 1 was erased, and something was written in its place.", marked.Problem);
   }
@@ -197,7 +197,7 @@ void what_was_asked_of_a_stronger_model_goes_with_the_content() {
     // That help was asked for, of whom, and what it cost stays.
     Assert.Equal("Strong", help.AskedModel);
     Assert.Equal(4500, help.CostMicros);
-    Assert.True(VerifyTrace(AgentTask.Single(t => t.Id == task)).Intact);
+    Assert.True(AgentTask.Single(t => t.Id == task).VerifyTrace().Intact);
   }
 }
 
@@ -229,7 +229,7 @@ void only_whoever_the_app_names_erases_and_only_through_the_kit() {
   runas (Omar) {
     // Nothing went: every refusal above left the record as it was written.
     Assert.Equal(9, TraceEvent.Count(e => e.Task.Id == task && e.Payload != null && e.Payload != ""));
-    var check = VerifyTrace(AgentTask.Single(t => t.Id == task));
+    var check = AgentTask.Single(t => t.Id == task).VerifyTrace();
     Assert.True(check.Intact);
     Assert.Equal(0, check.Erased);
   }
@@ -253,6 +253,6 @@ void work_whose_time_is_up_is_deleted_whole_and_other_work_is_untouched() {
     // Ben's work is all there, with its content, and checks.
     Assert.Equal(9, TraceEvent.Count(e => e.Task.Id == bens));
     Assert.Equal(9, TraceEvent.Count(e => e.Task.Id == bens && e.Payload != null && e.Payload != ""));
-    Assert.True(VerifyTrace(AgentTask.Single(t => t.Id == bens)).Intact);
+    Assert.True(AgentTask.Single(t => t.Id == bens).VerifyTrace().Intact);
   }
 }

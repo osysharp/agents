@@ -1,0 +1,398 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+public static partial class AgentLoop {
+  /// The tools' answers go back to the model as one message.
+  internal static void ToolsAnswered(AgentRun run, List<LlmContentBlock> results) {
+    if (results.Count == 0) { return; }
+    // The files the tools handed back follow their answers, each introduced by its name (`ToolAnswer`).
+    if (run.Status == AgentTaskStatus.Working) { foreach (var file in run.Shown) { results.Add(file); } }
+    run.Shown = [];
+    // Advice that came while they ran follows the answers, in the same message: a tool's answer comes first.
+    if (run.Advice != "" && run.Status == AgentTaskStatus.Working) {
+      results.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = run.Advice });
+    }
+    run.Advice = "";
+    // …and what work it handed outside handed back meanwhile, as data, last.
+    if ((run.Outside.Count > 0 || run.Arrived.Count > 0) && run.Status == AgentTaskStatus.Working) {
+      var came = TakeArrivals(run);
+      if (came != "") { results.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = came }); }
+    }
+    run.Messages.Add(new LlmMessage { Role = "user", Content = results });
+  }
+
+  /// A step failed. Past `StuckAfter` in a row the work is stuck: it consults once, when it has somebody to consult,
+  /// and fails the next time.
+  internal static void Missed(AgentRun run, string problem) {
+    run.Failures = run.Failures + 1;
+    run.LastProblem = problem;
+    if (run.Failures < run.StuckAfter) { return; }
+    if (run.Consults != "" && !run.ConsultedWhenStuck) {
+      run.ConsultedWhenStuck = true;
+      run.Failures = 0;
+      var help = Consulted(run, HelpReason.Stuck,
+        "I am stuck on this piece of work: what I tried was refused. What should I do differently?",
+        "What I was asked to do:\n" + JobOf(run) + "\n\nWhat went wrong last:\n" + problem);
+      if (help.Came()) { run.Advice = "Advice from a more capable model, asked because the last attempts failed:\n" + help.Answer; }
+      return;
+    }
+    // The next rung: a person, once — asked when the turn under way has been answered.
+    if (run.PeopleWhenStuck && !run.AskedPersonWhenStuck) {
+      run.AskedPersonWhenStuck = true;
+      run.Failures = 0;
+      run.StuckAsk = problem;
+      return;
+    }
+    End(run, AgentTaskStatus.Failed, "It could not finish: " + problem);
+  }
+
+  /// What the work is, as the model was told it: the job, and what it was given.
+  internal static string JobOf(AgentRun run) {
+    var job = "";
+    foreach (var segment in run.System) { job = job + segment.Content + "\n"; }
+    foreach (var message in run.Messages) {
+      if (message.Role == "user") {
+        foreach (var block in message.Content) { if (block.Kind == LlmBlockKind.Text) { return job + "\n" + (block.Text ?? ""); } }
+      }
+    }
+    return job;
+  }
+
+  /// Consult the model the agent names, during this piece of work: charged to it, held to its limits, on its record.
+  internal static HelpAnswer Consulted(AgentRun run, HelpReason why, string question, string context) {
+    var help = AskModel(run.Agent, run.Consults, why, question, context, run.Task, run.Person, run.Scopes, run.Limits, run.Key);
+    run.SpentMicros = run.SpentMicros + help.CostMicros;
+    var reason = why == HelpReason.Stuck ? "it was stuck" : why == HelpReason.LowConfidence ? "it was not sure" : "it chose to";
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.AskedForHelp, Help = help.Help, Model = help.Model, Call = help.Call, CostMicros = help.CostMicros,
+      Summary = help.Came()
+        ? $"It asked {run.Consults} for help because {reason}; the advice cost ${Dollars(help.CostMicros)}."
+        : $"It asked {run.Consults} for help because {reason}, and got none: {Clipped(help.Answer, 300)}",
+      PayloadJson = JsonSerializer.Serialize(question),
+    });
+    if (help.CostMicros > 0) { AgentTask.Settle(run.Task, new AgentTaskUse { Micros = help.CostMicros, ModelCalls = 1 }); }
+    return help;
+  }
+
+  /// End the work: the last line of its record, and its receipt closed.
+  internal static void End(AgentRun run, AgentTaskStatus status, string outcome) {
+    if (run.Status != AgentTaskStatus.Working) { return; }
+    run.Status = status;
+    if (status != AgentTaskStatus.Done) { run.Problem = outcome; }
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.Ended, Summary = $"{status.Label}. {outcome}",
+      PayloadJson = status == AgentTaskStatus.Done ? run.ResultJson : null,
+    });
+    AgentTask.Close(run.Task, status, outcome, status == AgentTaskStatus.Done ? run.ResultJson : null, run.Attempt >= run.MaxAttempts,
+                   run.Parent == null ? "" : ToolCountOf(run));
+    // Whoever waits for this work — a workflow that gave it — is let go.
+    AgentWorkWait.Release(run.Task);
+    // Work it handed on that is still going is called off; the work that handed THIS on hears that it has ended.
+    WorkAbove.HasEnded(run, status, outcome);
+  }
+
+  internal static void Trace(AgentRun run, TraceEntry entry) { TraceEvent.Chain(run.Root, run.Task, entry); }
+
+  internal static string Ordinal(int n) { return n == 2 ? "second" : n == 3 ? "third" : n == 4 ? "fourth" : n.ToString() + "th"; }
+
+  /// The next turn's request — or null when there is none: the work was called off, its turns ran out, or a guard of
+  /// the app's kept the request from the model. The work has then ended.
+  internal static TurnAsk? NextAsk(AgentRun run, SkillBase skill) {
+    if (!NextTurn(run)) { return null; }
+    var needs = NeedsOf(run, skill);
+    var request = RequestOf(run, needs);
+    var refused = GuardVerdict.BeforeModel(run, request);
+    if (refused != null) { End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + refused!.Why); return null; }
+    return new TurnAsk { Request = request, Call = CallOf(run, needs) };
+  }
+
+  /// Ask the model. Awaited where it is called it is the plain call; kept, it is in flight beside its caller — how
+  /// several pieces of handed-on work have their models answering at once. It writes nothing of the work's: what came
+  /// back is handed to `Took`.
+  internal static async Task<TurnAnswer> AskTheModel(TurnAsk ask) {
+    var answer = new TurnAnswer();
+    try {
+      answer.Result = await Llm.Complete(ask.Request, ask.Call);
+    } catch (LlmBudgetExceeded e) {
+      answer.Refusal = "Its money ran out: " + e.Message;
+      answer.RefusedAs = AgentTaskStatus.Stopped;
+      answer.SpentScope = e.Scope;
+      answer.SpentSubject = e.Subject;
+    } catch (LlmRefused e) {
+      answer.Refusal = "No model would take it: " + e.Message;
+    } catch (ExternalServiceException e) {
+      answer.Refusal = "The model could not be reached: " + e.Message;
+    } catch (Exception e) when (e.Type == "PolicyRefused") {
+      // The organization's policy, as the call left — a web tool it forbids since the work started. Nothing was sent.
+      answer.Refusal = "Your organization's policy refused the call: " + e.Message;
+    } catch (Exception e) when (e.Type == "ArgumentException" || e.Type == "ValidationException") {
+      // ⭐ REFUSED BEFORE SENDING: the LLM kit's or the provider's own check of what the request holds (a block the
+      // provider would not take back, a request not of its shape). Nothing was sent; the work ends `Failed` with the
+      // reason, and the refusal never escapes the loop. The same catch is in `StreamWork` and `AgentConversation.AskWhileDrafting`.
+      answer.Refusal = "The call was refused before it was sent: " + e.Message;
+    }
+    return answer;
+  }
+
+  /// Take what the model answered: its message and its cost join the work, and the tools it asked for are run. False:
+  /// the work does not go on to another turn now — it has ended, or it stopped on a person or on work it handed on.
+  internal static bool Took(AgentRun run, SkillBase skill, TurnAnswer answer) {
+    if (answer.Result == null) {
+      // The limit that ran out was a piece of work's above this one: everything under THAT is spent with it.
+      WorkAbove.SpentAbove(run, answer);
+      End(run, answer.RefusedAs, answer.Refusal);
+      return false;
+    }
+    var result = answer.Result!;
+    var dropped = GuardVerdict.AfterModel(run, result.Response);
+    if (dropped != null) {
+      // The call was made and is paid for; what it answered is not kept or acted on.
+      run.SpentMicros = run.SpentMicros + result.CostMicros;
+      AgentTask.Settle(run.Task, new AgentTaskUse { Micros = result.CostMicros, ModelCalls = 1, Turns = 1 });
+      End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + dropped!.Why);
+      return false;
+    }
+    Answered(run, result.Response, result.Model, result.RouteRule, result.Call, result.CostMicros, result.Attempts);
+    if (run.Wrapping) { TookLastWords(run, result.Response); return false; }
+    var asked = AskedFor(result.Response);
+    if (asked.Count == 0) {
+      // Work it handed outside is still out: ending the turn is how the work waits for it — except a conversation's
+      // turn, which ends: the work outside stays with the conversation, and its end starts the next turn.
+      if (run.Outside.Count > 0 && run.Conversation == null) {
+        var goesOn = WaitsOnOutside(run);
+        if (goesOn) { Checkpoint(run); }
+        return goesOn;
+      }
+      if (run.Outside.Count > 0 && ToldWhatCameMeanwhile(run)) { Checkpoint(run); return true; }
+      AnsweredInWords(run, result.Response);
+      if (StuckParks(run)) { return false; }
+      if (run.Status == AgentTaskStatus.Working) { Checkpoint(run); }
+      return run.Status == AgentTaskStatus.Working;
+    }
+    if (CalledOffMeanwhile(run)) { return false; }
+    run.Pending = asked;
+    run.Answered = [];
+    // What the model answered is kept before any tool it asked for runs: work that goes on from here never asks it again.
+    Checkpoint(run);
+    if (!FinishTurn(run, skill)) { return false; }
+    return run.Status == AgentTaskStatus.Working;
+  }
+
+  /// A conversation's turn the model ends in words while work it handed outside is out: what came back meanwhile is told
+  /// first, and the turn goes on (true); otherwise the turn ends as the model ended it.
+  internal static bool ToldWhatCameMeanwhile(AgentRun run) {
+    var came = TakeArrivals(run);
+    if (came == "") { return false; }
+    run.Messages.Add(UserSays(came));
+    return true;
+  }
+
+  /// ⭐ KEEP WHERE THE WORK STANDS — in a workflow's run, after every answer of the model and every tool it asked for. A
+  /// run that dies part-way is run again by the engine, and the work goes on from here: nothing the model answered is
+  /// asked again, and no tool that answered runs twice. Outside a run nothing would go on from it, and nothing is kept.
+  internal static void Checkpoint(AgentRun run) {
+    if (!Workflow.InRun || run.Status != AgentTaskStatus.Working) { return; }
+    AgentTaskParking.Checkpoint(run.Task, JsonSerializer.Serialize(run), run.Turn);
+  }
+
+  /// The work goes on from its checkpoint, after the run that was doing it stopped part-way: the record says so. False:
+  /// it has stopped at this same point `MostResumes` times before, and it has failed instead — whatever stops it there
+  /// would stop it again, and every start would pay for what it asks again.
+  internal static bool ResumedFrom(AgentRun run) {
+    var times = AgentTaskParking.NoteResumedFrom(run.Task);
+    if (times > MostResumes) {
+      End(run, AgentTaskStatus.Failed, $"It stopped part-way at the same point {MostResumes + 1} times, and is not started again.");
+      return false;
+    }
+    var left = run.Pending.Count;
+    Trace(run, new TraceEntry { Kind = TraceKind.Resumed,
+      Summary = $"It went on from where it stood after turn {run.Turn}: the run doing it had stopped part-way."
+              + (left == 0 ? "" : left == 1 ? " One tool of that turn was still to answer." : $" {left} tools of that turn were still to answer.") });
+    return true;
+  }
+
+  /// ⭐ DO THE WORK, turn by turn, until it ends. Every way out is a status on the receipt — a model that fails, money
+  /// or turns that run out, a result that never fits — never an exception the caller has to tell apart.
+  internal static void DriveWork(AgentRun run, SkillBase skill) {
+    // Work that goes on after a wait first answers the rest of the turn it stopped in.
+    if (run.Pending.Count > 0 || run.Answered.Count > 0) {
+      if (!FinishTurn(run, skill)) { return; }
+    }
+    // Each turn is the pass of this loop with its number: work that goes on from a checkpoint passes the turns it has
+    // taken, so each model call keeps its place among the steps its run records.
+    for (var pass = 0; run.Status == AgentTaskStatus.Working; pass++) {
+      if (pass < run.Turn) { continue; }
+      var ask = NextAsk(run, skill);
+      if (ask == null) { return; }
+      var answer = run.Conversation == null ? await AskTheModel(ask!) : await AgentConversation.AskWhileDrafting(run, ask!);
+      if (!Took(run, skill, answer)) { return; }
+    }
+  }
+
+  /// ⭐ A STREAMED ANSWER'S CLOSING EVENT: its counts, and — from a provider that hands it (`MessageComplete.Content`) — the
+  /// whole answer as it came, which is the model's next message as it stands: its thinking with its signature, its own
+  /// tools' calls and results, the sources its text cites. True: `response.Content` is that answer, and nothing built
+  /// from the events is added to it. False (a provider that hands none): the caller builds the message from the events.
+  ///
+  /// SECURITY-INVARIANT(agents-provider-blocks-go-back-only-in-the-models-turn): a block a provider made (one of its
+  /// kinds — thinking, its own tool's call or result — or carrying its JSON or citations) is accepted into the work's
+  /// conversation only in the model's (`assistant`) turn: from the provider's answer here and in `Answered`, and from the
+  /// app only in an `assistant` message of its brief, of a provider kind and shaped as one, each provider tool call under
+  /// an id of its own (`RequireAppBrief`, `MalformedProviderBlock`); the provider kit allows back only the types it makes.
+  /// Failure mode: a rebuilt answer drops a thinking block or a search result, and the next turn is refused by the provider
+  /// or answers without what it found; or a block lands in a user turn. It enforces the role and the kind, never that a
+  /// block is the provider's own (that is the provider's signature check). Guarded by tests/rounds.test.osy
+  /// `thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns`,
+  /// `a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts` and
+  /// `two_provider_calls_under_one_id_in_a_brief_are_refused_before_the_work_starts`.
+  internal static bool TookClosing(LlmResponse response, LlmStreamEvent e) {
+    response.StopReason = e.StopReason;
+    response.InputTokens = e.InputTokens;
+    response.OutputTokens = e.OutputTokens;
+    response.CacheReadTokens = e.CacheReadTokens;
+    response.CacheCreationTokens = e.CacheCreationTokens;
+    response.WebSearches = e.WebSearches;
+    response.WebFetches = e.WebFetches;
+    if (e.Content.Count == 0) { return false; }
+    response.Content = e.Content;
+    return true;
+  }
+
+  /// The same work, with the answer handed on as it arrives.
+  internal static stream<AgentSignal> StreamWork(AgentRun run, SkillBase skill) {
+    var needs = NeedsOf(run, skill);
+    while (NextTurn(run)) {
+      var response = new LlmResponse();
+      var model = "";
+      var rule = "";
+      Guid? call = null;
+      long cost = 0;
+      var served = false;
+      var text = "";
+      LlmContentBlock? building = null;
+      var refusal = "";
+      var refusedAs = AgentTaskStatus.Failed;
+      var whole = false;
+      var request = RequestOf(run, needs);
+      var kept = GuardVerdict.BeforeModel(run, request);
+      if (kept != null) { End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + kept!.Why); break; }
+      try {
+        foreach (var e in Llm.Stream(request, CallOf(run, needs))) {
+          if (e.Kind == LlmStreamEventKind.TextDelta) {
+            text = text + (e.Delta ?? "");
+            yield return new AgentSignal { Kind = AgentSignalKind.Text, Text = e.Delta ?? "" };
+          } else if (e.Kind == LlmStreamEventKind.ToolUseStart) {
+            if (text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); text = ""; }
+            building = new LlmContentBlock { Kind = LlmBlockKind.ToolUse, ToolUseId = e.ToolUseId, ToolName = e.ToolName, InputJson = "" };
+          } else if (e.Kind == LlmStreamEventKind.ToolInputDelta) {
+            if (building != null) { building!.InputJson = (building!.InputJson ?? "") + (e.InputDelta ?? ""); }
+          } else if (e.Kind == LlmStreamEventKind.ToolUseEnd) {
+            if (building != null) {
+              if ((building!.InputJson ?? "") == "") { building!.InputJson = "{}"; }
+              response.Content.Add(building!);
+              building = null;
+            }
+          } else if (e.Kind == LlmStreamEventKind.MessageComplete) {
+            whole = TookClosing(response, e);
+            model = e.Model;
+            rule = e.RouteRule;
+            call = e.Call;
+            cost = e.CostMicros;
+            served = true;
+          }
+        }
+      } catch (LlmBudgetExceeded e) {
+        refusal = "Its money ran out: " + e.Message;
+        refusedAs = AgentTaskStatus.Stopped;
+      } catch (LlmRefused e) {
+        refusal = "No model would take it: " + e.Message;
+      } catch (ExternalServiceException e) {
+        refusal = "The model could not be reached: " + e.Message;
+      } catch (Exception e) when (e.Type == "PolicyRefused") {
+        refusal = "Your organization's policy refused the call: " + e.Message;
+      } catch (Exception e) when (e.Type == "ArgumentException" || e.Type == "ValidationException") {
+        refusal = "The call was refused before it was sent: " + e.Message;
+      }
+      if (!served) {
+        End(run, refusedAs, refusal == "" ? "The model's answer ended without its closing event." : refusal);
+        break;
+      }
+      if (!whole && text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); }
+      // A streamed answer has been shown as it arrived; a guard here still keeps it from being acted on.
+      var dropped = GuardVerdict.AfterModel(run, response);
+      if (dropped != null) {
+        run.SpentMicros = run.SpentMicros + cost;
+        AgentTask.Settle(run.Task, new AgentTaskUse { Micros = cost, ModelCalls = 1, Turns = 1 });
+        End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + dropped!.Why);
+        break;
+      }
+      Answered(run, response, model, rule, call, cost, 1);
+      if (run.Wrapping) { TookLastWords(run, response); break; }
+      var asked = AskedFor(response);
+      if (asked.Count == 0) {
+        if (run.Outside.Count > 0 && run.Conversation == null) {
+          if (!WaitsOnOutside(run)) { break; }
+          continue;
+        }
+        if (run.Outside.Count > 0 && ToldWhatCameMeanwhile(run)) { continue; }
+        AnsweredInWords(run, response);
+        if (StuckParks(run)) { break; }
+        continue;
+      }
+      if (CalledOffMeanwhile(run)) { break; }
+      run.Pending = asked;
+      run.Answered = [];
+      while (run.Pending.Count > 0 && run.Status == AgentTaskStatus.Working) {
+        var ask = run.Pending[0];
+        if (WorkAbove.IsHandOn(run, ask)) {
+          yield return new AgentSignal { Kind = AgentSignalKind.ToolStarted, Tool = ask.ToolName ?? "" };
+          if (!WorkAbove.HandWorkOn(run)) { break; }
+          yield return new AgentSignal { Kind = AgentSignalKind.ToolFinished, Tool = ask.ToolName ?? "" };
+          continue;
+        }
+        var asking = ask.ToolName == ConsultTool || ask.ToolName == AskPersonTool;
+        yield return new AgentSignal { Kind = asking ? AgentSignalKind.AskedForHelp : AgentSignalKind.ToolStarted,
+                                       Tool = ask.ToolName ?? "", Text = ask.ToolName == ConsultTool ? run.Consults : "" };
+        var back = RunTool(run, skill, ask);
+        if (run.Status == AgentTaskStatus.Waiting) { break; }
+        run.Pending.RemoveAt(0);
+        run.Answered.Add(back);
+        if (!asking) { yield return new AgentSignal { Kind = AgentSignalKind.ToolFinished, Tool = ask.ToolName ?? "", Failed = back.IsError }; }
+      }
+      if (run.Status == AgentTaskStatus.Waiting) { break; }
+      ToolsAnswered(run, run.Answered);
+      run.Answered = [];
+      run.Pending = [];
+      if (StuckParks(run)) { break; }
+    }
+    if (run.Status == AgentTaskStatus.Waiting) { yield return new AgentSignal { Kind = AgentSignalKind.Waiting }; }
+    yield return new AgentSignal { Kind = AgentSignalKind.Done, Reply = ReplyOf(run) };
+  }
+
+  internal static string Clipped(string text, int max) { return text.Length <= max ? text : text.Substring(0, max); }
+
+  /// A class's own name, without its namespace.
+  public static string BareName(string fullName) {
+    var dot = fullName.LastIndexOf(".");
+    return dot < 0 ? fullName : fullName.Substring(dot + 1);
+  }
+
+  /// ⭐ WAIT FOR A PIECE OF WORK THAT IS WAITING ON A PERSON — in a workflow's body, or in anything it calls. The run
+  /// parks until the work has ended, however long the person takes, and answers how it ended.
+  ///
+  /// `Do` does this for you inside a workflow: `await agent.Do(skill, input)` there answers the finished work. From a
+  /// page or a plain function `Do` answers at once with `Status == Waiting`, and the end is heard as an event
+  /// (`AgentTaskFinished`, `AgentTaskFailed`, `AgentTaskStopped`).
+  internal static async Task<AgentTaskStatus> WorkEnds(Guid task) {
+    if (!Workflow.InRun) {
+      throw new AgentRefused("Only a workflow can wait for work that is waiting on a person. From a page or a plain function, hear "
+        + "`AgentTaskFinished` (or `AgentTaskFailed`, `AgentTaskStopped`) with `[On]`, or read the receipt when you look again.");
+    }
+    var id = AgentWorkWait.ForTask(task);
+    var wait = AgentWorkWait.Single(w => w.Id == id);
+    await Workflow.Run("agent-work", wait);
+    return AgentTask.ReceiptStatus(task);
+  }
+}

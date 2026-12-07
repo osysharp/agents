@@ -40,11 +40,11 @@ namespace Osysharp.Agents;
 
 using Osysharp.Identity;
 
-/// Who names the person accountable for an agent (`SponsorAgent`). Whoever supervises the agents, until the app
+/// Who names the person accountable for an agent (`AgentSeat.NameSponsor`). Whoever supervises the agents, until the app
 /// says otherwise: `policy SponsorsAgents => IsHeadOfDepartment;`.
 virtual policy SponsorsAgents => SupervisesAgents;
 
-/// Who pauses an agent and lets it work again (`PauseAgent`, `ResumeAgent`). Whoever supervises the agents, until
+/// Who pauses an agent and lets it work again (`AgentSeat.Pause`, `AgentSeat.Resume`). Whoever supervises the agents, until
 /// the app says otherwise: `policy PausesAgents => SupervisesAgents || IsOnCall;`.
 virtual policy PausesAgents => SupervisesAgents;
 
@@ -65,7 +65,7 @@ virtual policy ReadsAllAgentWork => SupervisesAgents || AuditsAgents;
 /// + r.Id.ToString()) && …);`. Figures, not words, exactly as `ReadsAllAgentWork`. Nobody, until the app says.
 virtual policy ReadsAgentWorkOf(string chargedTo) => false;
 
-/// ⭐ WHO CHARGES RECORDED WORK TO A SCOPE THEY NAME — `BeginAgentWork(…, chargedTo: ["product:" + p.Id])` while signed
+/// ⭐ WHO CHARGES RECORDED WORK TO A SCOPE THEY NAME — `RecordedWork.Begin(…, chargedTo: ["product:" + p.Id])` while signed
 /// in. A receipt's `ChargedTo` says who else reads it (`ReadsAgentWorkOf`) and which instructions it is sent, so a
 /// person charges work only where they could read it: whoever supervises the agents, and whoever reads the work
 /// charged to that scope, until the app says more — `policy ChargesAgentWorkTo(string scope) => scope.StartsWith("team:")
@@ -119,7 +119,7 @@ public entity AgentSeatChange {
 [Event("Agent paused, resumed or sponsored")]
 public sealed class AgentSeatChanged { public AgentSeatChange Change; }
 
-/// Write down a change to an agent's place, as whoever is signed in. Only `SponsorAgent`, `PauseAgent` and `ResumeAgent`
+/// Write down a change to an agent's place, as whoever is signed in. Only `AgentSeat.NameSponsor`, `AgentSeat.Pause` and `AgentSeat.Resume`
 /// call it: it is this package's own, and each of them has already asked who is calling.
 [Server, Authorize(IsAuthenticated)]
 internal void NoteSeatChange(string agent, AgentSeatChangeKind what, string why, Principal? sponsor) {
@@ -128,7 +128,7 @@ internal void NoteSeatChange(string agent, AgentSeatChangeKind what, string why,
   if (by == null || !(Security.Authorize(by!, SupervisesAgents) || Security.Authorize(by!, SponsorsAgents) || Security.Authorize(by!, PausesAgents))) {
     throw new AgentRefused("An agent's place is changed by whoever supervises, sponsors or pauses the agents.");
   }
-  var change = new AgentSeatChange { Agent = agent, What = what, By = by, Why = Clipped(why, 300), Sponsor = sponsor };
+  var change = new AgentSeatChange { Agent = agent, What = what, By = by, Why = AgentLoop.Clipped(why, 300), Sponsor = sponsor };
   Raise(new AgentSeatChanged { Change = change });
 }
 

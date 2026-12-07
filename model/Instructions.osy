@@ -256,7 +256,7 @@ public AgentInstruction ProposeAgentInstruction(InstructionDraft draft) {
   var made = new AgentInstruction {
     Agent = draft.Agent, Skill = draft.Skill, For = draft.For == null ? null : Principal.FirstOrDefault(p => p.Id == draft.For),
     OnScope = draft.OnScope.Trim(), Guidance = checkedDraft.Guidance, Why = checkedDraft.Why, ProposedBy = person,
-    DraftedBy = Clipped(draft.DraftedBy, 200), DrawnFrom = from.Count,
+    DraftedBy = AgentLoop.Clipped(draft.DraftedBy, 200), DrawnFrom = from.Count,
   };
   foreach (var c in from) { new AgentInstructionSource { Instruction = made, Correction = c }; }
   Raise(new AgentInstructionProposed { Instruction = made });
@@ -277,7 +277,7 @@ InstructionDraft CheckedDraft(InstructionDraft draft) {
   if (draft.Skill != "") {
     var held = false;
     foreach (var s in definition.Skills) { if (SkillNameOf(s) == draft.Skill) { held = true; } }
-    if (!held) { throw new ValidationException($"{BareName(draft.Agent)} does not hold the skill {BareName(draft.Skill)}."); }
+    if (!held) { throw new ValidationException($"{AgentLoop.BareName(draft.Agent)} does not hold the skill {AgentLoop.BareName(draft.Skill)}."); }
   }
   var guidance = draft.Guidance.Trim();
   var why = draft.Why.Trim();
@@ -286,10 +286,17 @@ InstructionDraft CheckedDraft(InstructionDraft draft) {
     throw new ValidationException($"An instruction is at most 600 characters, and this is {guidance.Length}. Say one thing; propose a second for the next.");
   }
   if (why == "") { throw new ValidationException("Say why: whoever reads it before it is made active decides from that."); }
+  // SECURITY-INVARIANT(agents-an-instruction-reads-as-it-is-sent): whoever makes an instruction active reads the words
+  // the agent is sent, whole; words holding a character that changes how they read (a right-to-left override, an
+  // invisible mark) are refused, on proposing and on changing them. Guarded by tests/teaching.test.osy
+  // `an_instruction_that_does_not_read_as_it_is_sent_is_refused`.
+  if (HidesHowItReads(guidance) || HidesHowItReads(why)) {
+    throw new ValidationException("These words hold characters that cannot be read on screen, so nobody could read what the agent would be sent. Write them plainly.");
+  }
   if (draft.OnScope.Trim() != "" && !draft.OnScope.Contains(":")) {
     throw new ValidationException("Work is charged to a kind and a subject: `\"team:\" + team.Id`.");
   }
-  return new InstructionDraft { Guidance = guidance, Why = Clipped(why, 2000) };
+  return new InstructionDraft { Guidance = guidance, Why = AgentLoop.Clipped(why, 2000) };
 }
 
 /// What an agent proposes itself, during a piece of work. Always `Proposed`, like anybody's.
@@ -347,7 +354,7 @@ internal Guid? ProposeFromRecurringCorrections(string agent, string kind) {
     if (!rights.Contains(c.Right)) { rights.Add(c.Right); }
   }
   var words = CheckedDraft(new InstructionDraft {
-    Agent = agent, Skill = skill, Guidance = Clipped(string.Join(" ", rights), 600),
+    Agent = agent, Skill = skill, Guidance = AgentLoop.Clipped(string.Join(" ", rights), 600),
     Why = $"{open.Count} corrections of the kind \"{kind}\" recurred and none had been drawn into an instruction. The latest said why: {open[open.Count - 1].Because}",
   });
   var made = new AgentInstruction { Agent = agent, Skill = skill, Guidance = words.Guidance, Why = words.Why, DrawnFrom = open.Count };
@@ -393,7 +400,7 @@ LlmContentBlock SuggestedInstruction(AgentRun run, string input, LlmContentBlock
     return back;
   }
   run.Suggested = run.Suggested + 1;
-  Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = SuggestTool, PayloadJson = input,
+  AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = SuggestTool, PayloadJson = input,
     Summary = "It suggested an instruction for itself. It is proposed: nothing it is told changes until a person makes it active." });
   back.ResultJson = JsonSerializer.Serialize("Proposed. A person will read it; nothing you are told changes unless they make it active. Carry on with the work as you were told.");
   return back;
@@ -430,14 +437,14 @@ public async Task<AgentInstruction> DraftAgentInstruction(List<AgentCorrection> 
   }
   var definition = Definition(agent);
   var setup = App.Setting<TeachingSetup>();
-  var asked = $"These are corrections people made of the work of an AI agent called {BareName(agent)}. {definition.Purpose}\n"
+  var asked = $"These are corrections people made of the work of an AI agent called {AgentLoop.BareName(agent)}. {definition.Purpose}\n"
     + "Write the ONE standing instruction that would have prevented them: a short rule addressed to the agent, general "
     + "enough to cover the next case and not only these, at most 600 characters, naming no person. Then the reason, in a sentence.";
   var call = new LlmCall { Kind = LlmTaskKind.Extract, Scopes = AgentScopes(agent), Limits = AgentLimitsOf(agent, definition), Purpose = "draft-instruction" };
   if (setup.DraftsWith != "") { call.Model = setup.DraftsWith; }
   var words = await Llm.Extract<InstructionWords>(text, asked, call);
   return ProposeAgentInstruction(new InstructionDraft {
-    Agent = agent, Skill = skill, For = forPerson, OnScope = onScope, Guidance = Clipped(words.Guidance.Trim(), 600), Why = words.Why,
+    Agent = agent, Skill = skill, For = forPerson, OnScope = onScope, Guidance = AgentLoop.Clipped(words.Guidance.Trim(), 600), Why = words.Why,
     From = from, DraftedBy = setup.DraftsWith == "" ? "a model" : setup.DraftsWith,
   });
 }
@@ -539,7 +546,7 @@ string? OverTheBound(AgentInstruction instruction, List<AgentInstruction> active
     count = count + 1;
     characters = characters + other.Guidance.Length;
   }
-  var bare = BareName(instruction.Agent);
+  var bare = AgentLoop.BareName(instruction.Agent);
   if (count > setup.MostInstructions) {
     return $"{bare} would be sent {count} instructions for this work, and a piece of work is sent at most {setup.MostInstructions}. Retire one it no longer needs first.";
   }
@@ -580,7 +587,7 @@ public AgentInstructionSet ActivateAgentInstruction(AgentInstruction instruction
   var set = new AgentInstructionSet {
     Agent = instruction.Agent, Number = InstructionSetOf(instruction.Agent) + 1, Change = InstructionChange.Activated,
     Instruction = instruction, Count = members.Count, Members = MembersOf(members), Hash = SetHashOf(members), By = person,
-    Why = Clipped(why.Trim(), 600),
+    Why = AgentLoop.Clipped(why.Trim(), 600),
   };
   Raise(new AgentInstructionsChanged { Set = set });
   return set;
@@ -596,7 +603,7 @@ public void RejectAgentInstruction(AgentInstruction instruction, string why) {
   instruction.State = InstructionState.Rejected;
   instruction.ReviewedBy = person;
   instruction.ReviewedAt = now;
-  instruction.RetiredWhy = Clipped(why.Trim(), 600);
+  instruction.RetiredWhy = AgentLoop.Clipped(why.Trim(), 600);
 }
 
 /// ⭐ TAKE AN INSTRUCTION OUT OF USE. Work the agent starts from now on is no longer sent it; work already under way
@@ -610,13 +617,13 @@ public AgentInstructionSet RetireAgentInstruction(AgentInstruction instruction, 
   instruction.State = InstructionState.Retired;
   instruction.RetiredBy = person;
   instruction.RetiredAt = now;
-  instruction.RetiredWhy = Clipped(why.Trim(), 600);
+  instruction.RetiredWhy = AgentLoop.Clipped(why.Trim(), 600);
   List<AgentInstruction> members = [];
   foreach (var a in ActiveOf(instruction.Agent)) { if (a.Id != instruction.Id) { members.Add(a); } }
   var set = new AgentInstructionSet {
     Agent = instruction.Agent, Number = InstructionSetOf(instruction.Agent) + 1, Change = InstructionChange.Retired,
     Instruction = instruction, Count = members.Count, Members = MembersOf(members), Hash = SetHashOf(members), By = person,
-    Why = Clipped(why.Trim(), 600),
+    Why = AgentLoop.Clipped(why.Trim(), 600),
   };
   Raise(new AgentInstructionsChanged { Set = set });
   return set;
@@ -635,7 +642,7 @@ public AgentInstructionSet RollBackAgentInstructions(string agent, int toSet, st
   var person = RequireTeacher("rolled back");
   RequireListed(agent);
   if (why.Trim() == "") { throw new ValidationException("Say why the agent is put back: the record keeps the reason."); }
-  var bare = BareName(agent);
+  var bare = AgentLoop.BareName(agent);
   List<string> then = [];
   if (toSet != 0) {
     var target = InstructionSetNumbered(agent, toSet);
@@ -643,7 +650,7 @@ public AgentInstructionSet RollBackAgentInstructions(string agent, int toSet, st
     foreach (var id in target!.Members.Split("\n")) { if (id != "") { then.Add(id); } }
   }
   var now = DateTime.UtcNow;
-  var reason = Clipped($"Put back to instruction set {toSet}: {why.Trim()}", 600);
+  var reason = AgentLoop.Clipped($"Put back to instruction set {toSet}: {why.Trim()}", 600);
   var changed = 0;
   List<AgentInstruction> members = [];
   foreach (var a in ActiveOf(agent)) {
@@ -675,7 +682,7 @@ public AgentInstructionSet RollBackAgentInstructions(string agent, int toSet, st
   if (changed == 0) { throw new AgentRefused($"{bare} is already told exactly what it was told in set {toSet}."); }
   var set = new AgentInstructionSet {
     Agent = agent, Number = InstructionSetOf(agent) + 1, Change = InstructionChange.RolledBack, RestoredFrom = toSet, Skill = skill,
-    Count = members.Count, Members = MembersOf(members), Hash = SetHashOf(members), By = person, Why = Clipped(why.Trim(), 600),
+    Count = members.Count, Members = MembersOf(members), Hash = SetHashOf(members), By = person, Why = AgentLoop.Clipped(why.Trim(), 600),
   };
   Raise(new AgentInstructionsChanged { Set = set });
   return set;
@@ -781,7 +788,7 @@ string TakeUpInstructions(AgentRun run) {
     else if (run.Told == "" || segment.Content != run.Told) { kits.Add(segment); }
     index = index + 1;
   }
-  if (told.Text != "") { kits.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.Shared, Name = KitToldPart() }); }
+  if (told.Text != "") { kits.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.Shared, Name = AgentContextPart.KitToldPart() }); }
   List<LlmSystemSegment> system = [];
   foreach (var segment in kits) { system.Add(segment); }
   foreach (var segment in apps) { system.Add(segment); }
@@ -833,7 +840,7 @@ public RanWith InstructionsOf(AgentTask task) {
     if (i.For != null && (task.Requester == null || i.For!.Id != task.Requester!.Id)) { continue; }
     if (!sent.Contains(i.Id.ToString())) { ran.NotYet.Add(i); }
   }
-  var bare = BareName(task.Agent);
+  var bare = AgentLoop.BareName(task.Agent);
   var words = ran.Set == 0 && sent.Count == 0 ? $"It ran before anybody had taught {bare} anything."
             : sent.Count == 0 ? $"It ran under instruction set {ran.Set}, none of which was for this work."
             : $"It ran under instruction set {ran.Set}, sent {sent.Count} instruction{(sent.Count == 1 ? "" : "s")}.";
@@ -906,18 +913,18 @@ public void EraseAgentInstruction(AgentInstruction instruction, string why) {
   if (instruction.State == InstructionState.Active) {
     instruction.State = InstructionState.Retired;
     instruction.RetiredAt = now;
-    instruction.RetiredWhy = Clipped("Erased: " + why.Trim(), 600);
+    instruction.RetiredWhy = AgentLoop.Clipped("Erased: " + why.Trim(), 600);
     List<AgentInstruction> members = [];
     foreach (var a in ActiveOf(instruction.Agent)) { if (a.Id != instruction.Id) { members.Add(a); } }
     var set = new AgentInstructionSet {
       Agent = instruction.Agent, Number = InstructionSetOf(instruction.Agent) + 1, Change = InstructionChange.Erased,
       Instruction = instruction, Count = members.Count, Members = MembersOf(members), Hash = SetHashOf(members),
-      Why = Clipped(why.Trim(), 600),
+      Why = AgentLoop.Clipped(why.Trim(), 600),
     };
     Raise(new AgentInstructionsChanged { Set = set });
   }
-  instruction.Guidance = ErasedSummary();
-  instruction.Why = ErasedSummary();
+  instruction.Guidance = AgentTask.ErasedSummary();
+  instruction.Why = AgentTask.ErasedSummary();
   instruction.For = null;
   instruction.ProposedBy = null;
   instruction.ErasedAt = now;
@@ -933,13 +940,13 @@ public void WithholdAgentInstruction(AgentInstruction instruction, string why) {
   if (instruction.State != InstructionState.Active) { return; }
   instruction.State = InstructionState.Retired;
   instruction.RetiredAt = DateTime.UtcNow;
-  instruction.RetiredWhy = Clipped("Withheld: " + why.Trim(), 600);
+  instruction.RetiredWhy = AgentLoop.Clipped("Withheld: " + why.Trim(), 600);
   List<AgentInstruction> members = [];
   foreach (var a in ActiveOf(instruction.Agent)) { if (a.Id != instruction.Id) { members.Add(a); } }
   var set = new AgentInstructionSet {
     Agent = instruction.Agent, Number = InstructionSetOf(instruction.Agent) + 1, Change = InstructionChange.Withheld,
     Instruction = instruction, Count = members.Count, Members = MembersOf(members), Hash = SetHashOf(members),
-    Why = Clipped(why.Trim(), 600),
+    Why = AgentLoop.Clipped(why.Trim(), 600),
   };
   Raise(new AgentInstructionsChanged { Set = set });
 }

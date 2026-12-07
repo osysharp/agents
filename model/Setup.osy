@@ -40,7 +40,7 @@ public class AgentsSetup {
   /// changes the app's data, sends, spends or reaches outside in another way than sending or spending
   /// (`ReachesOutAtLeast` covers neither a send nor a spend: those have their own) runs. `Alone` (the kit's default)
   /// adds nothing; `Propose` makes such a tool proposed first, whatever an agent's `May` says — unless a person gives
-  /// a standing rule for it (`AllowAlone`); to stop that, lock `StandingRules` off or use `ProposeEveryTime`;
+  /// a standing rule for it (`AgentStandingRule.AllowAlone`); to stop that, lock `StandingRules` off or use `ProposeEveryTime`;
   /// `ProposeEveryTime` and `Never` as their names say. A tool whose effects the compiler could not all see meets the
   /// strictest of the four. An agent's own `May` can be stricter than the floor, never looser. Locked by an
   /// organization, the value read is the organization's, whatever the app assigns.
@@ -48,17 +48,17 @@ public class AgentsSetup {
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Oversight before an agent sends", Area = OrgPolicyArea.Agents)] public Leave SendsAtLeast = Leave.Alone;
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Oversight before an agent spends", Area = OrgPolicyArea.Agents)] public Leave SpendsAtLeast = Leave.Alone;
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Oversight before an agent reaches out", Area = OrgPolicyArea.Agents)] public Leave ReachesOutAtLeast = Leave.Alone;
-  /// Whether anybody may say "from now on, alone" (`AllowAlone`). Off: a standing rule is refused, and the rules
+  /// Whether anybody may say "from now on, alone" (`AgentStandingRule.AllowAlone`). Off: a standing rule is refused, and the rules
   /// that already stand are not read by the gate (they are kept, and count again if it is turned back on).
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Standing rules allowed for agents", Area = OrgPolicyArea.Agents)] public bool StandingRules = true;
   /// The app's own checks on every piece of work — see `AgentGuard`. Asked in this order.
   public List<AgentGuard> Guards = [];
   /// How long work that says it is under way may write nothing on its record before it counts as abandoned — the
-  /// process that was doing it is gone (`WasAbandoned`, `CloseAbandonedAgentWork`). Longer than the slowest tool an
+  /// process that was doing it is gone (`AgentTask.WasAbandoned`, `AgentWorkWatch.CloseAbandoned`). Longer than the slowest tool an
   /// agent runs. Zero: never.
   public TimeSpan AbandonedAfter = TimeSpan.FromMinutes(30);
   /// How often the kit's own clock looks for work that was abandoned, and closes it — the clock starts with the
-  /// first piece of work. Zero: never; the app closes it itself (`CloseAbandonedAgentWork`), or nothing does.
+  /// first piece of work. Zero: never; the app closes it itself (`AgentWorkWatch.CloseAbandoned`), or nothing does.
   public TimeSpan AbandonedCheckEvery = TimeSpan.FromMinutes(10);
   /// The hosts work is handed outside to, as the app authenticates them (Outside.osy): which host a request comes
   /// from, and whether it may take a delegation. Nobody, until the app derives its own.
@@ -73,6 +73,11 @@ public class AgentLimits {
   public decimal? PerTask;
   /// The most the agent may spend in a day (UTC), in US dollars. Null: no limit of its own.
   public decimal? Daily;
+  /// ⭐ THE MOST TOOL CALLS ONE CONVERSATION TURN MAKES (`Ask`, `Stream`, a turn of `Converse`): a turn is one piece of
+  /// work, offered every tool the agent's skills hold, and its calls are counted together. 0: the largest
+  /// `StopWhen.MostToolCalls` among the skills that set one — and none when no skill sets one. Each tool is held, too,
+  /// to the strictest `StopWhen.PerTool` any of its skills sets on it.
+  public int MostToolCalls = 0;
 }
 
 /// What a skill needs of the model that does it — what the app's router decides from.
@@ -129,15 +134,28 @@ public class StopWhen {
   public int ClearResultsPast = 60000;
 }
 
-/// The most times one tool is called in one piece of work — `StopWhen.PerTool`.
+/// The most times one tool is called in one piece of work — `StopWhen.PerTool`: one of the skill's actions, or one of
+/// the provider's own web tools (`ToolCallLimit.Of(LlmServerToolKind.WebSearch, 2)`), counted by the uses the provider
+/// reports.
 public class ToolCallLimit {
-  /// The tool: one of the skill's actions, `Actions.Of(ReadPage)`.
-  public ActionInfo Tool;
-  /// The most calls. A call past it does not run.
+  /// The tool: one of the skill's actions, `Actions.Of(ReadPage)`. Null: the provider's tool `WebTool` names.
+  public ActionInfo? Tool;
+  /// The provider's own web tool it holds, when `Tool` is null.
+  public LlmServerToolKind? WebTool;
+  /// The most calls. A call past it does not run; a web tool is offered for no more uses than are left.
   public int Most = 1;
 
   public static ToolCallLimit Of(ActionInfo tool, int most) { return new ToolCallLimit { Tool = tool, Most = most }; }
+  public static ToolCallLimit Of(LlmServerToolKind tool, int most) { return new ToolCallLimit { WebTool = tool, Most = most }; }
 }
+
+/// What a per-tool limit counts by: the action's full name, or the provider's tool as `provider:WebSearch`.
+string CountedAs(ToolCallLimit cap) {
+  if (cap.Tool != null) { return cap.Tool!.Name; }
+  return cap.WebTool == null ? "" : WebToolCountedAs(cap.WebTool!.Value);
+}
+
+string WebToolCountedAs(LlmServerToolKind kind) { return "provider:" + kind.ToString(); }
 
 // ── refusals ────────────────────────────────────────────────────────────────────────────────────────────────────────
 

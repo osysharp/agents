@@ -1,0 +1,1258 @@
+# restructure.plan — Osysharp.Agents
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: model/Run
+# 352 declarations: 270 given a home (22 as instance members, 4 beside their type), 8 tied, 0 with no home, 74 stay.
+# names: 48 renamed, 0 need a name, 218 keep theirs.
+
+## dependents — 30 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../../Apps/harbour                      app
+../../Apps/spendflow                    app
+../../demo/agents-desk                  app
+../../demo/policy-probe-agents          app
+../agents-human-requests                package
+../agents-human-requests/tests          app
+../agents-inspector                     package
+../agents-inspector/tests               app
+../agents-management                    package
+../agents-management/tests              app
+../agents-processes                     package
+../agents-processes/tests               app
+../agents-teaching                      package
+../agents-teaching/tests                app
+../agents-testing                       package
+../agents-testing/tests                 app
+../assignments-agents                   package
+../assignments-agents/tests             app
+../assignments-allocations/tests        app
+../assignments-work-queues/tests        app
+../human-requests-processes/tests       app
+../privacy-agents                       package
+../privacy-agents-human-requests        package
+../privacy-agents-human-requests/tests  app
+../privacy-agents/tests                 app
+../shop-agents                          package
+../shop-agents/tests                    app
+../work-repositories-agents             package
+../work-repositories-agents/tests       app
+../../starters/agents                   app
+
+## docs — 26 pages read, 100 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/agents.md
+../../Docs/reference/agent/ask.md
+../../Docs/reference/agent/autonomy.md
+../../Docs/reference/agent/budgets.md
+../../Docs/reference/agent/delegation.md
+../../Docs/reference/agent/guards.md
+../../Docs/reference/agent/guide-approvals.md
+../../Docs/reference/agent/guide-assistant.md
+../../Docs/reference/agent/guide-decisions.md
+../../Docs/reference/agent/guide-process.md
+../../Docs/reference/agent/guide-team.md
+../../Docs/reference/agent/guide-work-end-to-end.md
+../../Docs/reference/agent/help.md
+../../Docs/reference/agent/inspector.md
+../../Docs/reference/agent/management.md
+../../Docs/reference/agent/people.md
+../../Docs/reference/agent/privacy.md
+../../Docs/reference/agent/processes.md
+../../Docs/reference/agent/requests.md
+../../Docs/reference/agent/roles.md
+../../Docs/reference/agent/skills.md
+../../Docs/reference/agent/task-log.md
+../../Docs/reference/agent/teaching-screens.md
+../../Docs/reference/agent/teaching.md
+../../Docs/reference/agent/testing.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:22
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:52
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/agents.md:58
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/ask.md:30
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/ask.md:48
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/ask.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:40
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:45
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:61
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/autonomy.md:65
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/budgets.md:31
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/budgets.md:38
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:31
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:54
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/delegation.md:61
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guards.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guards.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:75
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:91
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/guide-decisions.md:106
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/help.md:32
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/help.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:26
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:36
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:29
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:62
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:57
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/people.md:61
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:51
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:59
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:60
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:60
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/roles.md:45
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/roles.md:53
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:31
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:58
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/skills.md:85
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:59
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:63
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/task-log.md:69
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching-screens.md:24
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching-screens.md:35
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching-screens.md:40
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:45
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:56
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/teaching.md:64
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:33
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:44
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/testing.md:55
+# left untouched, does not parse as Osy#: README.md:11
+# left untouched, does not parse as Osy#: README.md:267
+# left untouched, does not parse as Osy#: README.md:369
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:68: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:69: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:70: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:72: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:73: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:75: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:76: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:78: AskedFor
+# ../../Apps/harbour/locales/ar.Osysharp.Privacy.osy:79: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:68: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:69: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:70: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:72: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:73: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:75: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:76: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:78: AskedFor
+# ../../Apps/harbour/locales/sv.Osysharp.Privacy.osy:79: AskedFor
+# ../../Apps/harbour/model/Audit/AuditTrail.osy:26: Guarded
+# ../../Apps/harbour/model/Fields/TicketFieldValue.osy:31: Guarded
+# ../../Apps/harbour/model/Problems/PlatformProblem.osy:121: Refused
+# ../../Apps/harbour/model/Problems/PlatformProblem.osy:99: Guarded
+# ../../Apps/harbour/model/Tickets/StatusCategory.osy:19: Answered
+# ../../Apps/harbour/model/Tickets/SupportTicket.osy:216: Answered
+# ../../Apps/harbour/model/Tickets/SupportTicket.osy:25: Answered
+# ../../Apps/harbour/model/Tickets/Ticket.Work.osy:193: Refused
+# ../../Apps/harbour/tests/privacy.test.osy:47: Answered
+# ../../Apps/harbour/tests/sample-desk.test.osy:554: Answered
+# ../../Apps/spendflow/model/payments.osy:123: Guarded
+# ../../Apps/spendflow/model/screening.osy:55: Guarded
+# ../../Docs/reference/agent/agents.md:11: PauseAgent
+# ../../Docs/reference/agent/agents.md:11: ResumeAgent
+# ../../Docs/reference/agent/agents.md:11: SponsorAgent
+# ../../Docs/reference/agent/ask.md:11: StopAgentTask
+# ../../Docs/reference/agent/autonomy.md:13: AllowAlone
+# ../../Docs/reference/agent/autonomy.md:13: RevokeStandingRule
+# ../../Docs/reference/agent/autonomy.md:77: Say
+# ../../Docs/reference/agent/delegation.md:13: AbandonedCheckEvery
+# ../../Docs/reference/agent/delegation.md:13: CloseAbandonedAgentWork
+# ../../Docs/reference/agent/delegation.md:13: WasAbandoned
+# ../../Docs/reference/agent/people.md:13: WorkEnds
+# ../../Docs/reference/agent/privacy.md:74: Say
+# ../../Docs/reference/agent/roles.md:13: RetryAgentWork
+# ../../Docs/reference/agent/roles.md:15: PauseAgent
+# ../../Docs/reference/agent/roles.md:15: ResumeAgent
+# ../../Docs/reference/agent/roles.md:15: RetryAgentWork
+# ../../Docs/reference/agent/roles.md:15: SponsorAgent
+# ../../Docs/reference/agent/skills.md:10: InputFieldsOf
+# ../../Docs/reference/agent/skills.md:10: InputJsonOf
+# ../../Docs/reference/agent/skills.md:10: MostToolAnswerBytes
+# ../../Docs/reference/agent/skills.md:10: MostToolFileBytes
+# ../../Docs/reference/agent/skills.md:10: RunSkill
+# ../../Docs/reference/agent/skills.md:10: SkillInputField
+# ../../Docs/reference/agent/skills.md:158: Say
+# ../../Docs/reference/agent/task-log.md:12: CheckChain
+# ../../Docs/reference/agent/task-log.md:12: ContextOf
+# ../../Docs/reference/agent/task-log.md:12: ErasedSummary
+# ../../Docs/reference/agent/task-log.md:12: TraceOf
+# ../../Docs/reference/agent/task-log.md:12: VerifyTrace
+# ../agents-human-requests/model/AgentHandover.osy:70: Refused
+# ../agents-human-requests/model/RequestBridge.osy:130: Guarded
+# ../agents-human-requests/model/RequestBridge.osy:46: Guarded
+# ../agents-human-requests/tests/ui.test.osy:73: Opened
+# ../agents-management/model/Autonomy.osy:114: Say
+# ../agents-management/model/Roles.osy:108: Guarded
+# ../agents-processes/model/AgentWorkOnRuns.osy:24: Say
+# ../agents-processes/model/AgentWorkOnRuns.osy:34: Guarded
+# ../assignments-agents/model/AssignedWork.osy:129: Guarded
+# ../assignments-allocations/tests/model/app.osy:160: Refused
+# ../privacy-agents-human-requests/model/AgentHandoverPersonalData.osy:42: Guarded
+# ../privacy-agents/model/AgentOversightPersonalData.osy:43: Guarded
+# ../privacy-agents/model/AgentTeachingPersonalData.osy:51: Guarded
+# ../privacy-agents/model/AgentsPersonalData.osy:64: Guarded
+# ../work-repositories-agents/model/AgentFindings.osy:13: Say
+# README.md:84: Refused
+# model/Agent.osy:286: Say
+# model/Corrections.osy:99: Guarded
+# model/Erasure.osy:155: Refused
+# model/Help.osy:190: Guarded
+# model/Help.osy:89: Guarded
+# model/Instructions.osy:106: Guarded
+# model/Instructions.osy:291: Guarded
+# model/Instructions.osy:473: Guarded
+# model/Instructions.osy:565: Refused
+# model/Instructions.osy:596: Say
+# model/Instructions.osy:639: Refused
+# model/Outside.osy:186: Guarded
+# model/Outside.osy:278: Refused
+# model/Outside.osy:291: Refused
+# model/OutsideWork.osy:303: Guarded
+# model/Proposals.osy:242: Guarded
+# model/Proposals.osy:282: Guarded
+# model/Proposals.osy:288: Guarded
+# model/Proposals.osy:321: Guarded
+# model/Proposals.osy:332: Guarded
+# model/Proposals.osy:360: Guarded
+# model/Proposals.osy:371: Guarded
+# model/Proposals.osy:384: Guarded
+# model/Proposals.osy:390: Guarded
+# model/Proposals.osy:404: Guarded
+# model/Proposals.osy:95: Guarded
+# model/Roles.osy:13: BeginAgentWork
+# model/Roles.osy:37: Guarded
+# model/Run/Abandoned.osy:98: Say
+# model/Run/Again.osy:11: RetryAgentWork
+# model/Run/Again.osy:18: Refused
+# model/Run/Again.osy:44: Guarded
+# model/Run/Context.osy:71: Guarded
+# model/Run/Conversation.osy:128: End
+# model/Run/Delegation.osy:273: Guarded
+# model/Run/Delegation.osy:460: Lend
+# model/Run/Delegation.osy:494: Guarded
+# model/Run/Delegation.osy:519: Guarded
+# model/Run/Gate.osy:139: AllowAlone
+# model/Run/Gate.osy:141: Refused
+# model/Run/Gate.osy:149: Guarded
+# model/Run/Gate.osy:265: Guarded
+# model/Run/Loop.osy:1104: Guarded
+# model/Run/Loop.osy:1238: Answered
+# model/Run/Loop.osy:1365: Guarded
+# model/Run/Loop.osy:1585: End
+# model/Run/Loop.osy:1774: Guarded
+# model/Run/Loop.osy:249: Guarded
+# model/Run/Loop.osy:411: Guarded
+# model/Run/Loop.osy:504: Refused
+# model/Run/Loop.osy:543: Guarded
+# model/Run/Loop.osy:606: Guarded
+# model/Run/Loop.osy:701: Refused
+# model/Run/Loop.osy:938: Guarded
+# model/Run/Loop.osy:998: Guarded
+# model/Run/OnDemand.osy:80: RunSkill
+# model/Run/Recorded.osy:107: Guarded
+# model/Run/Recorded.osy:70: BeginAgentWork
+# model/Run/Recorded.osy:72: FinishAgentWork
+# model/Run/Recorded.osy:83: Refused
+# model/Run/Recorded.osy:95: Guarded
+# model/Run/Task.osy:156: Guarded
+# model/Run/Task.osy:161: Guarded
+# model/Run/Task.osy:170: Guarded
+# model/Run/Task.osy:190: Guarded
+# model/Run/Task.osy:246: Guarded
+# model/Run/Task.osy:276: Guarded
+# model/Run/Task.osy:396: Refused
+# model/Run/Task.osy:403: Guarded
+# model/Run/Task.osy:424: Guarded
+# model/Run/Task.osy:436: Guarded
+# model/Run/Trace.osy:101: Guarded
+# model/Run/Trace.osy:107: Guarded
+# model/Run/Trace.osy:130: Guarded
+# model/Run/Trace.osy:91: Guarded
+# model/ShownCall.osy:216: Refused
+# model/ShownCall.osy:77: Guarded
+# tests/people.test.osy:103: Answered
+
+## homes — name, kind, home, as; why; how many references name it
+AbandonedAtOrUnder            function  -> AgentTask           instance (task)     # first parameter · 1 reference in 1 file
+AbandonedCheckEvery           function  -> AgentWorkWatch      static              # its users · 2 references in 1 file
+ActsForOf                     function  -> AgentWorkFor        static              # names it most · 1 reference in 1 file
+AgentName                     function  -> AgentLoop           static              # pinned · 55 references in 24 files
+AgentsOwnLeave                function  -> AgentStandingRule   static              # pinned · 4 references in 2 files
+AllowAlone                    function  -> AgentStandingRule   static              # named in AgentStandingRule's security · 18 references in 9 files
+AnswerPending                 function  -> AgentWait           static              # its users · 3 references in 3 files
+AnswerShown                   function  -> AgentWait           static              # pinned · 2 references in 2 files
+Answered                      function  -> AgentLoop           static              # pinned · 3 references in 2 files
+AnsweredInWords               function  -> AgentLoop           static              # pinned · 2 references in 1 file
+AppendAgentTrace              function  -> TraceEvent          static              # pinned · 8 references in 5 files
+AppendToConversation          function  -> AgentConversation   static              # named in AgentConversation's security · 6 references in 1 file
+ArgumentsOf                   function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+AskForLastWords               function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+AskTheModel                   function  -> AgentLoop           static              # pinned · 2 references in 2 files
+AskWhileDrafting              function  -> AgentConversation   static              # pinned · 1 reference in 1 file
+AskedFor                      function  -> AgentLoop           static              # pinned · 2 references in 1 file
+BareName                      function  -> AgentLoop           static              # pinned · 165 references in 40 files
+BeginAgentWork                function  -> RecordedWork        static              # pinned · 12 references in 3 files
+BriefAs                       function  -> WorkAbove           static              # pinned · no references
+BriefText                     function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+BriefingAs                    function  -> WorkAbove           static              # its users · 1 reference in 1 file
+Broken                        function  -> AgentTask           static              # its users · 6 references in 1 file
+BytesOf                       function  -> ToolAnswer          static              # pinned · 2 references in 1 file
+CallOf                        function  -> AgentLoop           static              # pinned · 2 references in 1 file
+CallOffAgentWork              function  -> AgentTask           static              # named in AgentTask's security · 4 references in 2 files
+CallOffConversationOutside    function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+CallOffWorkNobodyAwaits       function  -> AgentTask           instance (task)     # named in AgentTask's security · 3 references in 2 files
+CallOffWorkUnder              function  -> AgentTask           static              # pinned · 4 references in 3 files
+CalledOffMeanwhile            function  -> AgentLoop           static              # pinned · 2 references in 1 file
+CallsCounted                  function  -> AgentLoop           static              # pinned · 5 references in 2 files
+CallsCountedOf                function  -> AgentLoop           static              # pinned · 3 references in 2 files
+CallsToLend                   function  -> WorkAbove           static              # its users · 1 reference in 1 file
+ChangesFloorKey               const     -> AgentLoop           const               # pinned · 3 references in 1 file
+ChargeScope                   function  -> AgentLoop           static              # pinned · 2 references in 2 files
+CheckChain                    function  -> AgentTask           static              # its users · 23 references in 5 files
+Checkpoint                    function  -> AgentLoop           static              # pinned · 8 references in 3 files
+CheckpointAgentTask           function  -> AgentTaskParking    static              # named in AgentTaskParking's security · 3 references in 2 files
+Clipped                       function  -> AgentLoop           static              # pinned · 90 references in 18 files
+CloseAbandoned                function  -> AgentTask           static              # names it most · 1 reference in 1 file
+CloseAbandonedAgentWork       function  -> AgentWorkWatch      static              # pinned · 7 references in 2 files
+CloseAbandonedWork            function  -> AgentTask           static              # names it most · 1 reference in 1 file
+CloseAgentTask                function  -> AgentTask           static              # pinned · 13 references in 6 files
+CloseConversationTurn         function  -> AgentConversation   static              # pinned · 3 references in 1 file
+CloseWhatWasAbandoned         function  -> AgentWorkWatch      static              # its users · 1 reference in 1 file
+ConsultTool                   const     -> AgentLoop           const               # pinned · 4 references in 1 file
+Consulted                     function  -> AgentLoop           static              # pinned · 2 references in 1 file
+ContextOf                     function  -> AgentTask           instance (task)     # first parameter · 2 references in 1 file
+ContextPartEntry              class     -> AgentContextPart    nested class        # its users · 9 references in 2 files
+ContinueAgentWork             function  -> AgentWait           instance (wait)     # first parameter · 2 references in 1 file
+ContinueCount                 function  -> AgentLoop           static              # pinned · 2 references in 2 files
+CountOnCap                    function  -> AgentWait           static              # pinned · 4 references in 2 files
+DeclaredLeave                 function  -> AgentStandingRule   static              # pinned · 6 references in 4 files
+DepthProblem                  function  -> WorkAbove           static              # pinned · 2 references in 1 file
+DescriptionIn                 function  -> OnDemandWork        static              # pinned · 2 references in 1 file
+DraftTurn                     function  -> AgentTurnDraft      static              # named in AgentTurnDraft's security · 4 references in 1 file
+DriveTogether                 function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+DriveWork                     function  -> AgentLoop           static              # pinned · 7 references in 5 files
+DropDraft                     function  -> AgentTurnDraft      static              # names it most · 1 reference in 1 file
+DropDraftRow                  function  -> AgentTurnDraft      static              # named in AgentTurnDraft's security · 2 references in 1 file
+End                           function  -> AgentLoop           static              # pinned · 19 references in 3 files
+EndAgentConversation          function  -> AgentConversation   static              # named in AgentConversation's security · 2 references in 1 file
+EndConversation               function  -> AgentConversation   instance (conversation) # first parameter · no references
+EndedMeanwhile                function  -> AgentLoop           static              # pinned · 2 references in 1 file
+EndedUnheard                  function  -> AgentConversation   static              # names it most · 1 reference in 1 file
+ErasedSummary                 function  -> AgentTask           static              # its users · 10 references in 4 files
+EvidenceOf                    function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+FileLabelHead                 function  -> ToolAnswer          static              # pinned · 3 references in 1 file
+FileLabelIn                   function  -> AgentContextPart    static              # pinned · 1 reference in 1 file
+FilesOfAnswer                 function  -> ToolAnswer          static              # names it most · 1 reference in 1 file
+FinishAgentWork               function  -> AgentTask           static              # names it most · 7 references in 2 files
+FinishTurn                    function  -> AgentLoop           static              # pinned · 2 references in 1 file
+FloorFor                      function  -> AgentStandingRule   static              # its users · 2 references in 1 file
+FloorHeldAt                   function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+FoundBy                       function  -> TraceEvent          static              # names it most · 1 reference in 1 file
+GateAbove                     function  -> AgentStandingRule   static              # pinned · 2 references in 2 files
+GateFor                       function  -> AgentStandingRule   static              # pinned · 1 reference in 1 file
+GatherWaited                  function  -> AgentWait           static              # its users · 1 reference in 1 file
+GoneQuiet                     function  -> AgentTask           instance (task)     # first parameter · 3 references in 1 file
+GuardAfterModel               function  -> GuardVerdict        static              # returns its type · 2 references in 1 file
+GuardAfterTool                function  -> GuardVerdict        static              # returns its type · 1 reference in 1 file
+GuardBeforeModel              function  -> GuardVerdict        static              # returns its type · 2 references in 1 file
+GuardBeforeTool               function  -> GuardVerdict        static              # returns its type · 1 reference in 1 file
+Guarded                       function  -> GuardVerdict        static              # returns its type · 4 references in 1 file
+GuardedOf                     function  -> GuardVerdict        static              # its users · 4 references in 1 file
+GuidanceFor                   function  -> RecordedWork        static              # pinned · 4 references in 1 file
+HandBackTool                  const     -> AgentLoop           const               # pinned · 4 references in 1 file
+HandOnName                    function  -> AgentLoop           static              # its users · 1 reference in 1 file
+HandOnPrefix                  const     -> AgentLoop           const               # its users · 1 reference in 1 file
+HandOnTools                   function  -> AgentLoop           static              # its users · 1 reference in 1 file
+HandWorkOn                    function  -> WorkAbove           static              # pinned · 2 references in 1 file
+HandedOn                      class     -> WorkAbove           nested class        # its users · 4 references in 4 files
+HandsBackFiles                function  -> ToolAnswer          static              # names it most · 1 reference in 1 file
+HasLeg                        function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+HearConversationEnded         function  -> AgentConversation   static              # pinned · used by [On] AgentConversationEnded
+HearConversationOutsideEnded  function  -> AgentConversation   static              # pinned · used by [On] AgentDelegationEnded
+HearTurnEnded                 function  -> AgentTask           instance (task)     # first parameter · 3 references in 1 file
+HearWorkIsNoLongerAwaited     function  -> AgentWorkWait       static              # pinned · used by [On] AgentWorkNoLongerAwaited
+HearWorkWasAbandoned          function  -> AgentWorkWatch      static              # pinned · used by [On] AgentWorkAbandoned
+HistoryOf                     function  -> AgentConversation   static              # its users · 6 references in 5 files
+HoldPins                      function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+HoldToCap                     function  -> AgentLoop           static              # pinned · 3 references in 2 files
+HoldToWhatIsLeftAbove         function  -> WorkAbove           static              # names it most · 1 reference in 1 file
+InputFieldsOf                 function  -> OnDemandWork        static              # pinned · 5 references in 2 files
+InputJsonOf                   function  -> OnDemandWork        static              # pinned · 3 references in 2 files
+IsHandOn                      function  -> WorkAbove           static              # pinned · 3 references in 2 files
+IsUnder                       function  -> AgentTask           instance (piece)    # first parameter · 1 reference in 1 file
+JobOf                         function  -> AgentLoop           static              # pinned · 2 references in 1 file
+JsonOf                        function  -> AgentLoop           static              # pinned · 5 references in 1 file
+KeptWork                      class     -> AgentTaskParking    nested class        # its one caller · 3 references in 1 file
+KindIn                        function  -> OnDemandWork        static              # pinned · 2 references in 1 file
+KitAgentPart                  function  -> AgentContextPart    static              # pinned · 1 reference in 1 file
+KitPartKind                   function  -> AgentContextPart    static              # pinned · 1 reference in 1 file
+KitScopeKinds                 function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+KitSkillPart                  function  -> AgentContextPart    static              # pinned · 2 references in 2 files
+KitToldPart                   function  -> AgentContextPart    static              # pinned · 3 references in 3 files
+LastStepOf                    function  -> AgentTask           instance (task)     # first parameter · 3 references in 2 files
+LastWords                     function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+LeaveAt                       function  -> WorkAbove           static              # pinned · 2 references in 1 file
+LeaveInTree                   function  -> AgentLoop           static              # its users · 1 reference in 1 file
+Lend                          function  -> WorkAbove           static              # pinned · 2 references in 1 file
+LevelsAbove                   function  -> WorkAbove           static              # pinned · 4 references in 1 file
+LineHash                      function  -> TraceEvent          static              # pinned · 2 references in 1 file
+ListedAgent                   function  -> WorkAbove           static              # pinned · 6 references in 1 file
+MalformedProviderBlock        function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+MarkAgentTaskWaiting          function  -> AgentTask           static              # named in AgentTask's security · 3 references in 2 files
+MarkAgentTaskWorking          function  -> AgentTask           static              # named in AgentTask's security · 3 references in 2 files
+MarkAgentWorkFor              function  -> AgentWorkFor        static              # named in AgentWorkFor's security · 6 references in 2 files
+MessagePartName               function  -> AgentContextPart    static              # pinned · 1 reference in 1 file
+Missed                        function  -> AgentLoop           static              # pinned · 10 references in 2 files
+MostResumes                   const     -> AgentLoop           const               # pinned · 3 references in 2 files
+MostToolAnswerBytes           function  -> ToolAnswer          static              # its users · 2 references in 1 file
+MostToolFileBytes             function  -> ToolAnswer          static              # its users · 2 references in 1 file
+NeedsFor                      function  -> AgentLoop           static              # pinned · 2 references in 1 file
+NeedsOf                       function  -> AgentLoop           static              # pinned · 2 references in 1 file
+NeverAbove                    function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+NewContextParts               function  -> AgentContextPart    static              # pinned · 1 reference in 1 file
+NextAsk                       function  -> AgentLoop           static              # pinned · 2 references in 2 files
+NextTurn                      function  -> AgentLoop           static              # pinned · 2 references in 1 file
+NotHandedOn                   function  -> WorkAbove           static              # its users · 12 references in 1 file
+NoteResumedFrom               function  -> AgentTaskParking    static              # named in AgentTaskParking's security · 2 references in 2 files
+NoteStandingRuleUsed          function  -> AgentStandingRule   static              # named in AgentStandingRule's security · 3 references in 2 files
+NoteToldInConversation        function  -> AgentConversation   static              # named in AgentConversation's security · 2 references in 2 files
+OfferEverySkill               function  -> AgentConversation   static              # pinned · 2 references in 2 files
+OpenAgentConversation         function  -> AgentConversation   static              # named in AgentConversation's security · 2 references in 2 files
+OpenAgentTask                 function  -> AgentTask           static              # names it most · 5 references in 4 files
+Opened                        function  -> AgentConversation   static              # pinned · 3 references in 2 files
+Ordinal                       function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+OutcomeInWords                function  -> AgentTask           instance (t)        # first parameter · 2 references in 2 files
+Park                          function  -> AgentLoop           static              # pinned · 3 references in 1 file
+ParkAgentTask                 function  -> AgentTaskParking    static              # names it most · 6 references in 4 files
+ParkOnWork                    function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+PauseAgent                    function  -> AgentSeat           static              # named in AgentSeat's security · 15 references in 9 files
+PieceCameBack                 function  -> AgentWait           static              # pinned · 2 references in 1 file
+PinnedCall                    class     -> AgentLoop           nested class        # its one caller · 5 references in 1 file
+PlaceUnder                    function  -> WorkAbove           static              # names it most · 1 reference in 1 file
+PlainText                     function  -> AgentLoop           static              # pinned · 3 references in 1 file
+PrincipalNameOf               function  -> AgentLoop           static              # pinned · 3 references in 1 file
+ProposalDecided               function  -> AgentWait           static              # its users · 1 reference in 1 file
+ProviderMade                  function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+RaiseFloor                    function  -> AgentStandingRule   static              # its users · 8 references in 1 file
+Rank                          function  -> AgentStandingRule   static              # pinned · 12 references in 2 files
+ReachesOutFloorKey            const     -> AgentLoop           const               # pinned · 3 references in 1 file
+ReceiptAboveOf                function  -> AgentTask           static              # names it most · 2 references in 1 file
+ReceiptAsStored               function  -> AgentTask           static              # names it most · 1 reference in 1 file
+ReceiptEndOf                  function  -> AgentTask           static              # names it most · 3 references in 3 files
+ReceiptStatus                 function  -> AgentTask           static              # names it most · 4 references in 2 files
+RecordAgentWork               function  -> RecordedWork        static              # pinned · 7 references in 2 files
+RecordWorkFor                 function  -> AgentWorkFor        static              # names it most · 1 reference in 1 file
+RecordedCharge                function  -> RecordedWork        static              # pinned · 2 references in 1 file
+RecordedScopes                function  -> RecordedWork        static              # pinned · 2 references in 1 file
+RecordedSkill                 function  -> RecordedWork        static              # pinned · 2 references in 1 file
+RecordsWhomWorkIsFor          policy    -> AgentWorkFor        policy              # its one caller · 1 reference in 1 file
+RefusalOf                     function  -> AgentLoop           static              # pinned · 2 references in 2 files
+RefuseUnderFloor              function  -> AgentStandingRule   static              # its users · 1 reference in 1 file
+Refused                       function  -> AgentLoop           static              # pinned · 3 references in 2 files
+ReleaseWorkWait               function  -> AgentWorkWait       static              # names it most · 2 references in 2 files
+RequestOf                     function  -> AgentLoop           static              # pinned · 2 references in 1 file
+RequireAppBrief               function  -> AgentLoop           static              # pinned · 2 references in 1 file
+RequirePins                   function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+ResumeAgent                   function  -> AgentSeat           static              # named in AgentSeat's security · 12 references in 8 files
+ResumedFrom                   function  -> AgentLoop           static              # pinned · 2 references in 2 files
+RetryAgentWork                function  -> AgentTask           instance (task)     # first parameter · 10 references in 3 files
+RevokeStandingRule            function  -> AgentStandingRule   instance (rule)     # named in AgentStandingRule's security · 6 references in 5 files
+RoomOf                        function  -> WorkAbove           static              # its users · 1 reference in 1 file
+RunActionAsAgent              function  -> AgentToolRun        static              # pinned · 2 references in 1 file
+RunAsAgent                    function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+RunSkill                      function  -> OnDemandWork        static              # pinned · 8 references in 3 files
+RunTool                       function  -> AgentLoop           static              # pinned · 2 references in 1 file
+RunToolOnce                   function  -> AgentToolRun        static              # named in AgentToolRun's security · 2 references in 2 files
+SameJson                      function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+Say                           function  -> AgentConversation   instance (conversation) # first parameter · 4 references in 1 file
+SeatOf                        function  -> AgentSeat           static              # returns its type · 6 references in 3 files
+SegmentCopy                   function  -> AgentLoop           static              # pinned · 3 references in 1 file
+SendsFloorKey                 const     -> AgentLoop           const               # pinned · 3 references in 1 file
+SettleAgentTask               function  -> AgentTask           static              # named in AgentTask's security · 9 references in 5 files
+ShownToTheGuards              function  -> GuardVerdict        static              # its users · 1 reference in 1 file
+SizeInWords                   function  -> ToolAnswer          static              # its users · 5 references in 1 file
+SkillInputField               class     -> OnDemandWork        nested class        # its users · 9 references in 3 files
+SkillOfRun                    function  -> AgentWait           static              # its users · 1 reference in 1 file
+SpecialistFor                 function  -> Specialist          static              # returns its type · 1 reference in 1 file
+SpendsFloorKey                const     -> AgentLoop           const               # pinned · 3 references in 1 file
+SpentAbove                    function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+SponsorAgent                  function  -> AgentSeat           static              # named in AgentSeat's security · 16 references in 9 files
+StandingRuleFor               function  -> AgentStandingRule   static              # names it most · 2 references in 2 files
+StandingRulesHold             function  -> AgentStandingRule   static              # pinned · 3 references in 2 files
+StandingRulesKey              const     -> AgentLoop           const               # pinned · 1 reference in 1 file
+StartChat                     function  -> AgentLoop           static              # pinned · 2 references in 1 file
+StartChild                    function  -> WorkAbove           static              # its users · 1 reference in 1 file
+StartTheClock                 function  -> AgentWorkWatch      static              # pinned · used by [On] AgentTaskStarted
+StartTurn                     function  -> AgentConversation   instance (c)        # first parameter · 1 reference in 1 file
+StartWork                     function  -> AgentLoop           static              # pinned · 6 references in 4 files
+StartedAgain                  function  -> AgentTask           instance (task)     # first parameter · 1 reference in 1 file
+StillGoing                    function  -> AgentTask           instance (task)     # first parameter · 6 references in 4 files
+StopAgentTask                 function  -> AgentTask           instance (task)     # named in AgentTask's security · 19 references in 12 files
+StopAskedOf                   function  -> AgentTask           static              # names it most · 1 reference in 1 file
+StreamWork                    function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+Stricter                      function  -> AgentStandingRule   static              # pinned · 11 references in 2 files
+StuckParks                    function  -> AgentLoop           static              # pinned · 4 references in 1 file
+SweepAbandonedWork            function  -> AgentTask           static              # names it most · 2 references in 1 file
+TakeConversationTurn          function  -> AgentConversation   static              # named in AgentConversation's security · 2 references in 1 file
+TakePending                   function  -> WorkAbove           static              # pinned · 3 references in 1 file
+TakeTurn                      function  -> AgentConversation   instance (c)        # first parameter · 1 reference in 1 file
+TakesAnObject                 function  -> WorkAbove           static              # pinned · 2 references in 1 file
+TellConversation              function  -> AgentConversation   static              # pinned · 2 references in 1 file
+TellOutsideEnded              function  -> AgentConversation   static              # pinned · 1 reference in 1 file
+TellTurnEnded                 function  -> AgentTask           static              # names it most · 1 reference in 1 file
+TellWaits                     function  -> AgentWait           static              # names it most · 4 references in 3 files
+ThroughWhom                   function  -> WorkAbove           static              # pinned · 3 references in 1 file
+ToldWhatCameMeanwhile         function  -> AgentLoop           static              # pinned · 2 references in 1 file
+ToldWhatItWaitedFor           function  -> AgentWait           static              # names it most · 1 reference in 1 file
+Took                          function  -> AgentLoop           static              # pinned · 2 references in 2 files
+TookClosing                   function  -> AgentLoop           static              # pinned · 2 references in 2 files
+TookLastWords                 function  -> AgentLoop           static              # pinned · 2 references in 1 file
+ToolCountOf                   function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+ToolLabel                     function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+ToolsAnswered                 function  -> AgentLoop           static              # pinned · 2 references in 1 file
+ToolsOf                       function  -> AgentLoop           static              # pinned · 2 references in 1 file
+TopAgentOf                    function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+Trace                         function  -> AgentLoop           static              # pinned · 32 references in 8 files
+TraceOf                       function  -> TraceEvent          static              # pinned · 30 references in 11 files
+TreeMicrosOf                  function  -> AgentTask           static              # names it most · 1 reference in 1 file
+TryAgain                      function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+TurnFailed                    function  -> AgentConversation   static              # pinned · used by [On] AgentTaskFailed
+TurnFinished                  function  -> AgentConversation   static              # pinned · used by [On] AgentTaskFinished
+TurnOwed                      function  -> AgentConversation   static              # names it most · 1 reference in 1 file
+TurnStillGoing                function  -> AgentConversation   instance (c)        # first parameter · 2 references in 1 file
+TurnStopped                   function  -> AgentConversation   static              # pinned · used by [On] AgentTaskStopped
+TurnUnderWay                  function  -> AgentConversation   static              # its users · 1 reference in 1 file
+TurnsFor                      function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+UnparkAgentTask               function  -> AgentTaskParking    static              # pinned · 2 references in 2 files
+UserSays                      function  -> AgentLoop           static              # pinned · 10 references in 5 files
+ValueJson                     function  -> OnDemandWork        static              # pinned · 2 references in 1 file
+VerifyTrace                   function  -> AgentTask           instance (task)     # first parameter · 47 references in 25 files
+WaitIsOver                    function  -> AgentWait           instance (wait)     # first parameter · 2 references in 1 file
+WakeAgentWork                 function  -> AgentWait           static              # names it most · 11 references in 5 files
+WasAbandoned                  function  -> AgentTask           instance (task)     # first parameter · 4 references in 1 file
+WatchForAbandonedWork         function  -> AgentWorkWatch      static              # named in AgentWorkWatch's security · 2 references in 1 file
+WebUsesLeft                   function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+WithPinsAbove                 function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+WithdrawProposal              function  -> AgentWait           static              # pinned · 2 references in 2 files
+WithoutPinned                 function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+WorkEnds                      function  -> AgentLoop           static              # pinned · 1 reference in 1 file
+WorkHasEnded                  function  -> WorkAbove           static              # pinned · 1 reference in 1 file
+WorkScopes                    function  -> AgentLoop           static              # pinned · 4 references in 2 files
+WorkWaitOf                    function  -> AgentWorkWait       static              # named in AgentWorkWait's security · 2 references in 1 file
+
+## beside — a workflow stays its own type, in its tracked entity's file
+AbandonedWorkClock            workflow  -> AgentWorkWatch      # it tracks AgentWorkWatch; a workflow stays its own type
+AgentConversationFlow         workflow  -> AgentConversation   # it tracks AgentConversation; a workflow stays its own type
+AgentWaitFlow                 workflow  -> AgentWait           # it tracks AgentWait; a workflow stays its own type
+AgentWorkWaitFlow             workflow  -> AgentWorkWait       # it tracks AgentWorkWait; a workflow stays its own type
+
+## stays
+AgentAskedForHelp             class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentAskedForHelp`, and its webhook name is made from it — and no migration line renames one
+AgentContextPart              entity    # a type of its own
+AgentConversation             entity    # a type of its own
+AgentConversationEnded        class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentConversationEnded`, and its webhook name is made from it — and no migration line renames one
+AgentConversationStatus       enum      # an enum keeps its name and place (it may type a stored field)
+AgentGuard                    class     # a class with behaviour stays its own type
+AgentLoop                     class     # a class with behaviour stays its own type
+AgentProposalDecided          class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentProposalDecided`, and its webhook name is made from it — and no migration line renames one
+AgentProposed                 class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentProposed`, and its webhook name is made from it — and no migration line renames one
+AgentQuestionClosed           class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentQuestionClosed`, and its webhook name is made from it — and no migration line renames one
+AgentSeat                     entity    # a type of its own
+AgentStandingRule             entity    # a type of its own
+AgentTask                     entity    # a type of its own
+AgentTaskCause                enum      # an enum keeps its name and place (it may type a stored field)
+AgentTaskFailed               class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentTaskFailed`, and its webhook name is made from it — and no migration line renames one
+AgentTaskFinished             class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentTaskFinished`, and its webhook name is made from it — and no migration line renames one
+AgentTaskParking              entity    # a type of its own
+AgentTaskStarted              class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentTaskStarted`, and its webhook name is made from it — and no migration line renames one
+AgentTaskStatus               enum      # an enum keeps its name and place (it may type a stored field)
+AgentTaskStopped              class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentTaskStopped`, and its webhook name is made from it — and no migration line renames one
+AgentTaskWaiting              class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentTaskWaiting`, and its webhook name is made from it — and no migration line renames one
+AgentTool                     class     # kept a type of its own: your `keep` line
+AgentToolRun                  entity    # a type of its own
+AgentTraceHead                entity    # a type of its own
+AgentTurnDraft                entity    # a type of its own
+AgentWait                     entity    # a type of its own
+AgentWaitStatus               enum      # an enum keeps its name and place (it may type a stored field)
+AgentWorkAbandoned            class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentWorkAbandoned`, and its webhook name is made from it — and no migration line renames one
+AgentWorkFor                  entity    # a type of its own
+AgentWorkGaveUp               class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentWorkGaveUp`, and its webhook name is made from it — and no migration line renames one
+AgentWorkNoLongerAwaited      class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.AgentWorkNoLongerAwaited`, and its webhook name is made from it — and no migration line renames one
+AgentWorkWait                 entity    # a type of its own
+AgentWorkWaitStatus           enum      # an enum keeps its name and place (it may type a stored field)
+AgentWorkWatch                entity    # a type of its own
+AgentWorkWatchState           enum      # an enum keeps its name and place (it may type a stored field)
+AnswerOfTool                  class     # kept a type of its own: your `keep` line
+ChildWork                     class     # kept a type of its own: your `keep` line
+ConsultAsk                    class     # kept a type of its own: your `keep` line
+ContextPartKind               enum      # an enum keeps its name and place (it may type a stored field)
+Delegation                    class     # kept a type of its own: your `keep` line
+DelegationInfo                class     # kept a type of its own: your `keep` line
+Delegations                   class     # a class with behaviour stays its own type
+FilesAnswer                   class     # kept a type of its own: your `keep` line
+FloorVerdict                  class     # kept a type of its own: your `keep` line
+GateVerdict                   class     # kept a type of its own: your `keep` line
+GivenBrief                    class     # kept a type of its own: your `keep` line
+GuardVerdict                  class     # a class with behaviour stays its own type
+GuardedWork                   class     # kept a type of its own: your `keep` line
+HandOn                        class     # a class with behaviour stays its own type
+Leave                         enum      # an enum keeps its name and place (it may type a stored field)
+OnDemandWork                  class     # a class with behaviour stays its own type
+Permits                       class     # a class with behaviour stays its own type
+ProviderBlockHead             class     # kept a type of its own: your `keep` line
+ReceiptAbove                  class     # kept a type of its own: your `keep` line
+ReceiptEnd                    class     # kept a type of its own: your `keep` line
+ReceiptNow                    class     # kept a type of its own: your `keep` line
+RecordedWork                  class     # a class with behaviour stays its own type
+RecordedWorkStart             class     # kept a type of its own: your `keep` line
+ShownAnswer                   class     # kept a type of its own: your `keep` line
+Specialist                    class     # a class with behaviour stays its own type
+ToolAnswer                    class     # a class with behaviour stays its own type
+ToolCap                       class     # kept a type of its own: your `keep` line
+ToolFile                      class     # a class with behaviour stays its own type
+ToolRan                       class     # kept a type of its own: your `keep` line
+TraceCheck                    class     # kept a type of its own: your `keep` line
+TraceEvent                    entity    # a type of its own
+TraceKind                     enum      # an enum keeps its name and place (it may type a stored field)
+TraceLine                     class     # kept a type of its own: your `keep` line
+TurnNow                       class     # kept a type of its own: your `keep` line
+WidensAgentAutonomy           policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+WorkAbove                     class     # a class with behaviour stays its own type
+WorkLevel                     class     # kept a type of its own: your `keep` line
+WorkNode                      class     # kept a type of its own: your `keep` line
+WorkTree                      class     # a class with behaviour stays its own type
+
+## ties — nothing is guessed: each stays where it is until you pin it
+AgentRun                      class     # tie (its users): AgentContextPart 1, AgentConversation 1, AgentLoop 1, AgentStandingRule 1, AgentWait 1, GuardVerdict 1, WorkAbove 1
+AgentTaskOpening              class     # tie (its users): AgentConversation 1, AgentTask 1, RecordedWork 1
+AgentTaskUse                  class     # tie (its users): AgentLoop 1, AgentTask 1, AgentWait 1, WorkAbove 1
+LentCalls                     class     # tie (its users): AgentLoop 1, AgentWait 1, WorkAbove 1
+TraceEntry                    class     # tie (its users): AgentConversation 1, AgentLoop 1, AgentTask 1, AgentWait 1, GuardVerdict 1, RecordedWork 1, TraceEvent 1, WorkAbove 1
+TurnAnswer                    class     # tie (its users): AgentConversation 1, AgentLoop 1, WorkAbove 1
+TurnAsk                       class     # tie (its users): AgentConversation 1, AgentLoop 1
+WorkBrief                     class     # tie (its users): AgentLoop 1, AgentTask 1, OnDemandWork 1, WorkAbove 1
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+AbandonedAtOrUnder
+AbandonedCheckEvery
+AnsweredInWords
+ArgumentsOf
+AskForLastWords
+AskTheModel
+AskedFor
+BriefText
+BriefingAs
+Broken
+CallOf
+CalledOffMeanwhile
+CallsToLend
+CloseAbandoned
+ConsultTool
+Consulted
+ContinueAgentWork
+DescriptionIn
+EndedMeanwhile
+EvidenceOf
+FileLabelIn
+FinishTurn
+FloorFor
+GatherWaited
+GoneQuiet
+Guarded
+GuardedOf
+HandOnName
+HandOnPrefix
+HandOnTools
+HasLeg
+HoldPins
+IsUnder
+JobOf
+JsonOf
+KindIn
+KitPartKind
+KitScopeKinds
+LastStepOf
+LastWords
+LeaveInTree
+MalformedProviderBlock
+MessagePartName
+MostToolAnswerBytes
+MostToolFileBytes
+NeedsOf
+NextAsk
+NextTurn
+NotHandedOn
+Ordinal
+Park
+ParkOnWork
+PlainText
+ProposalDecided
+ProviderMade
+RaiseFloor
+RecordedCharge
+RecordedSkill
+RefuseUnderFloor
+RequestOf
+RequireAppBrief
+RequirePins
+RoomOf
+RunAsAgent
+RunTool
+SameJson
+SegmentCopy
+ShownToTheGuards
+SizeInWords
+SkillOfRun
+StandingRulesHold
+StartChild
+StartTurn
+StartedAgain
+StuckParks
+TakeTurn
+TellConversation
+ToldWhatCameMeanwhile
+ToldWhatItWaitedFor
+Took
+TookLastWords
+ToolCountOf
+ToolLabel
+ToolsAnswered
+TurnStillGoing
+ValueJson
+WaitIsOver
+WebUsesLeft
+WithPinsAbove
+WithoutPinned
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+
+## pins
+pin AgentName -> AgentLoop
+pin AgentsOwnLeave -> AgentStandingRule
+pin AnswerShown -> AgentWait
+pin Answered -> AgentLoop
+pin AnsweredInWords -> AgentLoop
+pin AppendAgentTrace -> TraceEvent
+pin ArgumentsOf -> AgentLoop
+pin AskForLastWords -> AgentLoop
+pin AskTheModel -> AgentLoop
+pin AskWhileDrafting -> AgentConversation
+pin AskedFor -> AgentLoop
+pin BareName -> AgentLoop
+pin BeginAgentWork -> RecordedWork
+pin BriefAs -> WorkAbove
+pin BriefText -> AgentLoop
+pin BytesOf -> ToolAnswer
+pin CallOf -> AgentLoop
+pin CallOffConversationOutside -> AgentLoop
+pin CallOffWorkUnder -> AgentTask
+pin CalledOffMeanwhile -> AgentLoop
+pin CallsCounted -> AgentLoop
+pin CallsCountedOf -> AgentLoop
+pin ChangesFloorKey -> AgentLoop
+pin ChargeScope -> AgentLoop
+pin Checkpoint -> AgentLoop
+pin Clipped -> AgentLoop
+pin CloseAbandonedAgentWork -> AgentWorkWatch
+pin CloseAgentTask -> AgentTask
+pin CloseConversationTurn -> AgentConversation
+pin ConsultTool -> AgentLoop
+pin Consulted -> AgentLoop
+pin ContinueCount -> AgentLoop
+pin CountOnCap -> AgentWait
+pin DeclaredLeave -> AgentStandingRule
+pin DepthProblem -> WorkAbove
+pin DescriptionIn -> OnDemandWork
+pin DriveTogether -> AgentLoop
+pin DriveWork -> AgentLoop
+pin End -> AgentLoop
+pin EndedMeanwhile -> AgentLoop
+pin EvidenceOf -> AgentLoop
+pin FileLabelHead -> ToolAnswer
+pin FileLabelIn -> AgentContextPart
+pin FinishTurn -> AgentLoop
+pin FloorHeldAt -> WorkAbove
+pin GateAbove -> AgentStandingRule
+pin GateFor -> AgentStandingRule
+pin GuidanceFor -> RecordedWork
+pin HandBackTool -> AgentLoop
+pin HandWorkOn -> WorkAbove
+pin HasLeg -> WorkAbove
+pin HearConversationEnded -> AgentConversation
+pin HearConversationOutsideEnded -> AgentConversation
+pin HearWorkIsNoLongerAwaited -> AgentWorkWait
+pin HearWorkWasAbandoned -> AgentWorkWatch
+pin HoldPins -> AgentLoop
+pin HoldToCap -> AgentLoop
+pin InputFieldsOf -> OnDemandWork
+pin InputJsonOf -> OnDemandWork
+pin IsHandOn -> WorkAbove
+pin JobOf -> AgentLoop
+pin JsonOf -> AgentLoop
+pin KindIn -> OnDemandWork
+pin KitAgentPart -> AgentContextPart
+pin KitPartKind -> AgentContextPart
+pin KitScopeKinds -> AgentLoop
+pin KitSkillPart -> AgentContextPart
+pin KitToldPart -> AgentContextPart
+pin LastWords -> AgentLoop
+pin LeaveAt -> WorkAbove
+pin Lend -> WorkAbove
+pin LevelsAbove -> WorkAbove
+pin LineHash -> TraceEvent
+pin ListedAgent -> WorkAbove
+pin MalformedProviderBlock -> AgentLoop
+pin MessagePartName -> AgentContextPart
+pin Missed -> AgentLoop
+pin MostResumes -> AgentLoop
+pin NeedsFor -> AgentLoop
+pin NeedsOf -> AgentLoop
+pin NeverAbove -> WorkAbove
+pin NewContextParts -> AgentContextPart
+pin NextAsk -> AgentLoop
+pin NextTurn -> AgentLoop
+pin OfferEverySkill -> AgentConversation
+pin Opened -> AgentConversation
+pin Ordinal -> AgentLoop
+pin Park -> AgentLoop
+pin ParkOnWork -> WorkAbove
+pin PieceCameBack -> AgentWait
+pin PlainText -> AgentLoop
+pin PrincipalNameOf -> AgentLoop
+pin ProviderMade -> AgentLoop
+pin Rank -> AgentStandingRule
+pin ReachesOutFloorKey -> AgentLoop
+pin RecordAgentWork -> RecordedWork
+pin RecordedCharge -> RecordedWork
+pin RecordedScopes -> RecordedWork
+pin RecordedSkill -> RecordedWork
+pin RefusalOf -> AgentLoop
+pin Refused -> AgentLoop
+pin RequestOf -> AgentLoop
+pin RequireAppBrief -> AgentLoop
+pin RequirePins -> AgentLoop
+pin ResumedFrom -> AgentLoop
+pin RunActionAsAgent -> AgentToolRun
+pin RunAsAgent -> AgentLoop
+pin RunSkill -> OnDemandWork
+pin RunTool -> AgentLoop
+pin SameJson -> AgentLoop
+pin SegmentCopy -> AgentLoop
+pin SendsFloorKey -> AgentLoop
+pin SpendsFloorKey -> AgentLoop
+pin SpentAbove -> WorkAbove
+pin StandingRulesHold -> AgentStandingRule
+pin StandingRulesKey -> AgentLoop
+pin StartChat -> AgentLoop
+pin StartTheClock -> AgentWorkWatch
+pin StartWork -> AgentLoop
+pin StreamWork -> AgentLoop
+pin Stricter -> AgentStandingRule
+pin StuckParks -> AgentLoop
+pin TakePending -> WorkAbove
+pin TakesAnObject -> WorkAbove
+pin TellConversation -> AgentConversation
+pin TellOutsideEnded -> AgentConversation
+pin ThroughWhom -> WorkAbove
+pin ToldWhatCameMeanwhile -> AgentLoop
+pin Took -> AgentLoop
+pin TookClosing -> AgentLoop
+pin TookLastWords -> AgentLoop
+pin ToolCountOf -> AgentLoop
+pin ToolLabel -> AgentLoop
+pin ToolsAnswered -> AgentLoop
+pin ToolsOf -> AgentLoop
+pin TopAgentOf -> WorkAbove
+pin Trace -> AgentLoop
+pin TraceOf -> TraceEvent
+pin TryAgain -> WorkAbove
+pin TurnFailed -> AgentConversation
+pin TurnFinished -> AgentConversation
+pin TurnStopped -> AgentConversation
+pin TurnsFor -> AgentLoop
+pin UnparkAgentTask -> AgentTaskParking
+pin UserSays -> AgentLoop
+pin ValueJson -> OnDemandWork
+pin WebUsesLeft -> AgentLoop
+pin WithPinsAbove -> AgentLoop
+pin WithdrawProposal -> AgentWait
+pin WithoutPinned -> AgentLoop
+pin WorkEnds -> AgentLoop
+pin WorkHasEnded -> WorkAbove
+pin WorkScopes -> AgentLoop
+keep AgentTool
+keep AnswerOfTool
+keep ChildWork
+keep ConsultAsk
+keep Delegation
+keep DelegationInfo
+keep FilesAnswer
+keep FloorVerdict
+keep GateVerdict
+keep GivenBrief
+keep GuardedWork
+keep ProviderBlockHead
+keep ReceiptAbove
+keep ReceiptEnd
+keep ReceiptNow
+keep RecordedWorkStart
+keep ShownAnswer
+keep ToolCap
+keep ToolRan
+keep TraceCheck
+keep TraceLine
+keep TurnNow
+keep WorkLevel
+keep WorkNode
+internal AbandonedAtOrUnder
+internal AbandonedCheckEvery
+internal ArgumentsOf
+internal BriefText
+internal BriefingAs
+internal Broken
+internal CallsToLend
+internal ChangesFloorKey
+internal CloseAbandoned
+internal ContinueAgentWork
+internal DepthProblem
+internal GateAbove
+internal GatherWaited
+internal GoneQuiet
+internal Guarded
+internal HandOnName
+internal HandOnPrefix
+internal HandOnTools
+internal HoldToWhatIsLeftAbove
+internal IsUnder
+internal KitAgentPart
+internal LastStepOf
+internal LeaveInTree
+internal MalformedProviderBlock
+internal NotHandedOn
+internal Ordinal
+internal PlaceUnder
+internal ProposalDecided
+internal ProviderMade
+internal RaiseFloor
+internal ReachesOutFloorKey
+internal RefuseUnderFloor
+internal RequirePins
+internal RoomOf
+internal SendsFloorKey
+internal ShownToTheGuards
+internal SizeInWords
+internal SkillOfRun
+internal SpendsFloorKey
+internal StandingRulesKey
+internal StartTurn
+internal StartedAgain
+internal TakeTurn
+internal TakesAnObject
+internal ToldWhatItWaitedFor
+internal TurnStillGoing
+internal TurnsFor
+internal WaitIsOver
+internal WithPinsAbove
+internal WithoutPinned
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AbandonedAtOrUnder            task.AbandonedAtOrUnder                         task.AbandonedAtOrUnder
+AbandonedCheckEvery           AgentWorkWatch.AbandonedCheckEvery              AgentWorkWatch.AbandonedCheckEvery
+ActsForOf                     AgentWorkFor.ActsForOf                          AgentWorkFor.ActsForOf
+AgentName                     AgentLoop.AgentName                             AgentLoop.ShortName                             # needs a name: one word (candidate `Name`); yours
+AgentsOwnLeave                AgentStandingRule.AgentsOwnLeave                AgentStandingRule.AgentsOwnLeave
+AllowAlone                    AgentStandingRule.AllowAlone                    AgentStandingRule.AllowAlone
+AnswerPending                 AgentWait.AnswerPending                         AgentWait.AnswerPending
+AnswerShown                   AgentWait.AnswerShown                           AgentWait.AnswerShown
+Answered                      AgentLoop.Answered                              AgentLoop.Answered
+AnsweredInWords               AgentLoop.AnsweredInWords                       AgentLoop.AnsweredInWords
+AppendAgentTrace              TraceEvent.AppendAgentTrace                     TraceEvent.AddLine                              # yours
+AppendToConversation          AgentConversation.AppendToConversation          AgentConversation.AddTurn                       # yours
+ArgumentsOf                   AgentLoop.ArgumentsOf                           AgentLoop.ArgumentsOf
+AskForLastWords               AgentLoop.AskForLastWords                       AgentLoop.AskForLastWords
+AskTheModel                   AgentLoop.AskTheModel                           AgentLoop.AskTheModel
+AskWhileDrafting              AgentConversation.AskWhileDrafting              AgentConversation.AskWhileDrafting
+AskedFor                      AgentLoop.AskedFor                              AgentLoop.AskedFor
+BareName                      AgentLoop.BareName                              AgentLoop.BareName
+BeginAgentWork                RecordedWork.BeginAgentWork                     RecordedWork.Begin                              # yours
+BriefAs                       WorkAbove.BriefAs                               WorkAbove.BriefAs
+BriefText                     AgentLoop.BriefText                             AgentLoop.BriefText
+BriefingAs                    WorkAbove.BriefingAs                            WorkAbove.BriefingAs
+Broken                        AgentTask.Broken                                AgentTask.Broken
+BytesOf                       ToolAnswer.BytesOf                              ToolAnswer.BytesOf
+CallOf                        AgentLoop.CallOf                                AgentLoop.CallOf
+CallOffAgentWork              AgentTask.CallOffAgentWork                      AgentTask.CallOff                               # yours
+CallOffConversationOutside    AgentLoop.CallOffConversationOutside            AgentLoop.CallOffConversationOutside
+CallOffWorkNobodyAwaits       task.CallOffWorkNobodyAwaits                    task.CallOffWorkNobodyAwaits
+CallOffWorkUnder              AgentTask.CallOffWorkUnder                      AgentTask.CallOffWorkUnder
+CalledOffMeanwhile            AgentLoop.CalledOffMeanwhile                    AgentLoop.CalledOffMeanwhile
+CallsCounted                  AgentLoop.CallsCounted                          AgentLoop.CallsCounted
+CallsCountedOf                AgentLoop.CallsCountedOf                        AgentLoop.CallsCountedOf
+CallsToLend                   WorkAbove.CallsToLend                           WorkAbove.CallsToLend
+ChangesFloorKey               AgentLoop.ChangesFloorKey                       AgentLoop.ChangesFloorKey
+ChargeScope                   AgentLoop.ChargeScope                           AgentLoop.ChargeScope
+CheckChain                    AgentTask.CheckChain                            AgentTask.CheckChain
+Checkpoint                    AgentLoop.Checkpoint                            AgentLoop.Checkpoint
+CheckpointAgentTask           AgentTaskParking.CheckpointAgentTask            AgentTaskParking.Checkpoint                     # yours
+Clipped                       AgentLoop.Clipped                               AgentLoop.Clipped
+CloseAbandoned                AgentTask.CloseAbandoned                        AgentTask.CloseAbandoned
+CloseAbandonedAgentWork       AgentWorkWatch.CloseAbandonedAgentWork          AgentWorkWatch.CloseAbandonedAgentWork
+CloseAbandonedWork            AgentTask.CloseAbandonedWork                    AgentTask.CloseAbandonedWork
+CloseAgentTask                AgentTask.CloseAgentTask                        AgentTask.Close                                 # needs a name: one word (candidate `Close`); yours
+CloseConversationTurn         AgentConversation.CloseConversationTurn         AgentConversation.CloseConversationTurn
+CloseWhatWasAbandoned         AgentWorkWatch.CloseWhatWasAbandoned            AgentWorkWatch.CloseWhatWasAbandoned
+ConsultTool                   AgentLoop.ConsultTool                           AgentLoop.ConsultTool
+Consulted                     AgentLoop.Consulted                             AgentLoop.Consulted
+ContextOf                     task.ContextOf                                  task.ContextOf
+ContextPartEntry              AgentContextPart.ContextPartEntry               AgentContextPart.ContextPartEntry
+ContinueAgentWork             wait.ContinueAgentWork                          wait.Continue                                   # yours
+ContinueCount                 AgentLoop.ContinueCount                         AgentLoop.ContinueCount
+CountOnCap                    AgentWait.CountOnCap                            AgentWait.CountOnCap
+DeclaredLeave                 AgentStandingRule.DeclaredLeave                 AgentStandingRule.DeclaredLeave
+DepthProblem                  WorkAbove.DepthProblem                          WorkAbove.DepthProblem
+DescriptionIn                 OnDemandWork.DescriptionIn                      OnDemandWork.DescriptionIn
+DraftTurn                     AgentTurnDraft.DraftTurn                        AgentTurnDraft.Write                            # needs a name: one word (candidate `Turn`); yours
+DriveTogether                 AgentLoop.DriveTogether                         AgentLoop.DriveTogether
+DriveWork                     AgentLoop.DriveWork                             AgentLoop.DriveWork
+DropDraft                     AgentTurnDraft.DropDraft                        AgentTurnDraft.DropDraft
+DropDraftRow                  AgentTurnDraft.DropDraftRow                     AgentTurnDraft.DropDraftRow
+End                           AgentLoop.End                                   AgentLoop.End
+EndAgentConversation          AgentConversation.EndAgentConversation          AgentConversation.EndById                       # needs a name: one word (candidate `End`); yours
+EndConversation               conversation.EndConversation                    conversation.End                                # yours
+EndedMeanwhile                AgentLoop.EndedMeanwhile                        AgentLoop.EndedMeanwhile
+EndedUnheard                  AgentConversation.EndedUnheard                  AgentConversation.EndedUnheard
+ErasedSummary                 AgentTask.ErasedSummary                         AgentTask.ErasedSummary
+EvidenceOf                    AgentLoop.EvidenceOf                            AgentLoop.EvidenceOf
+FileLabelHead                 ToolAnswer.FileLabelHead                        ToolAnswer.FileLabelHead
+FileLabelIn                   AgentContextPart.FileLabelIn                    AgentContextPart.FileLabelIn
+FilesOfAnswer                 ToolAnswer.FilesOfAnswer                        ToolAnswer.FilesOfAnswer
+FinishAgentWork               AgentTask.FinishAgentWork                       AgentTask.Finish                                # yours
+FinishTurn                    AgentLoop.FinishTurn                            AgentLoop.FinishTurn
+FloorFor                      AgentStandingRule.FloorFor                      AgentStandingRule.FloorFor
+FloorHeldAt                   WorkAbove.FloorHeldAt                           WorkAbove.FloorHeldAt
+FoundBy                       TraceEvent.FoundBy                              TraceEvent.FoundBy
+GateAbove                     AgentStandingRule.GateAbove                     AgentStandingRule.GateAbove
+GateFor                       AgentStandingRule.GateFor                       AgentStandingRule.GateFor
+GatherWaited                  AgentWait.GatherWaited                          AgentWait.GatherWaited
+GoneQuiet                     task.GoneQuiet                                  task.GoneQuiet
+GuardAfterModel               GuardVerdict.AfterModel                         GuardVerdict.AfterModel
+GuardAfterTool                GuardVerdict.AfterTool                          GuardVerdict.AfterTool
+GuardBeforeModel              GuardVerdict.BeforeModel                        GuardVerdict.BeforeModel
+GuardBeforeTool               GuardVerdict.BeforeTool                         GuardVerdict.BeforeTool
+Guarded                       GuardVerdict.Guarded                            GuardVerdict.Guarded
+GuardedOf                     GuardVerdict.GuardedOf                          GuardVerdict.GuardedOf
+GuidanceFor                   RecordedWork.GuidanceFor                        RecordedWork.GuidanceFor
+HandBackTool                  AgentLoop.HandBackTool                          AgentLoop.HandBackTool
+HandOnName                    AgentLoop.HandOnName                            AgentLoop.HandOnName
+HandOnPrefix                  AgentLoop.HandOnPrefix                          AgentLoop.HandOnPrefix
+HandOnTools                   AgentLoop.HandOnTools                           AgentLoop.HandOnTools
+HandWorkOn                    WorkAbove.HandWorkOn                            WorkAbove.HandWorkOn
+HandedOn                      WorkAbove.HandedOn                              WorkAbove.HandedOn
+HandsBackFiles                ToolAnswer.HandsBackFiles                       ToolAnswer.HandsBackFiles
+HasLeg                        WorkAbove.HasLeg                                WorkAbove.HasLeg
+HearConversationEnded         AgentConversation.HearConversationEnded         AgentConversation.HearConversationEnded
+HearConversationOutsideEnded  AgentConversation.HearConversationOutsideEnded  AgentConversation.HearConversationOutsideEnded
+HearTurnEnded                 task.HearTurnEnded                              task.HearTurnEnded
+HearWorkIsNoLongerAwaited     AgentWorkWait.HearWorkIsNoLongerAwaited         AgentWorkWait.HearWorkIsNoLongerAwaited
+HearWorkWasAbandoned          AgentWorkWatch.HearWorkWasAbandoned             AgentWorkWatch.HearWorkWasAbandoned
+HistoryOf                     AgentConversation.HistoryOf                     AgentConversation.HistoryOf
+HoldPins                      AgentLoop.HoldPins                              AgentLoop.HoldPins
+HoldToCap                     AgentLoop.HoldToCap                             AgentLoop.HoldToCap
+HoldToWhatIsLeftAbove         WorkAbove.HoldToWhatIsLeftAbove                 WorkAbove.HoldToWhatIsLeftAbove
+InputFieldsOf                 OnDemandWork.InputFieldsOf                      OnDemandWork.InputFieldsOf
+InputJsonOf                   OnDemandWork.InputJsonOf                        OnDemandWork.InputJsonOf
+IsHandOn                      WorkAbove.IsHandOn                              WorkAbove.IsHandOn
+IsUnder                       piece.IsUnder                                   piece.IsUnder
+JobOf                         AgentLoop.JobOf                                 AgentLoop.JobOf
+JsonOf                        AgentLoop.JsonOf                                AgentLoop.JsonOf
+KeptWork                      AgentTaskParking.KeptWork                       AgentTaskParking.KeptWork
+KindIn                        OnDemandWork.KindIn                             OnDemandWork.KindIn
+KitAgentPart                  AgentContextPart.KitAgentPart                   AgentContextPart.KitAgentPart
+KitPartKind                   AgentContextPart.KitPartKind                    AgentContextPart.KitPartKind
+KitScopeKinds                 AgentLoop.KitScopeKinds                         AgentLoop.KitScopeKinds
+KitSkillPart                  AgentContextPart.KitSkillPart                   AgentContextPart.KitSkillPart
+KitToldPart                   AgentContextPart.KitToldPart                    AgentContextPart.KitToldPart
+LastStepOf                    task.LastStepOf                                 task.LastStepOf
+LastWords                     AgentLoop.LastWords                             AgentLoop.LastWords
+LeaveAt                       WorkAbove.LeaveAt                               WorkAbove.LeaveAt
+LeaveInTree                   AgentLoop.LeaveInTree                           AgentLoop.LeaveInTree
+Lend                          WorkAbove.Lend                                  WorkAbove.Lend
+LevelsAbove                   WorkAbove.LevelsAbove                           WorkAbove.LevelsAbove
+LineHash                      TraceEvent.LineHash                             TraceEvent.LineHash
+ListedAgent                   WorkAbove.ListedAgent                           WorkAbove.ListedAgent
+MalformedProviderBlock        AgentLoop.MalformedProviderBlock                AgentLoop.MalformedProviderBlock
+MarkAgentTaskWaiting          AgentTask.MarkWaiting                           AgentTask.MarkWaiting
+MarkAgentTaskWorking          AgentTask.MarkWorking                           AgentTask.MarkWorking
+MarkAgentWorkFor              AgentWorkFor.MarkAgentWorkFor                   AgentWorkFor.Mark                               # needs a name: one word (candidate `Mark`); yours
+MessagePartName               AgentContextPart.MessagePartName                AgentContextPart.MessagePartName
+Missed                        AgentLoop.Missed                                AgentLoop.Missed
+MostResumes                   AgentLoop.MostResumes                           AgentLoop.MostResumes
+MostToolAnswerBytes           ToolAnswer.MostBytes                            ToolAnswer.MostBytes
+MostToolFileBytes             ToolAnswer.MostToolFileBytes                    ToolAnswer.MostFileBytes                        # yours
+NeedsFor                      AgentLoop.NeedsFor                              AgentLoop.NeedsFor
+NeedsOf                       AgentLoop.NeedsOf                               AgentLoop.NeedsOf
+NeverAbove                    WorkAbove.NeverAbove                            WorkAbove.NeverAbove
+NewContextParts               AgentContextPart.NewContextParts                AgentContextPart.NewContextParts
+NextAsk                       AgentLoop.NextAsk                               AgentLoop.NextAsk
+NextTurn                      AgentLoop.NextTurn                              AgentLoop.NextTurn
+NotHandedOn                   WorkAbove.NotHandedOn                           WorkAbove.NotHandedOn
+NoteResumedFrom               AgentTaskParking.NoteResumedFrom                AgentTaskParking.NoteResumedFrom
+NoteStandingRuleUsed          AgentStandingRule.NoteStandingRuleUsed          AgentStandingRule.NoteStandingRuleUsed
+NoteToldInConversation        AgentConversation.NoteToldInConversation        AgentConversation.NoteToldInConversation
+OfferEverySkill               AgentConversation.OfferEverySkill               AgentConversation.OfferEverySkill
+OpenAgentConversation         AgentConversation.OpenAgentConversation         AgentConversation.Open                          # needs a name: one word (candidate `Open`); yours
+OpenAgentTask                 AgentTask.OpenAgentTask                         AgentTask.Open                                  # needs a name: one word (candidate `Open`); yours
+Opened                        AgentConversation.Opened                        AgentConversation.Opened
+Ordinal                       AgentLoop.Ordinal                               AgentLoop.Ordinal
+OutcomeInWords                t.OutcomeInWords                                t.OutcomeInWords
+Park                          AgentLoop.Park                                  AgentLoop.Park
+ParkAgentTask                 AgentTaskParking.ParkAgentTask                  AgentTaskParking.Park                           # yours
+ParkOnWork                    WorkAbove.ParkOnWork                            WorkAbove.ParkOnWork
+PauseAgent                    AgentSeat.PauseAgent                            AgentSeat.Pause                                 # yours
+PieceCameBack                 AgentWait.PieceCameBack                         AgentWait.PieceCameBack
+PinnedCall                    AgentLoop.PinnedCall                            AgentLoop.PinnedCall
+PlaceUnder                    WorkAbove.PlaceUnder                            WorkAbove.PlaceUnder
+PlainText                     AgentLoop.PlainText                             AgentLoop.PlainText
+PrincipalNameOf               AgentLoop.PrincipalNameOf                       AgentLoop.PrincipalNameOf
+ProposalDecided               AgentWait.ProposalDecided                       AgentWait.ProposalDecided
+ProviderMade                  AgentLoop.ProviderMade                          AgentLoop.ProviderMade
+RaiseFloor                    AgentStandingRule.RaiseFloor                    AgentStandingRule.RaiseFloor
+Rank                          AgentStandingRule.Rank                          AgentStandingRule.Rank
+ReachesOutFloorKey            AgentLoop.ReachesOutFloorKey                    AgentLoop.ReachesOutFloorKey
+ReceiptAboveOf                AgentTask.ReceiptAboveOf                        AgentTask.ReceiptAboveOf
+ReceiptAsStored               AgentTask.ReceiptAsStored                       AgentTask.ReceiptAsStored
+ReceiptEndOf                  AgentTask.ReceiptEndOf                          AgentTask.ReceiptEndOf
+ReceiptStatus                 AgentTask.ReceiptStatus                         AgentTask.ReceiptStatus
+RecordAgentWork               RecordedWork.RecordAgentWork                    RecordedWork.Record                             # yours
+RecordWorkFor                 AgentWorkFor.RecordWorkFor                      AgentWorkFor.Record                             # yours
+RecordedCharge                RecordedWork.RecordedCharge                     RecordedWork.Charge                             # needs a name: one word (candidate `Charge`); yours
+RecordedScopes                RecordedWork.RecordedScopes                     RecordedWork.Scopes                             # needs a name: one word (candidate `Scopes`); yours
+RecordedSkill                 RecordedWork.RecordedSkill                      RecordedWork.SkillOf                            # needs a name: another type's name (`Skill`); yours
+RecordsWhomWorkIsFor          AgentWorkFor.RecordsWhomWorkIsFor               AgentWorkFor.RecordsWhomWorkIsFor
+RefusalOf                     AgentLoop.RefusalOf                             AgentLoop.RefusalOf
+RefuseUnderFloor              AgentStandingRule.RefuseUnderFloor              AgentStandingRule.RefuseUnderFloor
+Refused                       AgentLoop.Refused                               AgentLoop.Refused
+ReleaseWorkWait               AgentWorkWait.ReleaseWorkWait                   AgentWorkWait.Release                           # yours
+RequestOf                     AgentLoop.RequestOf                             AgentLoop.RequestOf
+RequireAppBrief               AgentLoop.RequireAppBrief                       AgentLoop.RequireAppBrief
+RequirePins                   AgentLoop.RequirePins                           AgentLoop.RequirePins
+ResumeAgent                   AgentSeat.ResumeAgent                           AgentSeat.Resume                                # yours
+ResumedFrom                   AgentLoop.ResumedFrom                           AgentLoop.ResumedFrom
+RetryAgentWork                task.RetryAgentWork                             task.Retry                                      # yours
+RevokeStandingRule            rule.RevokeStandingRule                         rule.Revoke                                     # yours
+RoomOf                        WorkAbove.RoomOf                                WorkAbove.RoomOf
+RunActionAsAgent              AgentToolRun.ActionAsAgent                      AgentToolRun.RunAction                          # yours
+RunAsAgent                    AgentLoop.RunAsAgent                            AgentLoop.RunAsAgent
+RunSkill                      OnDemandWork.RunSkill                           OnDemandWork.Run                                # yours
+RunTool                       AgentLoop.RunTool                               AgentLoop.RunTool
+RunToolOnce                   AgentToolRun.ToolOnce                           AgentToolRun.RunOnce                            # yours
+SameJson                      AgentLoop.SameJson                              AgentLoop.SameJson
+Say                           conversation.Say                                conversation.Say
+SeatOf                        AgentSeat.SeatOf                                AgentSeat.OfAgent                               # needs a name: a lone preposition (`Of`); yours
+SegmentCopy                   AgentLoop.SegmentCopy                           AgentLoop.SegmentCopy
+SendsFloorKey                 AgentLoop.SendsFloorKey                         AgentLoop.SendsFloorKey
+SettleAgentTask               AgentTask.SettleAgentTask                       AgentTask.Settle                                # needs a name: one word (candidate `Settle`); yours
+ShownToTheGuards              GuardVerdict.ShownToTheGuards                   GuardVerdict.ShownToTheGuards
+SizeInWords                   ToolAnswer.SizeInWords                          ToolAnswer.SizeInWords
+SkillInputField               OnDemandWork.SkillInputField                    OnDemandWork.SkillInputField
+SkillOfRun                    AgentWait.SkillOfRun                            AgentWait.SkillOfRun
+SpecialistFor                 Specialist.SpecialistFor                        Specialist.HandedTo                             # needs a name: a lone preposition (`For`); yours
+SpendsFloorKey                AgentLoop.SpendsFloorKey                        AgentLoop.SpendsFloorKey
+SpentAbove                    WorkAbove.SpentAbove                            WorkAbove.SpentAbove
+SponsorAgent                  AgentSeat.SponsorAgent                          AgentSeat.NameSponsor                           # yours
+StandingRuleFor               AgentStandingRule.StandingRuleFor               AgentStandingRule.StandingRuleFor
+StandingRulesHold             AgentStandingRule.StandingRulesHold             AgentStandingRule.StandingRulesHold
+StandingRulesKey              AgentLoop.StandingRulesKey                      AgentLoop.StandingRulesKey
+StartChat                     AgentLoop.StartChat                             AgentLoop.StartChat
+StartChild                    WorkAbove.StartChild                            WorkAbove.StartChild
+StartTheClock                 AgentWorkWatch.StartTheClock                    AgentWorkWatch.StartTheClock
+StartTurn                     c.StartTurn                                     c.StartTurn
+StartWork                     AgentLoop.StartWork                             AgentLoop.StartWork
+StartedAgain                  task.StartedAgain                               task.StartedAgain
+StillGoing                    task.StillGoing                                 task.StillGoing
+StopAgentTask                 task.StopAgentTask                              task.Stop                                       # needs a name: one word (candidate `Stop`); yours
+StopAskedOf                   AgentTask.StopAskedOf                           AgentTask.StopAskedOf
+StreamWork                    AgentLoop.StreamWork                            AgentLoop.StreamWork
+Stricter                      AgentStandingRule.Stricter                      AgentStandingRule.Stricter
+StuckParks                    AgentLoop.StuckParks                            AgentLoop.StuckParks
+SweepAbandonedWork            AgentTask.SweepAbandonedWork                    AgentTask.SweepAbandonedWork
+TakeConversationTurn          AgentConversation.TakeConversationTurn          AgentConversation.TakeConversationTurn
+TakePending                   WorkAbove.TakePending                           WorkAbove.TakePending
+TakeTurn                      c.TakeTurn                                      c.TakeTurn
+TakesAnObject                 WorkAbove.TakesAnObject                         WorkAbove.TakesAnObject
+TellConversation              AgentConversation.TellConversation              AgentConversation.TellConversation
+TellOutsideEnded              AgentConversation.TellOutsideEnded              AgentConversation.TellOutsideEnded
+TellTurnEnded                 AgentTask.TellTurnEnded                         AgentTask.TellTurnEnded
+TellWaits                     AgentWait.TellWaits                             AgentWait.TellWaits
+ThroughWhom                   WorkAbove.ThroughWhom                           WorkAbove.ThroughWhom
+ToldWhatCameMeanwhile         AgentLoop.ToldWhatCameMeanwhile                 AgentLoop.ToldWhatCameMeanwhile
+ToldWhatItWaitedFor           AgentWait.ToldWhatItWaitedFor                   AgentWait.ToldWhatItWaitedFor
+Took                          AgentLoop.Took                                  AgentLoop.Took
+TookClosing                   AgentLoop.TookClosing                           AgentLoop.TookClosing
+TookLastWords                 AgentLoop.TookLastWords                         AgentLoop.TookLastWords
+ToolCountOf                   AgentLoop.ToolCountOf                           AgentLoop.ToolCountOf
+ToolLabel                     AgentLoop.ToolLabel                             AgentLoop.ToolLabel
+ToolsAnswered                 AgentLoop.ToolsAnswered                         AgentLoop.ToolsAnswered
+ToolsOf                       AgentLoop.ToolsOf                               AgentLoop.ToolsOf
+TopAgentOf                    WorkAbove.TopAgentOf                            WorkAbove.TopAgentOf
+Trace                         AgentLoop.Trace                                 AgentLoop.Trace
+TraceOf                       TraceEvent.TraceOf                              TraceEvent.ChainOf                              # needs a name: a lone preposition (`Of`); yours
+TreeMicrosOf                  AgentTask.TreeMicrosOf                          AgentTask.TreeMicrosOf
+TryAgain                      WorkAbove.TryAgain                              WorkAbove.TryAgain
+TurnFailed                    AgentConversation.TurnFailed                    AgentConversation.TurnFailed
+TurnFinished                  AgentConversation.TurnFinished                  AgentConversation.TurnFinished
+TurnOwed                      AgentConversation.TurnOwed                      AgentConversation.TurnOwed
+TurnStillGoing                c.TurnStillGoing                                c.TurnStillGoing
+TurnStopped                   AgentConversation.TurnStopped                   AgentConversation.TurnStopped
+TurnUnderWay                  AgentConversation.TurnUnderWay                  AgentConversation.TurnUnderWay
+TurnsFor                      AgentLoop.TurnsFor                              AgentLoop.TurnsFor
+UnparkAgentTask               AgentTaskParking.UnparkAgentTask                AgentTaskParking.Unpark                         # yours
+UserSays                      AgentLoop.UserSays                              AgentLoop.UserSays
+ValueJson                     OnDemandWork.ValueJson                          OnDemandWork.ValueJson
+VerifyTrace                   task.VerifyTrace                                task.VerifyTrace
+WaitIsOver                    wait.IsOver                                     wait.IsOver
+WakeAgentWork                 AgentWait.WakeAgentWork                         AgentWait.Wake                                  # yours
+WasAbandoned                  task.WasAbandoned                               task.WasAbandoned
+WatchForAbandonedWork         AgentWorkWatch.ForAbandonedWork                 AgentWorkWatch.Start                            # yours
+WebUsesLeft                   AgentLoop.WebUsesLeft                           AgentLoop.WebUsesLeft
+WithPinsAbove                 AgentLoop.WithPinsAbove                         AgentLoop.WithPinsAbove
+WithdrawProposal              AgentWait.WithdrawProposal                      AgentWait.WithdrawProposal
+WithoutPinned                 AgentLoop.WithoutPinned                         AgentLoop.WithoutPinned
+WorkEnds                      AgentLoop.WorkEnds                              AgentLoop.WorkEnds
+WorkHasEnded                  WorkAbove.HasEnded                              WorkAbove.HasEnded
+WorkScopes                    AgentLoop.WorkScopes                            AgentLoop.WorkScopes
+WorkWaitOf                    AgentWorkWait.WorkWaitOf                        AgentWorkWait.WorkWaitOf

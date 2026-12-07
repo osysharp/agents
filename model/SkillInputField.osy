@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// One thing a skill takes, as a form asks for it.
+public class SkillInputField {
+  /// The member's name in the JSON — "" when the skill takes one value, not an object.
+  public string Name = "";
+  /// What the form says above it: the schema's description, or the member's name in words.
+  public string Label = "";
+  /// "text", "number" or "yes-no".
+  public string Kind = "text";
+  public bool Required = false;
+}

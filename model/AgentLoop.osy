@@ -1,0 +1,439 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+public static class AgentLoop {
+  [Server, Authorize(IsTheApp)]
+  internal static void CallOffConversationOutside(Guid id) {
+    var c = AgentConversation.Single(x => x.Id == id);
+    foreach (var d in AgentDelegation.Where(x => x.Conversation == c && x.End == AgentDelegationEnd.None).Take(50).ToList()) {
+      if (Over(d)) { continue; }
+      runas (Actor.From(d.Actor)) { CancelAs(d.Id, "The conversation it was part of has ended."); }
+    }
+  }
+
+  /// What the name of every tool that hands work on starts with: `hand_to_Checker_CheckPapers`.
+  internal const string HandOnPrefix = "hand_to_";
+
+  /// What the declarations say of a tool for this piece of work, the work above it included — what decides whether it
+  /// is offered at all.
+  internal static Leave LeaveInTree(AgentRun run, Agent definition, ActionInfo tool) {
+    var own = AgentStandingRule.DeclaredLeave(definition, run.Skill, tool) ?? Leave.Never;
+    if (run.Parent == null || own == Leave.Never) { return own; }
+    List<Guid> lifted = [];
+    var above = AgentStandingRule.GateAbove(run, tool, lifted);
+    return above == null ? own : AgentStandingRule.Stricter(own, above!.Leave);
+  }
+
+  // ── the tools that hand work on ─────────────────────────────────────────────────────────────────────────────────────
+
+  /// The name a model hands a piece of work on by.
+  internal static string HandOnName(string agent, string skill) {
+    return Clipped(HandOnPrefix + BareName(agent) + "_" + BareName(skill), 64);
+  }
+
+  /// The work an agent may hand on, as tools — none when it is as deep as work may go.
+  internal static List<AgentTool> HandOnTools(AgentRun run, Agent definition) {
+    List<AgentTool> tools = [];
+    var hands = definition.Delegates;
+    if (hands.To.Count == 0 || WorkAbove.DepthProblem(run, definition) != "") { return tools; }
+    foreach (var to in hands.To) {
+      var agent = to.Agent == "" ? run.Agent : to.Agent;
+      var skill = SkillNameOf(to.Skill);
+      var schema = to.Skill.HandedSchema();
+      if (!WorkAbove.TakesAnObject(to.Skill)) {
+        schema = "{\"type\":\"object\",\"properties\":{\"input\":" + schema + "},\"required\":[\"input\"],\"additionalProperties\":false}";
+      }
+      var what = to.Skill.Description == "" ? Words(BareName(skill)) + "." : to.Skill.Description;
+      var whom = to.Agent == "" ? "Do this as a piece of work apart" : $"Hand this to {BareName(agent)}";
+      tools.Add(new AgentTool {
+        Name = HandOnName(agent, skill), HandsTo = agent + "|" + skill, SchemaJson = schema, Does = "hands work on",
+        Description = $"{whom}: {what} It is done apart from your own work and you get back its result — or how it ended and why, "
+          + "when it could not finish. Hand on several pieces in the same turn and they are done side by side.",
+      });
+    }
+    return tools;
+  }
+
+  /// ⭐ DRIVE SEVERAL PIECES OF WORK SIDE BY SIDE. Each round, every piece that is still working puts its next request
+  /// to a model, and all of those calls are in flight at once (`Task.WhenAll`); then each piece takes its answer and
+  /// runs its tools, one piece after another. A piece that fails is tried again as its skill says. It returns when
+  /// none is working any more: each has ended, or waits.
+  internal static void DriveTogether(List<ChildWork> works) {
+    while (true) {
+      List<ChildWork> asking = [];
+      List<Task<TurnAnswer>> asks = [];
+      foreach (var work in works) {
+        if (work.Run.Status != AgentTaskStatus.Working) { continue; }
+        var ask = NextAsk(work.Run, work.Skill);
+        if (ask == null) { continue; }
+        var inFlight = AskTheModel(ask!);
+        asking.Add(work);
+        asks.Add(inFlight);
+      }
+      if (asking.Count == 0) { return; }
+      var answers = await Task.WhenAll(asks);
+      var at = 0;
+      foreach (var work in asking) {
+        Took(work.Run, work.Skill, answers[at]);
+        WorkAbove.TryAgain(work);
+        at = at + 1;
+      }
+    }
+  }
+
+  /// The key of the organization's floor for one class of effect (`AgentsSetup.*AtLeast`).
+  internal const string ChangesFloorKey = "Osysharp.Agents.AgentsSetup.ChangesAtLeast";
+  internal const string SendsFloorKey = "Osysharp.Agents.AgentsSetup.SendsAtLeast";
+  internal const string SpendsFloorKey = "Osysharp.Agents.AgentsSetup.SpendsAtLeast";
+  internal const string ReachesOutFloorKey = "Osysharp.Agents.AgentsSetup.ReachesOutAtLeast";
+  internal const string StandingRulesKey = "Osysharp.Agents.AgentsSetup.StandingRules";
+
+  /// The name of the tool a model hands its finished result back with.
+  public const string HandBackTool = "hand_back";
+
+  /// The name of the tool a model consults a more capable model with.
+  public const string ConsultTool = "consult";
+
+  // ── starting ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Open the receipt for a piece of work on a skill, and set the loop up for it.
+  internal static AgentRun StartWork(AgentRef agent, SkillBase skill, string brief, string about, Guid? retryOf, int attempt, WorkAbove? above = null, WorkBrief? given = null) {
+    var definition = Definition(agent.Name);
+    var skillName = SkillNameOf(skill);
+    var held = false;
+    foreach (var s in definition.Skills) { if (SkillNameOf(s) == skillName) { held = true; } }
+    if (!held) {
+      throw new SkillNotHeld($"{BareName(agent.Name)} does not hold the skill {BareName(skillName)}. An agent is given work only "
+        + $"for a skill its class lists: `public override List<SkillBase> Skills => [new {BareName(skillName)}()];`");
+    }
+    if (skill.Typed() && !skill.HandsBackSchema().StartsWith("{\"type\":\"object\"")) {
+      throw new ValidationException($"{BareName(skillName)} hands back {skill.HandsBack()}, and a skill hands back a class — "
+        + "so the result has named parts — or `string`. Wrap the value in a class.");
+    }
+    // The app's own tiers and messages are checked before anything is written: work that could not be sent is not opened.
+    List<LlmSystemSegment> tiers = given == null ? [] : given!.System;
+    List<LlmMessage> said = given == null ? [UserSays(brief)] : given!.Messages;
+    RequireAppBrief(BareName(skillName), tiers, said);
+    var pins = RequirePins(BareName(skillName), skill, given == null ? [] : given!.Pins);
+    // Handed-on work holds every pin above it. (It is never tried again by itself — `AgentTask.Retry` refuses a piece that
+    // was handed on — and the delegation's own retry hands it the same `WorkAbove`.)
+    if (above != null) { pins = WithPinsAbove(BareName(skillName), skill, pins, above!.Pins); }
+    if (given != null) { brief = BriefText(said); }
+    var run = AgentConversation.Opened(agent, definition, skill, skillName, AgentTaskCause.Call, about, skill.Takes(), retryOf, attempt, above,
+                     null, pins.Count == 0 ? "" : JsonSerializer.Serialize(pins));
+    run.MaxAttempts = skill.Retry.Attempts;
+    run.Pins = pins;
+    run.Tools = ToolsOf(skill.Tools, run, skill);
+    foreach (var segment in tiers) { run.System.Add(SegmentCopy(segment)); }
+    foreach (var message in said) { run.Messages.Add(message); }
+    var again = attempt > 1 ? $" — the {Ordinal(attempt)} attempt" : "";
+    var by = run.Above.Count == 0 ? "" : $", by {run.Above[0]}";
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.Started, Summary = $"{BareName(agent.Name)} was given {Words(BareName(skillName)).ToLower()}" + (about == "" ? "" : $": {about}") + by + again + "." + run.ToldWords,
+      PayloadJson = JsonSerializer.Serialize(brief),
+    });
+    return run;
+  }
+
+  /// Open the receipt for something an agent is asked, with every tool its skills hold.
+  internal static AgentRun StartChat(AgentRef agent, SkillBase skill, List<AgentTurn> turns, List<LlmSystemSegment>? system = null) {
+    var definition = Definition(agent.Name);
+    if (turns.Count == 0 || turns[turns.Count - 1].Role != "user") {
+      throw new ValidationException("An agent is asked something: the last turn is the user's.");
+    }
+    List<LlmSystemSegment> tiers = system ?? [];
+    List<LlmMessage> said = [];
+    foreach (var turn in turns) {
+      said.Add(new LlmMessage { Role = turn.Role == "assistant" ? "assistant" : "user", Stability = turn.Stability,
+                                Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = turn.Text } ] });
+    }
+    RequireAppBrief(BareName(agent.Name), tiers, said);
+    var asked = turns[turns.Count - 1].Text;
+    var run = AgentConversation.Opened(agent, definition, skill, "", AgentTaskCause.Chat, Clipped(asked, 120), "", null, 1);
+    AgentConversation.OfferEverySkill(run, definition, skill);
+    foreach (var segment in tiers) { run.System.Add(SegmentCopy(segment)); }
+    foreach (var message in said) { run.Messages.Add(message); }
+    Trace(run, new TraceEntry {
+      Kind = TraceKind.Started, Summary = $"{BareName(agent.Name)} was asked something." + run.ToldWords, PayloadJson = JsonSerializer.Serialize(asked),
+    });
+    return run;
+  }
+
+  /// Hold the work to a per-tool most: the stricter of this and any it is held to already.
+  internal static void HoldToCap(AgentRun run, string action, int most) {
+    if (action == "") { return; }
+    foreach (var cap in run.ToolCaps) {
+      if (cap.Action == action) {
+        if (most < cap.Most) { cap.Most = most; }
+        return;
+      }
+    }
+    run.ToolCaps.Add(new ToolCap { Action = action, Most = most });
+  }
+
+  /// The work's tool calls as its limits count them, overall and per tool — what handed-on work hands back to the work
+  /// above it when it ends (`AgentTask.ToolCount`).
+  internal static string ToolCountOf(AgentRun run) {
+    var count = new LentCalls { Calls = CallsCounted(run) };
+    foreach (var cap in run.ToolCaps) { count.Tools.Add(new ToolCap { Action = cap.Action, Counted = CallsCountedOf(run, cap.Action) }); }
+    return JsonSerializer.Serialize(count);
+  }
+
+  /// ⭐ A RETRY CONTINUES THE COUNT OF ITS WORK: the attempt after another starts from every call the one before it
+  /// counted, overall and per tool — never from nothing.
+  internal static void ContinueCount(AgentRun before, AgentRun next) {
+    next.Counted = CallsCounted(before);
+    foreach (var cap in before.ToolCaps) { AgentWait.CountOnCap(next, cap.Action, CallsCountedOf(before, cap.Action)); }
+  }
+
+  /// Every call the work has counted: its own, and those counted that it did not make itself.
+  internal static int CallsCounted(AgentRun run) { return run.Calls.Count + run.Counted; }
+
+  /// Every call of one tool the work has counted, by what its limit counts it as (`CountedAs`).
+  internal static int CallsCountedOf(AgentRun run, string action) {
+    var n = 0;
+    foreach (var made in run.Calls) {
+      foreach (var t in run.Tools) {
+        if ((t.Action == action || t.HandsTo == action) && made.StartsWith(t.Name + " ")) { n = n + 1; break; }
+      }
+    }
+    foreach (var cap in run.ToolCaps) { if (cap.Action == action) { n = n + cap.Counted; } }
+    return n;
+  }
+
+  /// What a piece of work's instructions are chosen by — the agent, the skill ("" — none), and each scope it is charged
+  /// to (`charged`, one a line, as `AgentTask.ChargedTo` keeps them). The kit's loop and recorded work both ask this.
+  internal static List<string> WorkScopes(string agent, string skill, string charged) {
+    List<string> scopes = ["agent:" + agent];
+    if (skill != "") { scopes.Add("skill:" + skill); }
+    foreach (var scope in charged.Split("\n")) { if (scope.Trim() != "" && !scopes.Contains(scope.Trim())) { scopes.Add(scope.Trim()); } }
+    return scopes;
+  }
+
+  /// The kinds of scope the kit names itself — the agent, the skill and the piece of work — and no caller may.
+  internal static List<string> KitScopeKinds() { return ["agent:", "skill:", "task:"]; }
+
+  /// A scope a caller charges work to, checked: a kind and a subject (`"case:" + c.Id`) on one line, at most as long as
+  /// an instruction's `OnScope`, and none of the kit's own kinds — answered trimmed.
+  internal static string ChargeScope(string scope) {
+    var s = scope.Trim();
+    if (s == "" || !s.Contains(":") || s.StartsWith(":")) {
+      throw new ValidationException("Work is charged to a kind and a subject: `\"case:\" + c.Id`.");
+    }
+    if (s.Contains("\n") || s.Contains("\r")) { throw new ValidationException("A scope work is charged to is one line: one kind and one subject."); }
+    if (s.Length > 200) { throw new ValidationException($"A scope work is charged to is at most 200 characters, and this is {s.Length}."); }
+    foreach (var kind in KitScopeKinds()) {
+      if (s.StartsWith(kind)) {
+        throw new ValidationException($"`{kind}` is the kit's own: it names the agent, the skill and the piece of work itself. Charge the work to something of yours: `\"case:\" + c.Id`.");
+      }
+    }
+    return s;
+  }
+
+  /// The tools a piece of work is offered: the skill's actions, the way to hand a typed result back, and — when the
+  /// agent has somebody to consult and the app lets it — the way to ask.
+  internal static List<AgentTool> ToolsOf(List<ActionInfo> actions, AgentRun run, SkillBase skill) {
+    List<AgentTool> tools = [];
+    var definition = Definition(run.Agent);
+    foreach (var action in actions) {
+      // What the agent never does — or any piece of work above it never does — is not offered at all.
+      var leave = LeaveInTree(run, definition, action);
+      if (leave == Leave.Never) { continue; }
+      var name = BareName(action.Name);
+      foreach (var other in actions) {
+        if (other.Name != action.Name && BareName(other.Name) == name) { name = action.Name.Replace(".", "_"); }
+      }
+      var effects = action.Effects;
+      var does = action.Query ? "reads only"
+               : effects.Spends ? "spends"
+               : effects.Sends ? "sends something"
+               : effects.Creates.Count + effects.Modifies.Count + effects.Deletes.Count > 0 ? "changes data"
+               : effects.External ? "reaches outside the app"
+               : "reads";
+      var says = action.Description == "" ? action.Label : action.Description;
+      if (leave != Leave.Alone) {
+        says = says + " A person may have to approve this before it runs: say in a sentence why you want to do it, then call "
+             + "it. What you get back is what it answered — or the person's decision and their reason.";
+      }
+      tools.Add(new AgentTool {
+        Name = name, Action = action.Name, Description = says,
+        SchemaJson = WithoutPinned(action.ParametersSchema, run, action.Name), ReadsOnly = action.Query, Does = does, Leave = leave,
+      });
+    }
+    foreach (var tool in HandOnTools(run, definition)) { tools.Add(tool); }
+    if (run.PeopleMayChoose) {
+      tools.Add(new AgentTool {
+        Name = AskPersonTool, SchemaJson = Json.SchemaOf<PersonAsk>(), ReadsOnly = true, Does = "asks a person",
+        Description = "Ask a person ONE focused question, when the decision is theirs or only they can know the answer. The "
+          + "work stops until they have answered, which can take days: ask only what you cannot find out with your tools. "
+          + "Put everything they need in `Context`: they see nothing else. Give `Options` when the answer is one of a few.",
+      });
+    }
+    if (run.Suggests) { tools.Add(SuggestInstructionTool()); }
+    if (run.Consults != "") {
+      tools.Add(new AgentTool {
+        Name = ConsultTool, SchemaJson = Json.SchemaOf<ConsultAsk>(), ReadsOnly = true, Does = "asks for advice",
+        Description = "Ask a more capable model for advice on ONE focused question. Use it when you are stuck after a failed "
+          + "attempt, when a decision has real consequences, or when you are not confident of your answer. Put everything "
+          + "it needs in `Context`: it sees nothing else, and it cannot act — you stay the one doing the work.",
+      });
+    }
+    if (run.Typed) {
+      tools.Add(new AgentTool {
+        Name = HandBackTool, SchemaJson = skill.HandsBackSchema(), ReadsOnly = true, Does = "hands the result back",
+        Description = "Hand back the finished result. Call it once, when the work is done.",
+      });
+    }
+    return tools;
+  }
+
+  // ── the tool arguments a piece of work fixes (913 A3) ───────────────────────────────────────────────────────────────
+
+  /// ⭐ THE PINS A PIECE OF WORK IS GIVEN, CHECKED BEFORE IT IS OPENED: each names one of the skill's own tools and one of
+  /// that tool's arguments, once, with a value that is JSON — answered with each value in one spelling, as the calls are
+  /// compared with it. Refused with what to change.
+  internal static List<ToolPin> RequirePins(string whose, SkillBase skill, List<ToolPin> pins) {
+    List<ToolPin> held = [];
+    foreach (var pin in pins) {
+      ActionInfo? tool = null;
+      foreach (var t in skill.Tools) { if (t.Name == pin.Action) { tool = t; } }
+      if (tool == null) {
+        throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)}, which is not one of its tools. "
+          + "A skill pins an argument of a tool it lists in `Tools`.");
+      }
+      var arguments = ArgumentsOf(tool!.ParametersSchema);
+      if (!arguments.Contains(pin.Argument)) {
+        throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)}, which takes no such argument"
+          + (arguments.Count == 0 ? "." : $": it takes {string.Join(", ", arguments.Select(a => "`" + a + "`"))}."));
+      }
+      foreach (var h in held) {
+        if (h.Action == pin.Action && h.Argument == pin.Argument) {
+          throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)} twice. Pin each argument once.");
+        }
+      }
+      string value;
+      try { value = JsonOf(pin.ValueJson).ToString(); }
+      catch (Exception e) {
+        throw new ValidationException($"{whose} pins `{pin.Argument}` of {BareName(pin.Action)} to something that is not JSON. "
+          + "Make the pin with `ToolPin.Of(action, argument, value)`.");
+      }
+      held.Add(new ToolPin { Action = pin.Action, Argument = pin.Argument, ValueJson = value });
+    }
+    return held;
+  }
+
+  /// ⭐ WHAT THE WORK ABOVE FIXES HOLDS THE PIECE IT HANDS ON, AND EVERYTHING UNDER IT: every pin of the work above is this
+  /// piece's too — so no model above can reach another record by handing work on with an input that names it. A pin on a
+  /// tool this skill does not list is kept all the same: it holds nothing here (`HoldPins` and `WithoutPinned` match by
+  /// tool) but is handed down, so a piece further down that does list the tool is held to it. A piece that would fix the
+  /// same argument to another value is refused, and is not handed on.
+  ///
+  /// SECURITY-INVARIANT(agents-a-pinned-tool-argument-is-the-works-not-the-models): pins are inherited down the tree —
+  /// the handed-on input is the parent model's to write, so the child's own `Pinned(input)` cannot stand alone.
+  /// Guarded by tests/pins.test.osy `work_handed_on_is_held_to_what_the_work_above_fixes` and
+  /// `a_pin_holds_two_levels_down_through_work_that_does_not_use_its_tool`.
+  internal static List<ToolPin> WithPinsAbove(string whose, SkillBase skill, List<ToolPin> own, List<ToolPin> above) {
+    List<ToolPin> held = [];
+    foreach (var pin in own) { held.Add(pin); }
+    foreach (var pin in above) {
+      ToolPin? mine = null;
+      foreach (var h in held) { if (h.Action == pin.Action && h.Argument == pin.Argument) { mine = h; } }
+      if (mine == null) { held.Add(pin); continue; }
+      if (mine!.ValueJson != pin.ValueJson) {
+        throw new ValidationException($"{whose} would fix `{pin.Argument}` of {BareName(pin.Action)} otherwise than the work that "
+          + "hands it on fixes it, so it was not handed on. Hand it on about the same record.");
+      }
+    }
+    return held;
+  }
+
+  /// The arguments a tool takes, by name: the members of its parameters' schema.
+  [SuppressWarning("observability-catch-without-log")]
+  internal static List<string> ArgumentsOf(string schemaJson) {
+    try {
+      var top = JsonSerializer.Deserialize<Dictionary<string, Json>>(schemaJson);
+      if (!top.ContainsKey("properties")) { return []; }
+      return JsonSerializer.Deserialize<Dictionary<string, Json>>(top["properties"].ToString()).Keys.ToList();
+    } catch (Exception e) { return []; }
+  }
+
+  /// A tool's schema as the model is offered it: the arguments the work pins are left out — not a member, not required.
+  internal static string WithoutPinned(string schemaJson, AgentRun run, string action) {
+    List<string> pinned = [];
+    foreach (var pin in run.Pins) { if (pin.Action == action) { pinned.Add(pin.Argument); } }
+    if (pinned.Count == 0) { return schemaJson; }
+    var top = JsonSerializer.Deserialize<Dictionary<string, Json>>(schemaJson);
+    if (top.ContainsKey("properties")) {
+      var members = JsonSerializer.Deserialize<Dictionary<string, Json>>(top["properties"].ToString());
+      foreach (var argument in pinned) { members.Remove(argument); }
+      top["properties"] = JsonOf(JsonSerializer.Serialize(members));
+    }
+    if (top.ContainsKey("required")) {
+      var required = JsonSerializer.Deserialize<List<string>>(top["required"].ToString())!.Where(r => !pinned.Contains(r)).ToList();
+      if (required.Count == 0) { top.Remove("required"); }
+      else { top["required"] = JsonOf(JsonSerializer.Serialize(required)); }
+    }
+    return JsonSerializer.Serialize(top);
+  }
+
+  /// A call's arguments with the work's pins held: what it runs with, or — when the model set a pinned argument to
+  /// anything but its pin — why it is refused.
+  internal class PinnedCall {
+    public string Input = "";
+    public string Refusal = "";
+  }
+
+  /// ⭐ HOLD THE WORK'S PINS ON ONE CALL: each argument the work pins for this tool is set to its pin, whatever the model
+  /// sent; a call that sent another value for one is refused, naming it, and does not run.
+  ///
+  /// SECURITY-INVARIANT(agents-a-pinned-tool-argument-is-the-works-not-the-models): an argument a skill pins
+  /// (`Skill.Pinned`) is the work's — its value comes from the work's input, is left out of the tool the model is offered
+  /// (`WithoutPinned`), and is what the tool runs with, is proposed with and is shown to the guards with: this runs on
+  /// every call of a pinned tool before anything else looks at its arguments. A call that sends another value is refused
+  /// by name, as the tool's answer, and nothing runs. The pins are checked before the work is opened (`RequirePins`), kept
+  /// on the receipt and on the work wherever it goes on (a wait, a resumed run, an attempt after it). Failure mode: text
+  /// the model read (a document, a tool's answer) talks it into acting on another record than the one the work is about.
+  /// Guarded by tests/pins.test.osy `a_pinned_argument_is_left_out_of_the_tool_and_the_pin_is_what_runs`,
+  /// `a_call_that_sets_a_pinned_argument_otherwise_is_refused_by_name_and_nothing_runs` and
+  /// `work_tried_again_fixes_what_its_first_attempt_fixed`.
+  [SuppressWarning("observability-catch-without-log")]
+  internal static PinnedCall HoldPins(AgentRun run, AgentTool tool, string input) {
+    List<ToolPin> mine = [];
+    foreach (var pin in run.Pins) { if (pin.Action == tool.Action) { mine.Add(pin); } }
+    if (mine.Count == 0) { return new PinnedCall { Input = input }; }
+    Dictionary<string, Json> values;
+    try { values = JsonSerializer.Deserialize<Dictionary<string, Json>>(input.Trim() == "" ? "{}" : input); }
+    catch (Exception e) {
+      return new PinnedCall { Refusal = $"Refused: the arguments of {tool.Name} are not a JSON object, and it did not run." };
+    }
+    if (values == null) { values = new Dictionary<string, Json>(); }
+    List<string> changed = [];
+    foreach (var pin in mine) {
+      // ⚑ A MEMBER IS ITS ARGUMENT WHATEVER ITS CASING: a tool's arguments are bound exactly, then ignoring case
+      // (`Actions.ValuesFromJson`), so `Design` sets `design` — it is judged as the argument, and only the pin is kept.
+      var spelled = pin.Argument.ToUpperInvariant();
+      foreach (var member in values.Keys.ToList()) {
+        if (member.ToUpperInvariant() != spelled) { continue; }
+        if (SameJson(values[member].ToString()) != pin.ValueJson && !changed.Contains("`" + pin.Argument + "`")) { changed.Add("`" + pin.Argument + "`"); }
+        values.Remove(member);
+      }
+      values[pin.Argument] = JsonOf(pin.ValueJson);
+    }
+    if (changed.Count > 0) {
+      var them = changed.Count == 1 ? changed[0] + " is" : string.Join(" and ", changed) + " are";
+      return new PinnedCall { Refusal = $"Refused: {them} fixed by this work, and you may not set {(changed.Count == 1 ? "it" : "them")}: "
+        + $"{tool.Name} did not run. Call it again without {(changed.Count == 1 ? "it" : "them")}." };
+    }
+    return new PinnedCall { Input = JsonSerializer.Serialize(values) };
+  }
+
+  // ── what the app gives the work: its system tiers, its messages, the provider's tools (912 A1, 903) ────────────────────
+
+  // ── one turn ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// The most times work goes on from the same checkpoint: a run that stops there every time is not started again.
+  public const int MostResumes = 3;
+
+}

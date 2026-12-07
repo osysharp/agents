@@ -32,10 +32,10 @@ void ScriptOneLetter(Crate crate, string text) {
 /// Whether any line of a piece of work's record says `words`.
 bool RecordSays(Guid task, string words) { return Trajectory.Said(task).Any(l => l.Contains(words)); }
 
-/// What `AllowAlone` answered: "made", or the refusal's type and sentence.
+/// What `AgentStandingRule.AllowAlone` answered: "made", or the refusal's type and sentence.
 [SuppressWarning("observability-catch-without-log")]
 string RuleAsked(string agent, ActionInfo tool, string skill = "") {
-  try { AllowAlone(agent, tool, skill); return "made"; }
+  try { AgentStandingRule.AllowAlone(agent, tool, skill); return "made"; }
   catch (Exception e) { return e.Type + "|" + e.Message; }
 }
 
@@ -195,8 +195,8 @@ void an_agents_stricter_may_still_wins() {
 [Test(FloorYard)]
 void no_standing_rule_under_standing_rules_off_and_old_ones_are_ignored() {
   runas (Ada) {
-    var clerkRule = AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate)).Id;
-    var stewardRule = AllowAlone("Packhouse.Steward", Actions.Of(FlagCrate)).Id;
+    var clerkRule = AgentStandingRule.AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate)).Id;
+    var stewardRule = AgentStandingRule.AllowAlone("Packhouse.Steward", Actions.Of(FlagCrate)).Id;
     UnitOfWork.Commit();
 
     TheFloor().StandingRules = false;
@@ -246,7 +246,7 @@ void handed_on_work_meets_the_floor_too() {
   runas (Ada) {
     TheFloor().Sends = Leave.Propose;
     UnitOfWork.Commit();
-    var rule = AllowAlone("Packhouse.Courier", Actions.Of(WriteToGrower), "Packhouse.TellGrower").Id;
+    var rule = AgentStandingRule.AllowAlone("Packhouse.Courier", Actions.Of(WriteToGrower), "Packhouse.TellGrower").Id;
     UnitOfWork.Commit();
 
     var a1 = CrateBy("A-1");
@@ -297,7 +297,7 @@ void max_turns_is_held_to_the_range() {
 // ── each floor, its own class of tool (OP-FP3c) ─────────────────────────────────────────────────────────────────────
 
 /// What the catalogue says of the courier's `MindTheFloor` tools — a query, then a tool that changes, sends, spends,
-/// reaches out, and one whose effects are unknown — read through the gate's own `DeclaredLeave`.
+/// reaches out, and one whose effects are unknown — read through the gate's own `AgentStandingRule.DeclaredLeave`.
 List<string> FloorLeaves() {
   return Skills.Find("Packhouse.Courier", "Packhouse.MindTheFloor")!.Tools.Select(t => t.Leave.Name).ToList();
 }

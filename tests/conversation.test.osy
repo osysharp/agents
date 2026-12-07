@@ -49,7 +49,7 @@ void a_conversation_resumes_after_a_crash_without_paying_twice() {
     });
     var talk = Agents.Of<Docker>().Converse("Crate A-1");
     id = talk.Id;
-    Say(talk, "Please stamp crate A-1.");
+    talk.Say("Please stamp crate A-1.");
   }
   // The conversation's run takes the turn, and the process dies under it.
   Background.Settle();
@@ -101,7 +101,7 @@ void a_conversation_resumes_after_a_crash_without_paying_twice() {
     Assert.Equal(paid.Sum(c => c.CostMicros), receipt.SpentMicros);
     // The record says it went on, and still checks.
     Assert.Contains("It went on from where it stood after turn 1: the run doing it had stopped part-way.", Trajectory.Said(turn));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     // Ended work keeps nothing to go on from.
     Assert.Equal(0, AgentTaskParking.Count());
     Assert.Equal(0, AgentToolRun.Count());
@@ -126,7 +126,7 @@ void a_conversations_stored_turns_go_out_at_their_own_level() {
     });
     var talk = Agents.Of<Docker>().Converse("Crate A-1");
     id = talk.Id;
-    Say(talk, "Please stamp crate A-1.");
+    talk.Say("Please stamp crate A-1.");
   }
   LetTheDeskGoOn();
   Assert.Equal("user Session", Heard.Single(h => h.What == "levels").About);
@@ -141,7 +141,7 @@ void a_conversation_turn_runs_under_the_tools_lock() {
     ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
     var talk = Agents.Of<Docker>().Converse("Crate A-1");
     id = talk.Id;
-    Say(talk, "Please stamp crate A-1.");
+    talk.Say("Please stamp crate A-1.");
   }
   LetTheDeskGoOn();
   runas (Dana) {
@@ -172,7 +172,7 @@ void a_delegation_that_ends_after_the_turn_starts_the_next_turn() {
     });
     var talk = Agents.Of<Docker>().Converse("Crate A-1");
     id = talk.Id;
-    Say(talk, "Get the labels for crate A-1 laid out.");
+    talk.Say("Get the labels for crate A-1 laid out.");
   }
   LetTheDeskGoOn();
 

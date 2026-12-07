@@ -94,7 +94,7 @@ OutsideAnswer? HandedOutside(AgentRun run, ActionInfo info, string toolUseId, st
   }
   run.Outside.Add(opened.Id);
   OfferOutsideTools(run);
-  Trace(run, new TraceEntry {
+  AgentLoop.Trace(run, new TraceEntry {
     Kind = TraceKind.HandedOutside, Tool = info.Name,
     Summary = $"It handed {opened.Kind} outside, to be done elsewhere; the model was told it is pending.",
     PayloadJson = JsonSerializer.Serialize(asked.Request!.Instruction),
@@ -175,7 +175,7 @@ LlmContentBlock RunOutsideTool(AgentRun run, LlmContentBlock asked, LlmContentBl
       Status = now!.Status.Name, Attempt = now!.Attempt, Restarts = now!.Restarts, QuietMinutes = now!.QuietMinutes,
       Step = now!.Step, Now = now!.Now, Why = now!.Why, Next = now!.Next, Worry = now!.Worry,
     });
-    Trace(run, new TraceEntry { Kind = TraceKind.ToolResult, Tool = name, PayloadJson = back.ResultJson, Summary = $"It looked at work it handed outside: {now!.Status.Label.ToLower()}." });
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.ToolResult, Tool = name, PayloadJson = back.ResultJson, Summary = $"It looked at work it handed outside: {now!.Status.Label.ToLower()}." });
     return back;
   }
   if (now!.Ended) {
@@ -189,18 +189,18 @@ LlmContentBlock RunOutsideTool(AgentRun run, LlmContentBlock asked, LlmContentBl
     if (name == DelegationRestartTool) {
       int attempt;
       runas (Actor.From(account)) { attempt = RestartAs(id, fresh); }
-      run.Calls.Add(name + " " + input);
+      // Not one of the work's tool calls: a restart looks after work already out, and its own cap is two (`RestartAs`).
       back.ResultJson = JsonSerializer.Serialize(fresh
         ? $"It starts again as attempt {attempt}, from the beginning; it is under way again once a host takes it."
         : $"Its host is asked to resume attempt {attempt} from where it stood.");
-      Trace(run, new TraceEntry { Kind = TraceKind.ToolResult, Tool = name, PayloadJson = input,
+      AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.ToolResult, Tool = name, PayloadJson = input,
         Summary = fresh ? $"It started work it handed outside again, as attempt {attempt}." : $"It asked for work it handed outside to be resumed (attempt {attempt})." });
       return back;
     }
     if (name == DelegationCancelTool) {
       runas (Actor.From(account)) { CancelAs(id, why); }
       back.ResultJson = JsonSerializer.Serialize("It is called off.");
-      Trace(run, new TraceEntry { Kind = TraceKind.ToolResult, Tool = name, PayloadJson = input, Summary = "It called off work it handed outside." + (why.Trim() == "" ? "" : " " + Clipped(why.Trim(), 200)) });
+      AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.ToolResult, Tool = name, PayloadJson = input, Summary = "It called off work it handed outside." + (why.Trim() == "" ? "" : " " + AgentLoop.Clipped(why.Trim(), 200)) });
       return back;
     }
     // Wait: a stall is given longer when the model says how long; then the work stops until something moves.
@@ -254,12 +254,12 @@ List<string> Arrivals(AgentRun run) {
       run.Outside.Remove(id);
       run.Returned.Add(id);
       // A conversation's turn heard it: the conversation does not hand it to the next turn again.
-      if (run.Conversation != null) { NoteToldInConversation(run.Conversation!.Value, id); }
+      if (run.Conversation != null) { AgentConversation.NoteTold(run.Conversation!.Value, id); }
       run.SpentMicros = run.SpentMicros + now!.SpentMicros;
       came.Add(EndedBlock(now!));
-      Trace(run, new TraceEntry {
+      AgentLoop.Trace(run, new TraceEntry {
         Kind = TraceKind.OutsideCameBack, CostMicros = now!.SpentMicros, PayloadJson = now!.ResultJson == "" ? null : now!.ResultJson,
-        Summary = $"Work it handed outside came back: {now!.Status.Label.ToLower()}" + (now!.Status == AgentDelegationStatus.Completed ? "" : $" ({Clipped(now!.Reason, 200)})")
+        Summary = $"Work it handed outside came back: {now!.Status.Label.ToLower()}" + (now!.Status == AgentDelegationStatus.Completed ? "" : $" ({AgentLoop.Clipped(now!.Reason, 200)})")
                 + $"; it spent ${Dollars(now!.SpentMicros)} outside.",
       });
       continue;
@@ -271,7 +271,7 @@ List<string> Arrivals(AgentRun run) {
         came.Add($"<delegation id=\"{id}\" kind=\"{Attr(now!.Kind)}\" status=\"stalled\" attempt=\"{now!.Attempt}\" last=\"{Attr(Defanged(now!.Now))}\" quietFor=\"{now!.QuietMinutes}m\"></delegation>\n"
           + $"It has not reported for {now!.QuietMinutes} minutes. Wait for it (`{DelegationWaitTool}`, with how many more minutes you give it), "
           + $"start it again (`{DelegationRestartTool}`), or call it off (`{DelegationCancelTool}`).");
-        Trace(run, new TraceEntry { Kind = TraceKind.OutsideCameBack, Summary = $"Work it handed outside went quiet for {now!.QuietMinutes} minutes; the model was told." });
+        AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.OutsideCameBack, Summary = $"Work it handed outside went quiet for {now!.QuietMinutes} minutes; the model was told." });
       }
     }
   }
@@ -319,7 +319,7 @@ string Defanged(string text) {
 }
 
 /// A value inside an attribute of a block: one line, no quotes.
-string Attr(string text) { return Clipped(text.Replace("\"", "'").Replace("\n", " ").Replace("\r", " "), 140); }
+string Attr(string text) { return AgentLoop.Clipped(text.Replace("\"", "'").Replace("\n", " ").Replace("\r", " "), 140); }
 
 /// What has changed, as one message: the kit's line first, then each block. "" when nothing has.
 string ArrivalWords(List<string> blocks) {
@@ -341,7 +341,7 @@ string TakeArrivals(AgentRun run) {
 bool WaitsOnOutside(AgentRun run) {
   var came = TakeArrivals(run);
   if (came != "") {
-    run.Messages.Add(UserSays(came));
+    run.Messages.Add(AgentLoop.UserSays(came));
     return true;
   }
   ParkOnOutside(run, "");
@@ -353,8 +353,8 @@ bool WaitsOnOutside(AgentRun run) {
 void ParkOnOutside(AgentRun run, string toolUse) {
   run.WaitingToolUse = toolUse;
   var on = run.Outside.Count == 1 ? "work handed outside" : $"{run.Outside.Count} pieces of work handed outside";
-  Trace(run, new TraceEntry { Kind = TraceKind.Waiting, Summary = $"It waits for {on}." });
-  ParkAgentTask(run.Task, JsonSerializer.Serialize(run), on, null, null, false, OutsideStanding(run));
+  AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.Waiting, Summary = $"It waits for {on}." });
+  AgentTaskParking.Park(run.Task, JsonSerializer.Serialize(run), on, null, null, false, OutsideStanding(run));
   run.Status = AgentTaskStatus.Waiting;
 }
 
@@ -366,7 +366,7 @@ string OutsideStanding(AgentRun run) {
     if (now == null) { continue; }
     lines.Add(id.ToString() + " " + now!.Status.Name + " " + (now!.LastHeardAt ?? DateTime.MinValue).Ticks.ToString());
   }
-  return Clipped(string.Join("\n", lines), 4000);
+  return AgentLoop.Clipped(string.Join("\n", lines), 4000);
 }
 
 /// Whether anything a wait on outside work is on has moved: a piece ended, or went quiet since the work stopped.
@@ -393,11 +393,11 @@ bool OutsideCameBack(AgentRun run) {
   }
   foreach (var c in came) { run.Arrived.Add(c); }
   if (run.Pending.Count > 0 && run.WaitingToolUse != "") {
-    AnswerPending(run, new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = run.WaitingToolUse,
+    AgentWait.AnswerPending(run, new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = run.WaitingToolUse,
                                              ResultJson = JsonSerializer.Serialize("The wait is over: what changed follows.") });
     return true;
   }
-  run.Messages.Add(UserSays(TakeArrivals(run)));
+  run.Messages.Add(AgentLoop.UserSays(TakeArrivals(run)));
   return true;
 }
 
@@ -414,7 +414,7 @@ void HearOutsideStalled(AgentDelegationStalled e) { WakeOnOutside(e.Delegation.I
 internal void WakeOnOutside(Guid delegation) {
   var d = AgentDelegation.FirstOrDefault(x => x.Id == delegation);
   if (d == null || d!.Task.Status != AgentTaskStatus.Waiting) { return; }
-  WakeAgentWork(d!.Task.Id);
+  AgentWait.Wake(d!.Task.Id);
 }
 
 /// Work that has ended calls off what it handed outside and is still going: nobody is left to read it.

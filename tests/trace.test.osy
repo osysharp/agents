@@ -96,13 +96,13 @@ void a_tool_line_holds_what_the_tool_was_given_and_what_it_answered() {
 [runas(Ada)]
 void a_record_as_it_was_written_verifies() {
   var task = GradedByAda();
-  var check = VerifyTrace(AgentTask.Single(t => t.Id == task));
+  var check = AgentTask.Single(t => t.Id == task).VerifyTrace();
   Assert.True(check.Intact);
   Assert.Equal(9, check.Lines);
   Assert.Equal(0, check.BrokenAt);
 
   // Every line carries the hash of the one before it; the first carries none.
-  var lines = TraceOf(AgentTask.Single(t => t.Id == task));
+  var lines = TraceEvent.ChainOf(AgentTask.Single(t => t.Id == task));
   Assert.Equal("", lines[0].PrevHash);
   Assert.Equal(lines[0].Hash, lines[1].PrevHash);
   Assert.Equal(lines[7].Hash, lines[8].PrevHash);
@@ -116,37 +116,37 @@ void a_line_that_was_changed_removed_or_slipped_in_is_found() {
   var receipt = AgentTask.Single(t => t.Id == task);
 
   // A sentence rewritten.
-  var lines = TraceOf(receipt);
+  var lines = TraceEvent.ChainOf(receipt);
   lines[3].Summary = "Weigh was never asked for.";
-  var changed = CheckChain(lines);
+  var changed = AgentTask.CheckChain(lines);
   Assert.False(changed.Intact);
   Assert.Equal(4, changed.BrokenAt);
   Assert.Equal("Line 4 is not as it was written.", changed.Problem);
 
   // What a call cost, turned down.
-  lines = TraceOf(receipt);
+  lines = TraceEvent.ChainOf(receipt);
   lines[1].CostMicros = 6;
-  Assert.Equal(2, CheckChain(lines).BrokenAt);
+  Assert.Equal(2, AgentTask.CheckChain(lines).BrokenAt);
 
   // What a tool was given, swapped for something else.
-  lines = TraceOf(receipt);
+  lines = TraceEvent.ChainOf(receipt);
   lines[2].Payload = "{\"crate\":\"another\"}";
-  var swapped = CheckChain(lines);
+  var swapped = AgentTask.CheckChain(lines);
   Assert.Equal(3, swapped.BrokenAt);
   Assert.Equal("The content of line 3 is not what was written.", swapped.Problem);
 
   // A line taken out.
-  lines = TraceOf(receipt);
+  lines = TraceEvent.ChainOf(receipt);
   lines.RemoveAt(5);
-  var removed = CheckChain(lines);
+  var removed = AgentTask.CheckChain(lines);
   Assert.Equal(6, removed.BrokenAt);
   Assert.Equal("Line 6 is missing.", removed.Problem);
 
   // The last lines cut off and one written in their place, with a hash of its own making.
-  lines = TraceOf(receipt);
+  lines = TraceEvent.ChainOf(receipt);
   lines[8].Summary = "Done. Nothing was flagged.";
   lines[8].Hash = Crypto.Sha256Hex("made up");
-  Assert.Equal(9, CheckChain(lines).BrokenAt);
+  Assert.Equal(9, AgentTask.CheckChain(lines).BrokenAt);
 }
 
 [Test(Yard)]
@@ -154,9 +154,9 @@ void a_line_that_was_changed_removed_or_slipped_in_is_found() {
 void a_line_whose_content_is_gone_still_verifies() {
   var task = GradedByAda();
   // Content can be erased — it is personal data — and the record of what happened still stands.
-  var lines = TraceOf(AgentTask.Single(t => t.Id == task));
+  var lines = TraceEvent.ChainOf(AgentTask.Single(t => t.Id == task));
   foreach (var line in lines) { line.Payload = null; }
-  Assert.True(CheckChain(lines).Intact);
+  Assert.True(AgentTask.CheckChain(lines).Intact);
 }
 
 // ── who reads it ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -182,7 +182,7 @@ void the_record_is_read_by_whoever_asked_the_supervisor_and_the_auditor_and_its_
     Assert.StartsWith("It asked for Weigh", line.Summary);
     Assert.Null(line.Payload);
     // The chain still checks for her: it holds the content's hash, not the content.
-    Assert.True(VerifyTrace(AgentTask.Single(t => t.Id == task)).Intact);
+    Assert.True(AgentTask.Single(t => t.Id == task).VerifyTrace().Intact);
   }
   // The auditor reads everything.
   runas (Omar) {
@@ -205,7 +205,7 @@ void the_record_is_written_only_by_the_kit_and_never_changed() {
   Assert.Denied(() => { line.Delete(); UnitOfWork.Commit(); });
   UnitOfWork.Discard();
   Assert.Equal(9, TraceEvent.Count(e => e.Task.Id == task));
-  Assert.True(VerifyTrace(receipt).Intact);
+  Assert.True(receipt.VerifyTrace().Intact);
 }
 
 // ── a chain's turnstile is the kit's ────────────────────────────────────────────────────────────────────────────────

@@ -39,9 +39,9 @@ void work_is_tried_again_only_by_who_may_read_what_it_was_given() {
     ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
     first = Settle(crate).Task;
     // Under way, it is not tried again: it is called off first.
-    var underWay = Assert.Throws<AgentRefused>(() => RetryAgentWork(AgentTask.Single()));
+    var underWay = Assert.Throws<AgentRefused>(() => AgentTask.Single().Retry());
     Assert.StartsWith("It is still under way.", underWay.Message);
-    StopAgentTask(AgentTask.Single(), "The crate was weighed wrong.");
+    AgentTask.Single().Stop("The crate was weighed wrong.");
     UnitOfWork.Commit();
     Workflow.Settle(AgentWait.Where(w => w.Task.Id == first).OrderByDescending(w => w.Since).First());
     Assert.Equal(AgentTaskStatus.Cancelled, AgentTask.Single().Status);
@@ -50,22 +50,22 @@ void work_is_tried_again_only_by_who_may_read_what_it_was_given() {
   // though she may give the clerk work for anybody.
   runas (Dana) {
     Assert.Equal("", GivenTo(first));
-    var refused = Assert.Throws<AgentRefused>(() => RetryAgentWork(AgentTask.Single()));
+    var refused = Assert.Throws<AgentRefused>(() => AgentTask.Single().Retry());
     Assert.StartsWith("Trying it again starts from what it was given, and that is not yours to read", refused.Message);
     Assert.Equal(1, AgentTask.Count());
   }
   // Uma reads what it was given. It would run for Ada again, and giving the clerk work for Ada is not Uma's to do.
   runas (Uma) {
     Assert.Contains("Crate A-2", GivenTo(first));
-    var refused = Assert.Throws<AgentRefused>(() => RetryAgentWork(AgentTask.Single()));
+    var refused = Assert.Throws<AgentRefused>(() => AgentTask.Single().Retry());
     Assert.StartsWith("You may give Clerk work for yourself, not for somebody else", refused.Message);
     Assert.Equal(1, AgentTask.Count());
   }
   // The auditor reads everything and gives the agents no work: trying work again is not his at all.
-  runas (Omar) { Assert.Denied(() => RetryAgentWork(AgentTask.Single())); }
+  runas (Omar) { Assert.Denied(() => AgentTask.Single().Retry()); }
   // Ada tries it again. A new receipt, the second attempt, for her — given exactly what the first was given.
   runas (Ada) {
-    var again = RetryAgentWork(AgentTask.Single(t => t.Id == first));
+    var again = AgentTask.Single(t => t.Id == first).Retry();
     var second = AgentTask.Single(t => t.Id == again);
     Assert.Equal(2, second.Attempt);
     Assert.Equal(first, second.RetryOf!.Id);
@@ -78,13 +78,13 @@ void work_is_tried_again_only_by_who_may_read_what_it_was_given() {
     Assert.Equal(AgentTaskStatus.Waiting, second.Status);
     Assert.Equal(Ada.Id, AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).DecideBy!.Id);
     // Once: the first attempt has been tried again, and says so.
-    var twice = Assert.Throws<AgentRefused>(() => RetryAgentWork(AgentTask.Single(t => t.Id == first)));
+    var twice = Assert.Throws<AgentRefused>(() => AgentTask.Single(t => t.Id == first).Retry());
     Assert.Equal("It has been tried again already. Open the attempt that followed it.", twice.Message);
     // She says yes; it finishes — and work that finished is not tried again.
     ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting));
     Workflow.Settle(AgentWait.Where(w => w.Task.Id == again).OrderByDescending(w => w.Since).First());
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == again).Status);
-    var done = Assert.Throws<AgentRefused>(() => RetryAgentWork(AgentTask.Single(t => t.Id == again)));
+    var done = Assert.Throws<AgentRefused>(() => AgentTask.Single(t => t.Id == again).Retry());
     Assert.StartsWith("It finished.", done.Message);
     Assert.Equal(2, AgentTask.Count());
   }
@@ -103,7 +103,7 @@ void a_piece_that_was_handed_on_is_not_tried_again_by_itself() {
     Assert.True(TakeIn("ada@packhouse.example").Done);
     var piece = AgentTask.Single(t => t.Parent != null);
     Assert.Equal(AgentTaskStatus.Failed, piece.Status);
-    var refused = Assert.Throws<AgentRefused>(() => RetryAgentWork(piece));
+    var refused = Assert.Throws<AgentRefused>(() => piece.Retry());
     Assert.StartsWith("It was handed on by another piece of work", refused.Message);
   }
 }

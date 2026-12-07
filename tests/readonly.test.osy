@@ -11,7 +11,7 @@ string ScribeInput(Crate c) { return "{\"id\":\"" + c.Id.ToString() + "\"}"; }
 
 string ScribeRefusal(string skill) {
   var crate = Crate.Single(c => c.Code == "A-1");
-  var e = Assert.Throws<ValidationException>(() => RunSkill("Packhouse.Scribe", skill, ScribeInput(crate)));
+  var e = Assert.Throws<ValidationException>(() => OnDemandWork.Run("Packhouse.Scribe", skill, ScribeInput(crate)));
   Assert.Contains("inside `runas (Scribe, readOnly: true)`", e.Message);
   Assert.Contains("A skill's brief reads as the agent but can't write; write from a tool, which the agent's gate allows.", e.Message);
   Assert.Equal(0, AgentTask.Count());
@@ -76,7 +76,7 @@ void a_briefs_swallowed_write_writes_nothing() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Words("Looked."));
   ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
-  var task = RunSkill("Packhouse.Scribe", "Packhouse.ScribeSwallows", ScribeInput(crate));
+  var task = OnDemandWork.Run("Packhouse.Scribe", "Packhouse.ScribeSwallows", ScribeInput(crate));
   Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == task).Status);
   Assert.Equal(0, Note.Count());
 }
@@ -89,7 +89,7 @@ void a_tool_that_writes_as_the_agent_still_works() {
     Says.Tool("It goes to juice.", Actions.Of(MoveToLine), "{\"crate\":\"" + crate.Id.ToString() + "\",\"line\":\"Juice\"}"),
     Says.Words("Sent to juice."));
   ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
-  var task = RunSkill("Packhouse.Scribe", "Packhouse.ScribeSettles", ScribeInput(crate));
+  var task = OnDemandWork.Run("Packhouse.Scribe", "Packhouse.ScribeSettles", ScribeInput(crate));
   Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == task).Status);
   Assert.Equal("Juice", Crate.Single(c => c.Code == "A-1").Line);
 }

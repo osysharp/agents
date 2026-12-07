@@ -40,8 +40,9 @@ public entity AgentProposal {
   [Immutable] bool Spends = false;
   /// The arguments, as the one JSON object the tool would be run with.
   [Classification(Personal.Content)] string ArgumentsJson = "{}";
-  /// The same arguments as a person reads them — each with its name and what the skill calls its value (`Names`) —
-  /// as a JSON list of `ProposalLine`.
+  /// The same arguments as they were shown when it was proposed — each value whole, with what the skill called it
+  /// beside it — as a JSON list of `ProposalLine`: the record of it. What a person reads before they decide is worked
+  /// out from `ArgumentsJson` itself, each time (`ShownProposal`).
   [Classification(Personal.Content)] string ShownJson = "[]";
   /// Why the agent wants to: what it said as it proposed it.
   [Classification(Personal.Content), MaxLength(4000)] string Why = "";
@@ -104,12 +105,6 @@ public entity AgentProposal {
   }
 }
 
-/// One argument of a proposed call, as a person reads it.
-public class ProposalLine {
-  public string Name = "";
-  public string Value = "";
-}
-
 /// One thing an agent had looked at before it proposed: the tool, and what came back.
 public class ProposalEvidence {
   public string Tool = "";
@@ -152,14 +147,14 @@ public string ProposalFingerprint(string agent, string skill, string skillVersio
 internal Guid ProposeAgentAction(ProposalDraft draft) {
   var proposal = new AgentProposal {
     Task = AgentTask.Single(t => t.Id == draft.Task), Agent = draft.Agent, Skill = draft.Skill, SkillVersion = draft.SkillVersion,
-    Action = draft.Action, Label = Clipped(draft.Label, 200), Does = Clipped(draft.Does, 300), Changes = draft.Changes,
-    Sends = draft.Sends, Spends = draft.Spends, ArgumentsJson = draft.ArgumentsJson, ShownJson = draft.ShownJson, Why = Clipped(draft.Why, 4000),
-    EvidenceJson = draft.EvidenceJson, SubjectVersion = Clipped(draft.SubjectVersion, 200),
+    Action = draft.Action, Label = AgentLoop.Clipped(draft.Label, 200), Does = AgentLoop.Clipped(draft.Does, 300), Changes = draft.Changes,
+    Sends = draft.Sends, Spends = draft.Spends, ArgumentsJson = draft.ArgumentsJson, ShownJson = draft.ShownJson, Why = AgentLoop.Clipped(draft.Why, 4000),
+    EvidenceJson = draft.EvidenceJson, SubjectVersion = AgentLoop.Clipped(draft.SubjectVersion, 200),
     InstructionSet = draft.InstructionSet, InstructionSetHash = draft.InstructionSetHash,
     Fingerprint = ProposalFingerprint(draft.Agent, draft.Skill, draft.SkillVersion, draft.Action, draft.ArgumentsJson, draft.SubjectVersion, draft.InstructionSetHash),
     DecideBy = draft.DecideBy == null ? null : Principal.FirstOrDefault(p => p.Id == draft.DecideBy), ToolUseId = draft.ToolUseId,
-    Routed = draft.Routed, DecideQueue = Clipped(draft.DecideQueue, 200),
-    AskedThrough = Clipped(draft.AskedThrough, 600),
+    Routed = draft.Routed, DecideQueue = AgentLoop.Clipped(draft.DecideQueue, 200),
+    AskedThrough = AgentLoop.Clipped(draft.AskedThrough, 600),
   };
   Raise(new AgentProposed { Proposal = proposal });
   return proposal.Id;
@@ -200,7 +195,7 @@ string ProposalFingerprintWith(AgentProposal proposal, string instructionSetHash
 /// agent's work then goes on from where it stood, with what the tool answered.
 ///
 /// For the person it is put to, the person the work is for, and whoever supervises the agents. `alwaysLikeThis`:
-/// also let the agent run this tool alone from now on, for the work it does for you (`AllowAlone`). The rule is made
+/// also let the agent run this tool alone from now on, for the work it does for you (`AgentStandingRule.AllowAlone`). The rule is made
 /// FIRST: where it is refused — standing rules switched off by the organization (`AgentsSetup.StandingRules`), or a
 /// tool its floor holds to "propose every time" or "never" — the whole call is refused and the yes is NOT recorded;
 /// the proposal still waits, to be approved again without `alwaysLikeThis`.
@@ -211,9 +206,11 @@ string ProposalFingerprintWith(AgentProposal proposal, string instructionSetHash
 public ProposalDecision ApproveAgentProposal(AgentProposal proposal, bool alwaysLikeThis = false) {
   var me = RequireDecider(proposal);
   if (alwaysLikeThis) {
+    // No standing rule is made from a call nobody could read.
+    RequireShownWhole(proposal);
     var tool = Actions.Find(proposal.Action);
-    if (tool == null) { throw new AgentRefused($"There is no action {BareName(proposal.Action)} any more."); }
-    AllowAlone(proposal.Agent, tool!, proposal.Skill, fromProposal: proposal.Id);
+    if (tool == null) { throw new AgentRefused($"There is no action {AgentLoop.BareName(proposal.Action)} any more."); }
+    AgentStandingRule.AllowAlone(proposal.Agent, tool!, proposal.Skill, fromProposal: proposal.Id);
   }
   return DecideAgentProposal(proposal.Id, true, "", me.Id, null);
 }
@@ -349,14 +346,24 @@ public string RouteWords(AgentProposal proposal) {
 /// `answer` null: the signed-in decider (`RequireDecider` has asked); otherwise the platform's record of whoever gave it.
 ProposalDecision DecideAgentProposal(Guid id, bool approved, string reason, Guid? by, Entity? answer) {
   var proposal = AgentProposal.Single(p => p.Id == id);
-  var bare = BareName(proposal.Agent);
+  var bare = AgentLoop.BareName(proposal.Agent);
   if (proposal.Status != ProposalStatus.Waiting) {
     throw new AgentRefused($"This proposal has already been decided: {proposal.Status.Label.ToLower()}.");
   }
   if (!approved) {
     SettleAgentProposal(id, ProposalStatus.Rejected, by, reason, null, "");
-    WakeAgentWork(proposal.Task.Id);
+    AgentWait.Wake(proposal.Task.Id);
     return new ProposalDecision { Status = ProposalStatus.Rejected, Said = $"{bare} has been told no, and why." };
+  }
+
+  // SECURITY-INVARIANT(agents-a-yes-is-to-what-was-shown-whole): a yes runs only a call that can be shown whole —
+  // every way of saying yes comes through here — and one that cannot is not done, with why. Guarded by
+  // kits/agents-human-requests/tests/approval.test.osy `a_call_that_cannot_be_shown_cannot_be_approved`.
+  var shown = ShownProposal(proposal);
+  if (!shown.Whole) {
+    SettleAgentProposal(id, ProposalStatus.Failed, by, "", null, shown.WhyNot);
+    AgentWait.Wake(proposal.Task.Id);
+    return new ProposalDecision { Status = ProposalStatus.Failed, Said = "It was not done. " + shown.WhyNot };
   }
 
   // SECURITY-INVARIANT(agents-out-of-envelope-is-never-approvable): a yes cannot make an agent do what its declaration
@@ -364,12 +371,12 @@ ProposalDecision DecideAgentProposal(Guid id, bool approved, string reason, Guid
   // it does not run whoever approves. Guarded by tests/autonomy.test.osy `out_of_envelope_is_never_approvable`.
   var definition = Definition(proposal.Agent);
   var tool = Actions.Find(proposal.Action);
-  var declared = tool == null ? null : DeclaredLeave(definition, proposal.Skill, tool!);
+  var declared = tool == null ? null : AgentStandingRule.DeclaredLeave(definition, proposal.Skill, tool!);
   // …and so is the gate of every piece of work above the one that proposed it.
-  if (declared != null && NeverAbove(proposal.Task.Id, tool!) != "") { declared = Leave.Never; }
+  if (declared != null && WorkAbove.NeverAbove(proposal.Task.Id, tool!) != "") { declared = Leave.Never; }
   if (declared == null || declared == Leave.Never) {
     SettleAgentProposal(id, ProposalStatus.Stale, by, "", null, $"{bare} may no longer do this at all.");
-    WakeAgentWork(proposal.Task.Id);
+    AgentWait.Wake(proposal.Task.Id);
     return new ProposalDecision { Status = ProposalStatus.Stale, Said = $"{bare} may no longer do this at all, so it was not done." };
   }
   // SECURITY-INVARIANT(agents-an-approval-is-of-what-was-proposed): a yes is to the fingerprint that was shown. When
@@ -385,7 +392,7 @@ ProposalDecision DecideAgentProposal(Guid id, bool approved, string reason, Guid
     var onlyInstructions = ProposalFingerprintWith(proposal, proposal.InstructionSetHash) == proposal.Fingerprint;
     var changed = onlyInstructions ? $"What {bare} is told has changed since it proposed this." : "What this would act on has changed since it was proposed.";
     SettleAgentProposal(id, ProposalStatus.Stale, by, "", null, changed);
-    WakeAgentWork(proposal.Task.Id);
+    AgentWait.Wake(proposal.Task.Id);
     return new ProposalDecision { Status = ProposalStatus.Stale,
       Said = onlyInstructions ? $"What {bare} is told has changed since it proposed this, so it was not done. {bare} is looking again, with what it is told now."
                               : $"What this would act on has changed since {bare} proposed it, so it was not done. {bare} is looking again." };
@@ -415,11 +422,11 @@ ProposalDecision DecideAgentProposal(Guid id, bool approved, string reason, Guid
   }
   if (result.Outcome == ActionOutcome.Done) {
     SettleAgentProposal(id, ProposalStatus.Done, by, "", result.Value == "" ? JsonSerializer.Serialize("Done.") : result.Value, "");
-    WakeAgentWork(task.Id);
+    AgentWait.Wake(task.Id);
     return new ProposalDecision { Status = ProposalStatus.Done, Said = "Done, as you.", ResultJson = result.Value };
   }
   SettleAgentProposal(id, ProposalStatus.Failed, by, "", null, result.Outcome.Label + ": " + result.Problem);
-  WakeAgentWork(task.Id);
+  AgentWait.Wake(task.Id);
   return new ProposalDecision { Status = ProposalStatus.Failed, Said = "It could not be done: " + result.Problem };
 }
 
@@ -431,9 +438,9 @@ internal void SettleAgentProposal(Guid id, ProposalStatus status, Guid? by, stri
   proposal.Status = status;
   proposal.DecidedBy = by == null ? null : Principal.FirstOrDefault(p => p.Id == by);
   proposal.DecidedAt = DateTime.UtcNow;
-  proposal.Reason = Clipped(reason, 2000);
+  proposal.Reason = AgentLoop.Clipped(reason, 2000);
   if (resultJson != null) { proposal.ResultJson = resultJson; }
-  proposal.Problem = Clipped(problem, 2000);
+  proposal.Problem = AgentLoop.Clipped(problem, 2000);
   UnitOfWork.Commit();
   Raise(new AgentProposalDecided { Proposal = proposal });
 }
@@ -445,20 +452,6 @@ public List<AgentProposal> ProposalsForMe() {
   return AgentProposal.Where(p => p.Status == ProposalStatus.Waiting && p.DecideBy.Id == me).OrderBy(p => p.At).Take(200).ToList();
 }
 
-/// The arguments of a call as a person reads them: each with its name, and its value as the skill names it.
-string ShownOf(SkillBase skill, string action, string argumentsJson) {
-  List<ProposalLine> lines = [];
-  try {
-    var values = JsonSerializer.Deserialize<Dictionary<string, Json>>(argumentsJson);
-    foreach (var key in values.Keys) {
-      var text = values[key].ToString();
-      if (text.StartsWith("\"") && text.EndsWith("\"") && text.Length >= 2) { text = text.Substring(1, text.Length - 2); }
-      lines.Add(new ProposalLine { Name = key, Value = Clipped(skill.Names(action, key, text), 300) });
-    }
-  } catch (Exception e) { }
-  return JsonSerializer.Serialize(lines);
-}
-
 /// A JSON object's members as a person reads them — "crate: C-104 · flag: short" — for a list or a line of a record.
 public string ArgumentsInWords(string argumentsJson) {
   List<string> parts = [];
@@ -467,21 +460,16 @@ public string ArgumentsInWords(string argumentsJson) {
     foreach (var key in values.Keys) {
       var text = values[key].ToString();
       if (text.StartsWith("\"") && text.EndsWith("\"") && text.Length >= 2) { text = text.Substring(1, text.Length - 2); }
-      parts.Add(key + ": " + Clipped(text, 120));
+      parts.Add(key + ": " + AgentLoop.Clipped(text, 120));
     }
-  } catch (Exception e) { return Clipped(argumentsJson, 300); }
+  } catch (Exception e) { return AgentLoop.Clipped(argumentsJson, 300); }
   return string.Join(" · ", parts);
 }
 
-/// ⭐ THE ARGUMENTS OF A CALL AN AGENT MADE, AS A PERSON READS THEM — each with its name, and its value as the skill
-/// that made the call names it (`SkillBase.Names`: a supplier's name, not its id). What a proposal shows a person
-/// before they decide, for any call on a record: `ArgumentsAsRead(line's task's Agent, its Skill, line.Tool, line.Payload)`.
-/// An agent or a skill the app no longer has names nothing: the values come back as they were sent.
+/// ⭐ THE ARGUMENTS OF A CALL AN AGENT MADE, AS A PERSON READS THEM — each with its name, its value whole, and what
+/// the skill that made the call names it (`SkillBase.Names`: a supplier's name beside its id). For any call on a record:
+/// `ArgumentsAsRead(line's task's Agent, its Skill, line.Tool, line.Payload)`. A call that cannot be shown whole
+/// (`ShownCallOf`) gives no lines.
 public List<ProposalLine> ArgumentsAsRead(string agent, string skill, string action, string argumentsJson) {
-  SkillBase named = new Conversation();
-  foreach (var a in App.Setting<AgentsSetup>().Agents) {
-    if (AgentNameOf(a) != agent) { continue; }
-    foreach (var s in a.Skills) { if (SkillNameOf(s) == skill) { named = s; } }
-  }
-  return JsonSerializer.Deserialize<List<ProposalLine>>(ShownOf(named, action, argumentsJson));
+  return ShownCallOf(agent, skill, action, argumentsJson).Lines;
 }

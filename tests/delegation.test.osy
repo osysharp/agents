@@ -97,7 +97,7 @@ void work_is_handed_to_two_agents_at_once_and_comes_back_typed() {
   Assert.Equal(2, Trajectory.Said(outcome.Task).Count(s => s.StartsWith("Inspector handed back its result; that piece cost $")));
   // The crate the second piece flagged is flagged — by the inspector, for Ada.
   Assert.Equal(1, Crate.Count(c => c.Code == "A-2" && c.Flag == "short"));
-  Assert.True(VerifyTrace(top).Intact);
+  Assert.True(top.VerifyTrace().Intact);
   AssertNothingLeft(outcome.Task);
 }
 
@@ -261,7 +261,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     AssertNothingLeft(first.Task);
 
     // 2. "From now on, alone" — for the steward, for Ada's own work.
-    rule = AllowAlone("Packhouse.Steward", Actions.Of(FlagCrate)).Id;
+    rule = AgentStandingRule.AllowAlone("Packhouse.Steward", Actions.Of(FlagCrate)).Id;
     UnitOfWork.Commit();
 
     var a1 = CrateBy("A-1");
@@ -292,7 +292,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     Assert.Contains("It asked for FlagCrate (changes data); its declaration says it is proposed first, so it was put to Ada.", Trajectory.Said(clerk.Id));
     Assert.Equal(0, Crate.Count(c => c.Flag == "very short"));
     Assert.Equal(1, AgentStandingRule.Single(r => r.Id == rule).Used);
-    StopAgentTask(AgentTask.Single(t => t.Id == settled.Task), "Enough.");
+    AgentTask.Single(t => t.Id == settled.Task).Stop("Enough.");
     UnitOfWork.Commit();
     LetItGoOn();
     AssertNothingLeft(settled.Task);
@@ -309,14 +309,14 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     Assert.True(bens.Waiting);
     Assert.Equal(Ben.Id, AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).DecideBy!.Id);
     Assert.Equal(0, Crate.Count(c => c.Code == "B-1" && c.Flag == "bruised"));
-    StopAgentTask(AgentTask.Single(t => t.Id == bens.Task), "Not today.");
+    AgentTask.Single(t => t.Id == bens.Task).Stop("Not today.");
     UnitOfWork.Commit();
   }
   LetItGoOn();
 
   // 5. Taken back, it covers nothing: the next flag under the steward is proposed again.
   runas (Ada) {
-    RevokeStandingRule(AgentStandingRule.Single(r => r.Id == rule), "It flagged too freely.");
+    AgentStandingRule.Single(r => r.Id == rule).Revoke("It flagged too freely.");
     UnitOfWork.Commit();
     var a1 = CrateBy("A-1");
     var cast = AgentCast.Of()
@@ -562,7 +562,7 @@ void an_approval_from_depth_two_reaches_the_root_requester() {
     var clerk = AgentTask.Single(t => t.Depth == 2);
     Assert.Contains("Ada approved FlagCrate, and it ran as them.", Trajectory.Said(clerk.Id));
     Assert.Contains("It waits for Foreman, which waits for Clerk, which waits for a decision from Ada.", Trajectory.Said(top));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     AssertNothingLeft(top);
   }
 }
@@ -783,7 +783,7 @@ void a_spent_child_cancels_its_subtree() {
     var receipt = AgentTask.Single(t => t.Id == top);
     Assert.Equal(AgentTaskStatus.Done, receipt.Status);
     Assert.Contains("Taking them in ran out of money.", receipt.Result!);
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     AssertNothingLeft(top);
   }
 }
@@ -803,7 +803,7 @@ void stopping_the_work_at_the_top_calls_off_everything_under_it() {
     top = RunYard("ada@packhouse.example").Task;
     Assert.Equal(3, Trajectory.StillGoing(top).Count);
 
-    StopAgentTask(AgentTask.Single(t => t.Id == top), "the delivery was turned away");
+    AgentTask.Single(t => t.Id == top).Stop("the delivery was turned away");
   }
   LetItGoOn();
   runas (Ada) {
@@ -867,8 +867,7 @@ void work_a_process_that_died_left_under_way_is_closed_with_everything_under_it(
   runas (Dana) {
     // A minute later it may only be slow: nothing is closed.
     TestClock.Advance(TimeSpan.FromMinutes(1));
-    Assert.False(WasAbandoned(AgentTask.Single(t => t.Id == top)));
-    Assert.Equal(0, CloseAbandonedAgentWork());
+    Assert.Equal(0, AgentWorkWatch.CloseAbandoned());
     UnitOfWork.Commit();
   }
   LetItGoOn();
@@ -876,10 +875,9 @@ void work_a_process_that_died_left_under_way_is_closed_with_everything_under_it(
 
   TestClock.Advance(TimeSpan.FromMinutes(30));
   runas (Dana) {
-    Assert.True(WasAbandoned(AgentTask.Single(t => t.Id == top)));
-    // The piece that waits for a person is not abandoned by waiting; it goes with the work it was part of.
-    Assert.False(WasAbandoned(AgentTask.Single(t => t.Agent == "Packhouse.Clerk")));
-    Assert.Equal(3, CloseAbandonedAgentWork());
+    // Three pieces said they were under way. The piece that waits for a person is not abandoned by waiting; it goes with
+    // the work it was part of.
+    Assert.Equal(3, AgentWorkWatch.CloseAbandoned());
     UnitOfWork.Commit();
   }
   LetItGoOn();
@@ -895,14 +893,14 @@ void work_a_process_that_died_left_under_way_is_closed_with_everything_under_it(
     Assert.Equal(0, Crate.Count(c => c.Flag == "short"));
     // The record says how each piece ended, and still checks; only the top gave up.
     Assert.True(Trajectory.Said(top).Any(s => s.StartsWith("Failed. It stopped without reporting back: whatever was doing it is gone. Nothing had been done in it since 2031-05-05 09:00 UTC.")));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     Assert.Equal(1, Heard.Count(h => h.What == "gave up"));
     // No model was asked again by any of them.
     Assert.Equal(4, AgentTask.ToList().Sum(t => t.ModelCalls));
     AssertNothingLeft(top);
   }
   // Found once: a second look closes nothing.
-  runas (Dana) { Assert.Equal(0, CloseAbandonedAgentWork()); }
+  runas (Dana) { Assert.Equal(0, AgentWorkWatch.CloseAbandoned()); }
 }
 
 /// ⭐ …AND NOBODY HAS TO DO IT: the kit's own clock looks every ten minutes, and closes what was abandoned by itself.
@@ -933,7 +931,7 @@ void calling_off_work_that_was_abandoned_closes_it_and_everything_under_it() {
   var top = AYardWhoseProcessDied();
   TestClock.Advance(TimeSpan.FromMinutes(45));
   runas (Ada) {
-    StopAgentTask(AgentTask.Single(t => t.Id == top), "the delivery was turned away");
+    AgentTask.Single(t => t.Id == top).Stop("the delivery was turned away");
     UnitOfWork.Commit();
   }
   LetItGoOn();
@@ -943,7 +941,7 @@ void calling_off_work_that_was_abandoned_closes_it_and_everything_under_it() {
     Assert.Equal("It was called off: the delivery was turned away", AgentTask.Single(t => t.Id == top).Outcome);
     Assert.Equal(ProposalStatus.Withdrawn, AgentProposal.Single().Status);
     Assert.Equal(0, Heard.Count(h => h.What == "gave up"));
-    Assert.True(VerifyTrace(AgentTask.Single(t => t.Id == top)).Intact);
+    Assert.True(AgentTask.Single(t => t.Id == top).VerifyTrace().Intact);
     AssertNothingLeft(top);
   }
 }
@@ -981,7 +979,7 @@ void the_tree_keeps_the_order_work_was_handed_on_whatever_order_the_rows_come_ba
   runas (Ada) {
     // Ada asks the inspector to stop at its next step: its receipt is written on, after the clerk's, and it is still
     // under way until it takes that step.
-    StopAgentTask(AgentTask.Single(t => t.Agent == "Packhouse.Inspector"), "Not this crate.");
+    AgentTask.Single(t => t.Agent == "Packhouse.Inspector").Stop("Not this crate.");
     UnitOfWork.Commit();
   }
   runas (Ada) {
@@ -1001,7 +999,7 @@ void StallUntilTheWorkIsClosed() {
   NoteApart("stalled", "");
   TestClock.Advance(TimeSpan.FromMinutes(45));
   runas (Dana) {
-    CloseAbandonedAgentWork();
+    AgentWorkWatch.CloseAbandoned();
     UnitOfWork.Commit();
   }
   Background.Settle();
@@ -1035,7 +1033,7 @@ void a_process_that_comes_back_to_work_that_was_closed_does_nothing_more() {
     var receipt = AgentTask.Single();
     Assert.Equal(AgentTaskStatus.Failed, receipt.Status);
     Assert.Equal(1, receipt.ModelCalls);
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     AssertNothingLeft(receipt.Id);
   }
 }
@@ -1054,12 +1052,11 @@ void work_that_waits_for_a_person_is_never_abandoned_and_only_a_supervisor_close
   }
   TestClock.Advance(TimeSpan.FromDays(3));
   runas (Ada) {
-    Assert.False(WasAbandoned(AgentTask.Single()));
     // A grower gives agents work and supervises nothing: the sweep is not hers.
-    Assert.Denied(() => CloseAbandonedAgentWork());
+    Assert.Denied(() => AgentWorkWatch.CloseAbandoned());
   }
   runas (Dana) {
-    Assert.Equal(0, CloseAbandonedAgentWork());
+    Assert.Equal(0, AgentWorkWatch.CloseAbandoned());
     UnitOfWork.Commit();
   }
   LetItGoOn();
@@ -1156,13 +1153,13 @@ void the_record_of_a_tree_is_one_chain_that_says_who_handed_what_to_whom() {
     Assert.Equal(["Started", "ModelCall", "ToolCall", "ToolResult", "ModelCall", "Ended"], Trajectory.Kinds(piece.Id));
     Assert.Equal("Inspector was given grade crate: Delivery of ada@packhouse.example, by Foreman.", Trajectory.Said(piece.Id)[0]);
     // One chain for the tree: asked for from either piece, it is the same twelve lines, in order, and it checks.
-    var whole = TraceOf(receipt);
+    var whole = TraceEvent.ChainOf(receipt);
     Assert.Equal(12, whole.Count);
-    Assert.Equal(12, TraceOf(piece).Count);
+    Assert.Equal(12, TraceEvent.ChainOf(piece).Count);
     Assert.Equal(["Started", "ModelCall", "HandedOn", "Started", "ModelCall", "ToolCall", "ToolResult", "ModelCall", "Ended", "CameBack", "ModelCall", "Ended"],
       whole.Select(l => l.Kind.Name).ToList());
-    Assert.Equal(12, VerifyTrace(piece).Lines);
-    Assert.True(VerifyTrace(piece).Intact);
+    Assert.Equal(12, piece.VerifyTrace().Lines);
+    Assert.True(piece.VerifyTrace().Intact);
     // The cost of every call is on its own line, so a branch's cost is the sum of its lines.
     Assert.Equal(400, whole.Where(l => l.Task == piece.Id).ToList().Sum(l => l.CostMicros));
     Assert.Equal(800, whole.Sum(l => l.CostMicros));

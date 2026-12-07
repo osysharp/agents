@@ -15,13 +15,13 @@ public class Trajectory {
   public static List<string> Of(Guid task) {
     List<string> tools = [];
     foreach (var line in Lines(task)) {
-      if (line.Kind == TraceKind.ToolResult) { tools.Add(BareName(line.Tool)); }
+      if (line.Kind == TraceKind.ToolResult) { tools.Add(AgentLoop.BareName(line.Tool)); }
     }
     return tools;
   }
 
   /// Whether the work ran this action.
-  public static bool Called(Guid task, ActionInfo action) { return Of(task).Contains(BareName(action.Name)); }
+  public static bool Called(Guid task, ActionInfo action) { return Of(task).Contains(AgentLoop.BareName(action.Name)); }
 
   /// The model that served each model call of the work, in order — a consult among them.
   public static List<string> Models(Guid task) {
@@ -71,7 +71,7 @@ public class Trajectory {
   /// The agents a piece of work handed work on to, in the order it did — "Checker", "Analyst".
   public static List<string> HandedOn(Guid task) {
     List<string> agents = [];
-    foreach (var piece in WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == task))) { agents.Add(BareName(piece.Agent)); }
+    foreach (var piece in WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == task))) { agents.Add(AgentLoop.BareName(piece.Agent)); }
     return agents;
   }
 

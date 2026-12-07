@@ -1,0 +1,214 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+partial class WorkAbove {
+  /// Lend calls to a piece of handed-on work (`by` 1), or take back what was lent (`by` -1).
+  internal static void Lend(AgentRun run, LentCalls lent, int by) {
+    if (lent.Calls > 0) { run.Lent = run.Lent + by * lent.Calls; }
+    foreach (var t in lent.Tools) {
+      foreach (var cap in run.ToolCaps) { if (cap.Action == t.Action) { cap.Lent = cap.Lent + by * t.Most; } }
+    }
+  }
+
+  /// Handed-on work is held to what the work above lent it: the stricter of that and its own limits.
+  internal static void HoldToWhatIsLeftAbove(AgentRun run, WorkAbove above) {
+    if (above.Calls.Calls >= 0 && (run.MostToolCalls <= 0 || above.Calls.Calls < run.MostToolCalls)) { run.MostToolCalls = above.Calls.Calls; }
+    foreach (var cap in above.Calls.Tools) { AgentLoop.HoldToCap(run, cap.Action, cap.Most); }
+  }
+
+  /// Take a tool call out of those still to answer.
+  internal static void TakePending(AgentRun run, string toolUseId) {
+    var at = 0;
+    foreach (var b in run.Pending) {
+      if ((b.ToolUseId ?? "") == toolUseId) { run.Pending.RemoveAt(at); return; }
+      at = at + 1;
+    }
+  }
+
+  /// ⭐ OPEN ONE PIECE OF HANDED-ON WORK: checked against the declaration, the tree and the money, briefed as the
+  /// specialist, and given its own receipt under this one. Null: it was not started, and the model has been told why.
+  internal static ChildWork? StartChild(AgentRun run, Agent definition, LlmContentBlock asked, int sharing = 1) {
+    var name = asked.ToolName ?? "";
+    var input = asked.InputJson ?? "{}";
+    var handsTo = "";
+    foreach (var t in run.Tools) { if (t.Name == name && t.HandsTo != "") { handsTo = t.HandsTo; } }
+    var bare = AgentLoop.BareName(run.Agent);
+
+    // SECURITY-INVARIANT(agents-work-is-handed-on-only-as-declared): the specialist is looked up in the agent's own
+    // declaration as it stands now — never taken from what the model wrote or from what the work remembered — so an
+    // agent hands work only to the agents, and only for the skills, its class names. Guarded by
+    // tests/delegation.test.osy `work_is_handed_on_only_as_the_agent_declares`.
+    var to = Specialist.HandedTo(definition, run.Agent, handsTo);
+    if (to == null) { NotHandedOn(run, asked, $"`{name}` is not work {bare} may hand on."); return null; }
+    var agent = to!.Agent == "" ? run.Agent : to!.Agent;
+    var skill = SkillNameOf(to!.Skill);
+
+    var deep = DepthProblem(run, definition);
+    if (deep != "") { NotHandedOn(run, asked, deep); return null; }
+    if (run.HandedOnCount >= definition.Delegates.MaxPieces) {
+      NotHandedOn(run, asked, $"This work has handed on the {definition.Delegates.MaxPieces} pieces it may. Go on with what came back.");
+      return null;
+    }
+    // Going in circles — the same piece, handed on with the same input, again — or past a most the skill sets: refused,
+    // the model told why in the call's answer, and the work goes on.
+    var refusal = AgentLoop.RefusalOf(run, name, handsTo, input);
+    if (refusal != null) {
+      AgentLoop.Refused(run, name, input, refusal!);
+      TakePending(run, asked.ToolUseId ?? "");
+      run.Answered.Add(new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = asked.ToolUseId, IsError = true,
+        ResultJson = JsonSerializer.Serialize(refusal!) });
+      return null;
+    }
+    // SECURITY-INVARIANT(agents-a-child-is-given-no-more-than-is-left): what this work has left is read from the
+    // meter — its own calls and every call made under it — and a piece is opened with no more than that. Failure mode:
+    // a tree outspends the top's limit a piece at a time. Guarded by tests/delegation.test.osy
+    // `a_child_is_given_no_more_than_its_parent_has_left`.
+    var room = RoomOf(run);
+    if (room <= 0) { NotHandedOn(run, asked, $"{bare} has nothing left to hand work on with: its own limit is spent."); return null; }
+
+    var account = to!.Agent == "" ? AgentTask.Single(t => t.Id == run.Task).Actor : to!.Account;
+    if (account == null) { NotHandedOn(run, asked, $"{AgentLoop.BareName(agent)} has no account to do it as."); return null; }
+    var given = input;
+    if (!TakesAnObject(to!.Skill)) {
+      try { given = JsonSerializer.Deserialize<Dictionary<string, Json>>(input)["input"].ToString(); }
+      catch (Exception e) { NotHandedOn(run, asked, "Write what you hand on as `input`."); return null; }
+    }
+    WorkBrief brief;
+    try {
+      brief = BriefingAs(run, account!, to!.Skill, given);
+    } catch (Exception e) {
+      NotHandedOn(run, asked, $"{AgentLoop.BareName(agent)} cannot be handed that: {e.Message}");
+      return null;
+    }
+
+    var mine = AgentTask.ReceiptAboveOf(run.Task);
+    // What people call each agent above — the words a person is told "working for".
+    List<string> above = [Agents.ShortName(run.Agent)];
+    foreach (var higher in run.Above) { above.Add(higher); }
+    var over = new WorkAbove {
+      Task = run.Task, Root = run.Root, Depth = run.Depth, Person = run.Person, ChargedTo = mine.ChargedTo, RoomMicros = room,
+      BudgetMicros = to!.Budget == null ? null : Micros(to!.Budget!), Scopes = run.Scopes, Limits = run.Limits, Above = above,
+      Key = run.Key, Pins = run.Pins, Calls = CallsToLend(run, sharing),
+    };
+    if (over.Calls.Calls == 0) { NotHandedOn(run, asked, $"This work has made the {run.MostToolCalls} tool calls it may: nothing is left to hand on. Answer with what you have."); return null; }
+    var who = new AgentRef { Name = agent, Actor = account! };
+    var about = mine.About != "" ? mine.About : Words(AgentLoop.BareName(skill));
+    var theirs = ListedAgent(agent);
+    if (theirs == null) { NotHandedOn(run, asked, $"{AgentLoop.BareName(agent)} is not one of this app's agents."); return null; }
+    // What the piece may spend, as it will be opened: said in the record before the piece's own first line.
+    var most = over.LimitFor(Micros(to!.Skill.Budget ?? theirs!.Limits.PerTask ?? App.Setting<AgentsSetup>().TaskBudget));
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.HandedOn, Tool = handsTo, PayloadJson = input,
+      Summary = $"It handed {Words(AgentLoop.BareName(skill)).ToLower()} to {AgentLoop.BareName(agent)}, with at most ${Dollars(most)} to spend." });
+    AgentRun child;
+    try {
+      child = AgentLoop.StartWork(who, to!.Skill, "", about, null, 1, over, brief);
+    } catch (AgentRefused e) {
+      NotHandedOn(run, asked, e.Message);
+      return null;
+    } catch (ValidationException e) {
+      NotHandedOn(run, asked, e.Message);
+      return null;
+    } catch (Exception e) when (e.Type == "PolicyRefused") {
+      // The specialist would offer the provider's web tools, and the organization forbids them.
+      NotHandedOn(run, asked, e.Message);
+      return null;
+    }
+    run.HandedOnCount = run.HandedOnCount + 1;
+    Lend(run, over.Calls, 1);
+    AgentTask.Settle(run.Task, new AgentTaskUse { ToolCalls = 1 });
+    return new ChildWork { ToolUseId = asked.ToolUseId ?? "", Run = child, Skill = to!.Skill, Who = who, Brief = brief, About = about, Above = over };
+  }
+
+  /// Whether one of the tool calls still to answer already has its piece of work under way.
+  internal static bool HasLeg(AgentRun run, string toolUseId) {
+    foreach (var leg in run.Legs) { if (leg.ToolUseId == toolUseId) { return true; } }
+    return false;
+  }
+
+  /// ⭐ HAND ON EVERYTHING THE TURN HANDS ON, TOGETHER. Each piece asked for at the head of the turn's tools is opened;
+  /// all of them are driven side by side — their models asked at once, turn by turn; those that end are answered to
+  /// the model. False: one or more is waiting — on a person, or on work of its own — and this work waits for it.
+  internal static bool HandWorkOn(AgentRun run) {
+    var definition = Definition(run.Agent);
+    List<LlmContentBlock> batch = [];
+    foreach (var b in run.Pending) {
+      if (!IsHandOn(run, b)) { break; }
+      if (!HasLeg(run, b.ToolUseId ?? "")) { batch.Add(b); }
+    }
+    List<ChildWork> going = [];
+    var toOpen = batch.Count;
+    foreach (var asked in batch) {
+      if (run.Status != AgentTaskStatus.Working) { break; }
+      // What is left of this work's tool calls is shared among the pieces it hands on together.
+      var child = StartChild(run, definition, asked, toOpen);
+      toOpen = toOpen - 1;
+      if (child != null) { going.Add(child!); }
+    }
+    AgentLoop.DriveTogether(going);
+    foreach (var child in going) {
+      var agent = child.Who.Name;
+      var skill = SkillNameOf(child.Skill);
+      // A piece that stopped on a person may have been called off since: its receipt says where it stands now.
+      var status = child.Run.Status == AgentTaskStatus.Waiting ? AgentTask.ReceiptStatus(child.Run.Task) : child.Run.Status;
+      if (status == AgentTaskStatus.Working || status == AgentTaskStatus.Waiting) {
+        run.Legs.Add(new HandedOn { ToolUseId = child.ToolUseId, Task = child.Run.Task, Agent = agent, Skill = skill, Lent = child.Above.Calls });
+        continue;
+      }
+      AgentWait.PieceCameBack(run, child.ToolUseId, child.Run.Task, agent, skill, child.Above.Calls);
+    }
+    if (run.Status != AgentTaskStatus.Working) { return false; }
+    if (run.Legs.Count == 0) { return true; }
+    ParkOnWork(run);
+    return false;
+  }
+
+  /// A piece that failed and has attempts left starts again, from the beginning, on a receipt of its own.
+  internal static void TryAgain(ChildWork work) {
+    if (work.Run.Status != AgentTaskStatus.Failed || work.Run.Attempt >= work.Run.MaxAttempts) { return; }
+    try {
+      var before = work.Run;
+      work.Run = AgentLoop.StartWork(work.Who, work.Skill, "", work.About, work.Run.Task, work.Run.Attempt + 1, work.Above, work.Brief);
+      AgentLoop.ContinueCount(before, work.Run);
+    } catch (AgentRefused e) {
+      // The work above ended meanwhile, or the agent was paused: the failed attempt stands.
+    }
+  }
+
+  /// The work stops where it stands, on the work it handed on: its state is kept, and it goes on when every piece has
+  /// come back.
+  internal static void ParkOnWork(AgentRun run) {
+    List<string> on = [];
+    foreach (var leg in run.Legs) {
+      var waits = AgentTask.ReceiptAboveOf(leg.Task).WaitingOn;
+      on.Add(waits == "" ? Agents.ShortName(leg.Agent) : $"{Agents.ShortName(leg.Agent)}, which waits for {waits}");
+    }
+    var whom = AgentLoop.Clipped(string.Join("; ", on), 300);
+    run.WaitingToolUse = "";
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.Waiting, Summary = $"It waits for {whom}." });
+    AgentTaskParking.Park(run.Task, JsonSerializer.Serialize(run), whom, null, null, true);
+    run.Status = AgentTaskStatus.Waiting;
+  }
+
+  /// A piece of work has ended, however it ended: what it handed on and is still going is called off, and the work
+  /// that handed THIS on is told, so it can go on.
+  internal static void HasEnded(AgentRun run, AgentTaskStatus status, string outcome) {
+    if (run.HandedOnCount > 0) {
+      var how = status == AgentTaskStatus.Done ? "finished" : status == AgentTaskStatus.Cancelled ? "was called off" : status == AgentTaskStatus.Stopped ? "was stopped" : "failed";
+      AgentTask.CallOffWorkUnder(run.Task, $"{AgentLoop.BareName(run.Agent)}'s work, which it was part of, {how}.");
+    }
+    // The work above is told only while it still waits: one that is ending — it is what called this off — is not
+    // woken into its own ending.
+    if (run.Parent != null && AgentTask.ReceiptStatus(run.Parent!.Value) == AgentTaskStatus.Waiting) { AgentWait.TellWaits(run.Parent!.Value); }
+  }
+
+  /// A model call was refused for money, and the limit that had no room is a piece of work's above this one: every
+  /// piece under THAT is spent with it, and is called off now rather than left waiting for a person in vain.
+  internal static void SpentAbove(AgentRun run, TurnAnswer answer) {
+    if (run.Parent == null || answer.SpentScope != "task" || answer.SpentSubject == "" || answer.SpentSubject == run.Task.ToString()) { return; }
+    Guid spent;
+    try { spent = Guid.Parse(answer.SpentSubject); } catch (Exception e) { return; }
+    AgentTask.CallOffWorkUnder(spent, "The work it was part of ran out of money.");
+  }
+}

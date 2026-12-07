@@ -1,0 +1,115 @@
+namespace Osysharp.Agents;
+
+public static class RecordedWork {
+  /// The skill of an agent a piece of recorded work is on: null for "" (the agent as a whole), refused when the agent
+  /// does not hold it.
+  internal static SkillBase? SkillOf(Agent definition, string agent, string skill) {
+    if (skill == "") { return null; }
+    foreach (var s in definition.Skills) { if (SkillNameOf(s) == skill) { return s; } }
+    throw new SkillNotHeld($"{AgentLoop.BareName(agent)} does not hold the skill {AgentLoop.BareName(skill)}. Work is recorded as the agent's only "
+      + $"for a skill its class lists: `public override List<SkillBase> Skills => [new {AgentLoop.BareName(skill)}()];`");
+  }
+
+  /// What a caller charges recorded work to beside the agent and the skill — each scope checked as `AgentRef.On` checks
+  /// it (`AgentLoop.ChargeScope`), the same one named twice kept once — as `AgentTask.ChargedTo` keeps them, one a line.
+  internal static string Charge(List<string> chargedTo) {
+    List<string> scopes = [];
+    foreach (var named in chargedTo) {
+      var scope = AgentLoop.ChargeScope(named);
+      if (!scopes.Contains(scope)) { scopes.Add(scope); }
+    }
+    var charged = string.Join("\n", scopes);
+    if (charged.Length > 1000) {
+      throw new ValidationException($"A piece of work is charged to at most 1000 characters of scopes, and these are {charged.Length}.");
+    }
+    return charged;
+  }
+
+  /// ⭐ WHAT AN AGENT IS TOLD NOW, for a skill ("" — the agent as a whole), for work done for whoever is signed in: its
+  /// instruction set, the active instructions that apply, and their text exactly as a piece of work is sent it.
+  ///
+  /// `chargedTo`: what the work would be charged to — `["product:" + p.Id]` — so the instructions for those scopes
+  /// (`InstructionDraft.OnScope`) are among what it answers, as they are for work `Begin` opens with the same.
+  ///
+  /// For a look before the work. Work that is recorded takes what it is sent from `Begin`, read in the same
+  /// instant its receipt is written: an instruction made active in between would otherwise be in one and not the other.
+  [Server, Authorize(UsesAgents)]
+  public static InstructionsToWork GuidanceFor(string agent, string skill = "", List<string>? chargedTo = null) {
+    SkillOf(Definition(agent), agent, skill);
+    return InstructionsFor(agent, skill, Security.CurrentUserId, AgentLoop.WorkScopes(agent, skill, Charge(chargedTo ?? [])));
+  }
+
+  /// ⭐ OPEN A PIECE OF WORK DONE OUTSIDE THE KIT'S LOOP, as the agent's: its receipt (`Cause` = `Recorded`) with the
+  /// instruction set it starts under, read here and never taken from the caller, and the text the worker is to be sent.
+  /// Close it with `AgentTask.Finish` when the work is done.
+  ///
+  ///     var work = RecordedWork.Begin(Agents.Of<Classifier>().Name, typeof(Classify).FullName, about: "Ticket 4411");
+  ///     var answer = RunElsewhere(work.Guidance, ticket);            // the worker is sent exactly what is recorded
+  ///     AgentTask.Finish(work.Task, JsonSerializer.Serialize(answer), "Classified as billing.");
+  ///
+  /// `chargedTo`: what the work is charged to beside the agent and the skill, as `Agents.Of<T>().On(scope)` charges the
+  /// kit's own work — `["product:" + p.Id, "review:" + kind.Id]`. Each is on the receipt (`AgentTask.ChargedTo`), and the
+  /// work is sent the instructions made for it (`InstructionDraft.OnScope`). Each is a kind and a subject; the kit's own
+  /// kinds — `agent:`, `skill:`, `task:` — are refused, and one named twice is kept once.
+  ///
+  /// ⚑ A SIGNED-IN CALLER CHARGES WORK ONLY WHERE THE APP SAYS THEY MAY (`ChargesAgentWorkTo`): whoever supervises the
+  ///   agents, and whoever reads the work charged to that scope (`ReadsAgentWorkOf`), until the app says more. Work the
+  ///   app's own code records, with nobody signed in, is charged where that code says — as `On` is.
+  ///
+  /// Refused — before anything is written — when the agent has no sponsor or is paused, exactly as `Do` is. Done for
+  /// whoever is signed in; nobody when the app's own code records it.
+  [Server, Authorize(UsesAgents)]
+  public static RecordedWorkStart Begin(string agent, string skill, string about = "", string given = "", List<string>? chargedTo = null) {
+    var definition = Definition(agent);
+    var held = SkillOf(definition, agent, skill);
+    var person = Security.CurrentUserId;
+    var charged = Charge(chargedTo ?? []);
+    // SECURITY-INVARIANT(agents-recorded-work-is-charged-only-where-its-caller-may): a scope a signed-in caller names
+    // for recorded work is one the app's `ChargesAgentWorkTo` admits for them — whoever supervises, or whoever reads the
+    // work charged to it, until the app says more — and none of the kit's own kinds (`AgentLoop.ChargeScope`). The receipt's
+    // `ChargedTo` decides who else reads it (`ReadsAgentWorkOf`) and which scoped instructions it is sent; taking it
+    // unchecked from the browser lets one tenant plant work on another's books. Guarded by tests/recorded.test.osy
+    // `recorded_work_is_charged_only_to_a_scope_of_the_callers_and_never_to_the_kits_own`.
+    if (person != null) {
+      foreach (var scope in charged.Split("\n")) {
+        if (scope != "" && !ChargesAgentWorkTo(scope)) {
+          throw new AgentRefused($"You may not charge work to {scope}. The app says who may: `policy ChargesAgentWorkTo(string scope) => …;`.");
+        }
+      }
+    }
+    // SECURITY-INVARIANT(agents-recorded-work-says-what-it-was-sent): the set, the ids and the hash on the receipt are
+    // read here, from the agent's active instructions, in the call that writes the receipt — and the text answered is
+    // that same reading. Taking any of them from the caller lets a record claim guidance the work was never sent, and
+    // corrections then teach against the wrong set. Guarded by tests/recorded.test.osy
+    // `recorded_work_carries_the_set_it_ran_under_and_the_next_carries_the_new_one`.
+    var told = InstructionsFor(agent, skill, person, AgentLoop.WorkScopes(agent, skill, charged));
+    var inRun = Workflow.Current;
+    var task = AgentTask.Open(new AgentTaskOpening {
+      Agent = agent, Skill = skill, SkillVersion = held == null ? "" : held!.Version, Cause = AgentTaskCause.Recorded,
+      InstructionSet = told.Set, InstructionsSent = string.Join("\n", told.Ids), InstructionsHash = told.Hash,
+      Account = Actor.Of(definition.GetType()), Requester = person, About = about, Given = given, ChargedTo = charged,
+      Run = inRun?.Id, RunWorkflow = inRun == null ? "" : inRun.Workflow, RunState = inRun == null ? "" : inRun.State,
+      RunItem = inRun?.Item, RunStarter = inRun?.Starter,
+    });
+    TraceEvent.Chain(task, task, new TraceEntry {
+      Kind = TraceKind.Started,
+      Summary = $"{AgentLoop.BareName(agent)} was given {(skill == "" ? "work" : Words(AgentLoop.BareName(skill)).ToLower())}" + (about == "" ? "" : $": {about}")
+        + ", done outside the kit and recorded." + ToldWords(told),
+    });
+    return new RecordedWorkStart { Task = task, InstructionSet = told.Set, Instructions = told.Ids, Guidance = told.Text, GuidanceHash = told.Hash };
+  }
+
+  /// ⭐ RECORD A PIECE OF WORK DONE OUTSIDE THE KIT'S LOOP, in one step — `Begin` and `AgentTask.Finish` at once,
+  /// for work that was over before the app came to record it. Answers its receipt.
+  ///
+  /// ⚑ IT RAN UNDER THE SET ACTIVE NOW. Work that was sent its guidance earlier opens with `Begin` when it
+  ///   starts, so the receipt says what it was really sent.
+  ///
+  /// `chargedTo`: as `Begin` takes it.
+  [Server, Authorize(UsesAgents)]
+  public static Guid Record(string agent, string skill, string about, string given, string? resultJson, string outcome, bool failed = false, List<string>? chargedTo = null) {
+    var work = Begin(agent, skill, about, given, chargedTo);
+    AgentTask.Finish(work.Task, resultJson, outcome, failed);
+    return work.Task;
+  }
+}

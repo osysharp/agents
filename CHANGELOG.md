@@ -1,5 +1,221 @@
 # Osysharp.Agents — changes
 
+## 4.0.0
+The run is grouped into classes (`osy restructure`, PLATFORM-1112: part 1 of 2; part 2 groups the rest).
+- What only the kit calls is `internal`: the loop's own steps (`AgentLoop`), a wait's, a conversation's, a gate's and a
+  context part's helpers are no longer part of the package's surface; nor is `AgentTask.WasAbandoned()`, which nothing
+  outside the kit calls (`AgentWorkWatch.CloseAbandoned()` closes what was abandoned).
+- Removed: the 2.0 form `RecordedScopes(agent, skill)`. The scopes recorded work is charged to are `agent:<name>` and
+  `skill:<name>`.
+- Grouped into classes. Calls move:
+  - `ActsForOf(…)` → `AgentWorkFor.ActsForOf(…)`
+  - `AgentName(…)` → `Agents.ShortName(…)`
+  - `AgentsOwnLeave(…)` → `AgentStandingRule.AgentsOwnLeave(…)`
+  - `AllowAlone(…)` → `AgentStandingRule.AllowAlone(…)`
+  - `AnswerPending(…)` → `AgentWait.AnswerPending(…)`
+  - `AnswerShown(…)` → `AgentWait.AnswerShown(…)`
+  - `Answered(…)` → `AgentLoop.Answered(…)`
+  - `AnsweredInWords(…)` → `AgentLoop.AnsweredInWords(…)`
+  - `AskForLastWords(…)` → `AgentLoop.AskForLastWords(…)`
+  - `AskTheModel(…)` → `AgentLoop.AskTheModel(…)`
+  - `AskWhileDrafting(…)` → `AgentConversation.AskWhileDrafting(…)`
+  - `AskedFor(…)` → `AgentLoop.AskedFor(…)`
+  - `BareName(…)` → `AgentLoop.BareName(…)`
+  - `BeginAgentWork(…)` → `RecordedWork.Begin(…)`
+  - `BriefAs(…)` → `WorkAbove.BriefAs(…)`
+  - `BytesOf(…)` → `ToolAnswer.BytesOf(…)`
+  - `CallOf(…)` → `AgentLoop.CallOf(…)`
+  - `CallOffWorkUnder(…)` → `AgentTask.CallOffWorkUnder(…)`
+  - `CalledOffMeanwhile(…)` → `AgentLoop.CalledOffMeanwhile(…)`
+  - `CallsCounted(…)` → `AgentLoop.CallsCounted(…)`
+  - `CallsCountedOf(…)` → `AgentLoop.CallsCountedOf(…)`
+  - `ChargeScope(…)` → `AgentLoop.ChargeScope(…)`
+  - `CheckChain(…)` → `AgentTask.CheckChain(…)`
+  - `Clipped(…)` → `AgentLoop.Clipped(…)`
+  - `CloseAbandonedAgentWork()` → `AgentWorkWatch.CloseAbandoned()`
+  - `CloseConversationTurn(…)` → `AgentConversation.CloseTurn(…)`
+  - `Consulted(…)` → `AgentLoop.Consulted(…)`
+  - `ContextOf(task)` → `task.ContextOf()`
+  - `ContextPartEntry` → `AgentContextPart.Entry` (a class)
+  - `ContinueCount(…)` → `AgentLoop.ContinueCount(…)`
+  - `CountOnCap(…)` → `AgentWait.CountOnCap(…)`
+  - `DeclaredLeave(…)` → `AgentStandingRule.DeclaredLeave(…)`
+  - `DescriptionIn(…)` → `OnDemandWork.DescriptionIn(…)`
+  - `DriveTogether(…)` → `AgentLoop.DriveTogether(…)`
+  - `DriveWork(…)` → `AgentLoop.DriveWork(…)`
+  - `DropDraft(…)` → `AgentTurnDraft.DropDraft(…)`
+  - `End(…)` → `AgentLoop.End(…)`
+  - `EndConversation(conversation, …)` → `conversation.End(…)`
+  - `EndedMeanwhile(…)` → `AgentLoop.EndedMeanwhile(…)`
+  - `ErasedSummary()` → `AgentTask.ErasedSummary()`
+  - `EvidenceOf(…)` → `AgentLoop.EvidenceOf(…)`
+  - `FileLabelHead()` → `ToolAnswer.FileLabelHead()`
+  - `FileLabelIn(…)` → `AgentContextPart.FileLabelIn(…)`
+  - `FilesOfAnswer(…)` → `ToolAnswer.FilesOfAnswer(…)`
+  - `FinishAgentWork(…)` → `AgentTask.Finish(…)`
+  - `FinishTurn(…)` → `AgentLoop.FinishTurn(…)`
+  - `FloorFor(…)` → `AgentStandingRule.FloorFor(…)`
+  - `FloorHeldAt(…)` → `WorkAbove.FloorHeldAt(…)`
+  - `GateFor(…)` → `AgentStandingRule.GateFor(…)`
+  - `GuardAfterModel(…)` → `GuardVerdict.AfterModel(…)`
+  - `GuardAfterTool(…)` → `GuardVerdict.AfterTool(…)`
+  - `GuardBeforeModel(…)` → `GuardVerdict.BeforeModel(…)`
+  - `GuardBeforeTool(…)` → `GuardVerdict.BeforeTool(…)`
+  - `GuardedOf(…)` → `GuardVerdict.GuardedOf(…)`
+  - `GuidanceFor(…)` → `RecordedWork.GuidanceFor(…)`
+  - `HandWorkOn(…)` → `WorkAbove.HandWorkOn(…)`
+  - `HandedOn` → `WorkAbove.HandedOn` (a class)
+  - `HandsBackFiles(…)` → `ToolAnswer.HandsBackFiles(…)`
+  - `HasLeg(…)` → `WorkAbove.HasLeg(…)`
+  - `HearConversationEnded(…)` → `AgentConversation.HearEnded(…)`
+  - `HearConversationOutsideEnded(…)` → `AgentConversation.HearDelegationEnded(…)`
+  - `HearTurnEnded(task)` → `task.HearTurnEnded()`
+  - `HearWorkIsNoLongerAwaited(…)` → `AgentWorkWait.HearWorkIsNoLongerAwaited(…)`
+  - `HearWorkWasAbandoned(…)` → `AgentWorkWatch.HearWorkWasAbandoned(…)`
+  - `HistoryOf(…)` → `AgentConversation.HistoryOf(…)`
+  - `HoldPins(…)` → `AgentLoop.HoldPins(…)`
+  - `HoldToCap(…)` → `AgentLoop.HoldToCap(…)`
+  - `InputFieldsOf(…)` → `OnDemandWork.InputFieldsOf(…)`
+  - `InputJsonOf(…)` → `OnDemandWork.InputJsonOf(…)`
+  - `IsHandOn(…)` → `WorkAbove.IsHandOn(…)`
+  - `JobOf(…)` → `AgentLoop.JobOf(…)`
+  - `JsonOf(…)` → `AgentLoop.JsonOf(…)`
+  - `KindIn(…)` → `OnDemandWork.KindIn(…)`
+  - `KitPartKind(…)` → `AgentContextPart.KitPartKind(…)`
+  - `KitScopeKinds()` → `AgentLoop.KitScopeKinds()`
+  - `KitSkillPart()` → `AgentContextPart.KitSkillPart()`
+  - `KitToldPart()` → `AgentContextPart.KitToldPart()`
+  - `LastWords(…)` → `AgentLoop.LastWords(…)`
+  - `LeaveAt(…)` → `WorkAbove.LeaveAt(…)`
+  - `Lend(…)` → `WorkAbove.Lend(…)`
+  - `LineHash(…)` → `TraceEvent.LineHash(…)`
+  - `ListedAgent(…)` → `WorkAbove.ListedAgent(…)`
+  - `MessagePartName(…)` → `AgentContextPart.MessagePartName(…)`
+  - `Missed(…)` → `AgentLoop.Missed(…)`
+  - `MostToolAnswerBytes()` → `ToolAnswer.MostBytes()`
+  - `MostToolFileBytes()` → `ToolAnswer.MostFileBytes()`
+  - `NeedsFor(…)` → `AgentLoop.NeedsFor(…)`
+  - `NeedsOf(…)` → `AgentLoop.NeedsOf(…)`
+  - `NeverAbove(…)` → `WorkAbove.NeverAbove(…)`
+  - `NewContextParts(…)` → `AgentContextPart.NewParts(…)`
+  - `NextAsk(…)` → `AgentLoop.NextAsk(…)`
+  - `NextTurn(…)` → `AgentLoop.NextTurn(…)`
+  - `OfferEverySkill(…)` → `AgentConversation.OfferEverySkill(…)`
+  - `Opened(…)` → `AgentConversation.Opened(…)`
+  - `OutcomeInWords(t)` → `t.OutcomeInWords()`
+  - `ParkOnWork(…)` → `WorkAbove.ParkOnWork(…)`
+  - `PauseAgent(…)` → `AgentSeat.Pause(…)`
+  - `PieceCameBack(…)` → `AgentWait.PieceCameBack(…)`
+  - `PlainText(…)` → `AgentLoop.PlainText(…)`
+  - `Rank(…)` → `AgentStandingRule.Rank(…)`
+  - `RecordAgentWork(…)` → `RecordedWork.Record(…)`
+  - `RecordWorkFor(…)` → `AgentWorkFor.Record(…)`
+  - `RecordedCharge(…)` → `RecordedWork.Charge(…)`
+  - `RecordedSkill(…)` → `RecordedWork.SkillOf(…)`
+  - `RefusalOf(…)` → `AgentLoop.RefusalOf(…)`
+  - `Refused(…)` → `AgentLoop.Refused(…)`
+  - `ReleaseWorkWait(…)` → `AgentWorkWait.Release(…)`
+  - `RequestOf(…)` → `AgentLoop.RequestOf(…)`
+  - `RequireAppBrief(…)` → `AgentLoop.RequireAppBrief(…)`
+  - `ResumeAgent(…)` → `AgentSeat.Resume(…)`
+  - `ResumedFrom(…)` → `AgentLoop.ResumedFrom(…)`
+  - `RetryAgentWork(task)` → `task.Retry()`
+  - `RevokeStandingRule(rule, …)` → `rule.Revoke(…)`
+  - `RunActionAsAgent(…)` → `AgentToolRun.RunAction(…)`
+  - `RunAsAgent(…)` → `AgentLoop.RunAsAgent(…)`
+  - `RunSkill(…)` → `OnDemandWork.Run(…)`
+  - `RunTool(…)` → `AgentLoop.RunTool(…)`
+  - `SameJson(…)` → `AgentLoop.SameJson(…)`
+  - `Say(conversation, …)` → `conversation.Say(…)`
+  - `SeatOf(…)` → `AgentSeat.OfAgent(…)`
+  - `SegmentCopy(…)` → `AgentLoop.SegmentCopy(…)`
+  - `SpecialistFor(…)` → `Specialist.HandedTo(…)`
+  - `SpentAbove(…)` → `WorkAbove.SpentAbove(…)`
+  - `SponsorAgent(…)` → `AgentSeat.NameSponsor(…)`
+  - `StandingRulesHold()` → `AgentStandingRule.Allowed()`
+  - `StartChat(…)` → `AgentLoop.StartChat(…)`
+  - `StartChild(…)` → `WorkAbove.StartChild(…)`
+  - `StartTheClock(…)` → `AgentWorkWatch.StartTheClock(…)`
+  - `StartWork(…)` → `AgentLoop.StartWork(…)`
+  - `StillGoing(task)` → `task.StillGoing()`
+  - `StopAgentTask(task, …)` → `task.Stop(…)`
+  - `StreamWork(…)` → `AgentLoop.StreamWork(…)`
+  - `Stricter(…)` → `AgentStandingRule.Stricter(…)`
+  - `StuckParks(…)` → `AgentLoop.StuckParks(…)`
+  - `TakePending(…)` → `WorkAbove.TakePending(…)`
+  - `TellConversation(…)` → `AgentConversation.Tell(…)`
+  - `TellWaits(…)` → `AgentWait.TellWaits(…)`
+  - `ThroughWhom(…)` → `WorkAbove.ThroughWhom(…)`
+  - `ToldWhatCameMeanwhile(…)` → `AgentLoop.ToldWhatCameMeanwhile(…)`
+  - `Took(…)` → `AgentLoop.Took(…)`
+  - `TookClosing(…)` → `AgentLoop.TookClosing(…)`
+  - `TookLastWords(…)` → `AgentLoop.TookLastWords(…)`
+  - `ToolCountOf(…)` → `AgentLoop.ToolCountOf(…)`
+  - `ToolLabel(…)` → `AgentLoop.ToolLabel(…)`
+  - `ToolsAnswered(…)` → `AgentLoop.ToolsAnswered(…)`
+  - `ToolsOf(…)` → `AgentLoop.ToolsOf(…)`
+  - `TopAgentOf(…)` → `WorkAbove.TopAgentOf(…)`
+  - `Trace(…)` → `AgentLoop.Trace(…)`
+  - `TraceOf(…)` → `TraceEvent.ChainOf(…)`
+  - `TryAgain(…)` → `WorkAbove.TryAgain(…)`
+  - `TurnFailed(…)` → `AgentConversation.TurnFailed(…)`
+  - `TurnFinished(…)` → `AgentConversation.TurnFinished(…)`
+  - `TurnStopped(…)` → `AgentConversation.TurnStopped(…)`
+  - `UserSays(…)` → `AgentLoop.UserSays(…)`
+  - `ValueJson(…)` → `OnDemandWork.ValueJson(…)`
+  - `VerifyTrace(task)` → `task.VerifyTrace()`
+  - `WakeAgentWork(…)` → `AgentWait.Wake(…)`
+  - `WasAbandoned(task)` → `task.WasAbandoned()`
+  - `WebUsesLeft(…)` → `AgentLoop.WebUsesLeft(…)`
+  - `WorkEnds(…)` → `AgentLoop.WorkEnds(…)`
+  - `WorkHasEnded(…)` → `WorkAbove.HasEnded(…)`
+  - `WorkScopes(…)` → `AgentLoop.WorkScopes(…)`
+- No longer public, so a project cannot call them: `AbandonedAtOrUnder(…)`, `AbandonedCheckEvery()`, `ArgumentsOf(…)`, `BriefText(…)`, `BriefingAs(…)`, `Broken(…)`, `CallsToLend(…)`, `CloseAbandoned(…)`, `ContinueAgentWork(…)`, `DepthProblem(…)`, `GateAbove(…)`, `GatherWaited(…)`, `GoneQuiet(…)`, `Guarded(…)`, `HandOnName(…)`, `HandOnTools(…)`, `HoldToWhatIsLeftAbove(…)`, `IsUnder(…)`, `KitAgentPart()`, `LastStepOf(…)`, `LeaveInTree(…)`, `MalformedProviderBlock(…)`, `NotHandedOn(…)`, `Ordinal(…)`, `PlaceUnder(…)`, `ProposalDecided(…)`, `ProviderMade(…)`, `RaiseFloor(…)`, `RefuseUnderFloor(…)`, `RequirePins(…)`, `RoomOf(…)`, `ShownToTheGuards(…)`, `SizeInWords(…)`, `SkillOfRun(…)`, `StartTurn(…)`, `StartedAgain(…)`, `TakeTurn(…)`, `TakesAnObject(…)`, `ToldWhatItWaitedFor(…)`, `TurnStillGoing(…)`, `TurnsFor(…)`, `WaitIsOver(…)`, `WithPinsAbove(…)`, `WithoutPinned(…)`. They are the package's own now.
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project moves when it bumps the kit: `use Osysharp.Agents@4;`, then the calls above.
+
+Whoever approves a proposal reads the whole call first (PLATFORM-1033).
+- `ShownProposal(proposal)` and `ShownCallOf(agent, skill, action, argumentsJson)` read a call from the arguments a yes
+  runs: the action by its own `[Action]` label, every value whole, and what the skill's `Names` calls a value beside it
+  (`ProposalLine.Named`), never instead of it. `ShownCallBlock(call)` draws it. Before, a value was cut at 300
+  characters and replaced by what `Names` answered, and a failure left no lines at all.
+- A call that cannot be shown whole cannot be approved, and says why (`ShownCall.Whole`, `ShownCall.WhyNot`). Such a
+  call is one that is not a set of named values; comes to more than 20,000 characters (`ShownCallLimit`); names a value
+  twice, or names two that differ only in capital letters; or holds a character a reader cannot see. That means a
+  format or control character (bidi, zero-width, soft hyphen, tag characters), the invisible fillers, or a variation
+  selector anywhere but after the character it is for. Every yes (`ApproveAgentProposal`, `RelayProposalDecision`)
+  settles it `Failed` with that reason and runs nothing. "From now on, alone" is refused before a rule is made
+  (`RequireShownWhole`).
+- An instruction's words holding such characters are refused when proposed or changed.
+- Blank space that hides part of a value makes a call that cannot be shown: blank space at either end of a value,
+  more than one blank line in a row, or a run of more than 16 spaces. A line separator (U+2028) and a paragraph
+  separator (U+2029) count as line breaks. One ordinary closing newline ("\n" or "\r\n") is allowed (PLATFORM-1097).
+  Names that clash are refused at every depth of a value, not only at the top. What the skill calls a value is dropped
+  when it holds such characters or a line break.
+- A parameter the call leaves out, or gives as null, is shown as left out (`ProposalLine.LeftOut`). An optional one
+  says the action's own default runs. A required one (`ProposalLine.Required`, from `ActionParameter.Optional`) says
+  the call will fail without it. `ProposalLine.LeftOutSaid` is that sentence, for every surface (PLATFORM-1097).
+- Removed: `ShownOf(SkillBase, string, string)`; `ShownCallOf` replaces it. `ProposalLine` gains `Label` and `Named`, and its
+  `Value` is now the value as it runs (it was the skill's name for it). `ArgumentsAsRead` answers the same lines, and
+  none for a call that cannot be shown. `AgentProposal.ShownJson` is still written, in the new shape, as the record of
+  what was shown.
+- The package uses `Osysharp.Ui` (for `ShownCallBlock`).
+- A project moves when it bumps the kit: `use Osysharp.Agents@4;`. Read `line.Named` where a line's `Value` was read
+  for the skill's words.
+
+A limit on an agent's tool calls is never loosened by the route a call takes (PLATFORM-1046).
+- A conversation (`Ask`, `Stream`, a turn of `Converse`) holds each tool to the strictest `StopWhen.PerTool` any of the
+  agent's skills sets on it, and counts a turn's calls together up to the agent's own `AgentLimits.MostToolCalls` (new),
+  else the largest `MostToolCalls` among the skills that set one. Before, a conversation had no tool-call limit at all.
+- Handed-on work is lent what is left of the work above it, overall and per tool, shared among the pieces handed on
+  together; when a piece comes back, what it counted (kept on its receipt, `AgentTask.ToolCount`, new) counts above.
+- A retry made by the skill's `Retry` continues the count of the work instead of starting again.
+- The provider's web searches and fetches count against `MostToolCalls` by the number it reports, and a per-tool limit
+  can name them: `ToolCallLimit.Of(LlmServerToolKind.WebSearch, 3)`. The next call offers no more uses than are left.
+- The tools for work handed outside stay outside the count: starting a delegation again no longer uses one of the
+  work's calls (it is held by its own cap of two).
+- `ToolCallLimit.Tool` is now nullable (`ActionInfo?`), beside the new `WebTool`.
+
 ## 3.1.1
 - A brief (`MessagesFor`, an agent's turns) that carries two of the provider's own tool calls under one id is refused
   before the work is opened, with what to change — no receipt, no call — as every other malformed provider block is.

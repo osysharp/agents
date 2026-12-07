@@ -332,7 +332,7 @@ public AgentOutcome<Grade> InspectNoted(Crate crate) {
 /// Call off the piece of work that was noted as opened.
 public void CallOffTheNotedWork(string why) {
   var id = Guid.Parse(Heard.Single(h => h.What == "opened").About);
-  StopAgentTask(AgentTask.Single(t => t.Id == id), why);
+  AgentTask.Single(t => t.Id == id).Stop(why);
   UnitOfWork.Commit();
 }
 
@@ -425,7 +425,7 @@ public void RewriteLine(TraceEvent line) { line.Payload = "\"nothing\""; }
 public void BlankLine(TraceEvent line) { line.Payload = null; }
 public void RewriteSentence(TraceEvent line) { line.Summary = "Nothing happened."; }
 
-/// A sponsor named without `SponsorAgent`.
+/// A sponsor named without `AgentSeat.NameSponsor`.
 public void ForgeSeat(Person who) {
   new AgentSeat { Agent = "Packhouse.Stowaway", Sponsor = who };
 }

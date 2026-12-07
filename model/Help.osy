@@ -184,6 +184,13 @@ HelpAnswer AskModel(string agent, string consults, HelpReason why, string questi
     return answer;
   }
   {
+    // SECURITY-INVARIANT(agents-a-consult-sends-only-the-question): the consulted model is sent the focused question
+    // and the context given with it — never the conversation, never tools — charged to the same work as a consult
+    // step and never stepped down to another model (it stops at its limit); and only when the agent names one and
+    // `AgentsMayConsult` admits the caller (`MayConsult`). Guarded by tests/help.test.osy
+    // `a_model_may_ask_the_one_its_agent_consults_and_is_given_the_advice`,
+    // `an_agent_that_names_nobody_to_consult_never_sends_anything_to_another_model`,
+    // `a_consult_is_never_stepped_down_to_another_model`, `an_app_can_switch_consulting_off`.
     var request = new LlmRequest { SystemPrompt = ConsultBrief() };
     var asked = context.Trim() == "" ? question : question + "\n\nWhat I have to go on:\n" + context;
     request.Messages.Add(new LlmMessage { Role = "user", Content = [ new LlmContentBlock { Kind = LlmBlockKind.Text, Text = asked } ] });

@@ -42,7 +42,7 @@ public entity Letter {
 }
 
 /// The post itself: it sends something to somebody.
-[Sends]
+[Effects(Effect.Sends)]
 void PostLetter(Crate crate, string text) { new Letter { Crate = crate.Code, Text = text }; }
 
 /// Write to a crate's grower.
@@ -81,9 +81,9 @@ public class SendWord : Skill<Crate, Grade> {
 }
 
 /// A tool of one class, for the floor's own tests: a real action's shape (`Weigh`), with its name and what it does made
-/// up — so each line of the floor (`FloorFor`) is met by a tool that does exactly that one thing. The floor is read from
+/// up — so each line of the floor (`Osysharp.Agents.AgentStandingRule.FloorFor`) is met by a tool that does exactly that one thing. The floor is read from
 /// what a tool's `ActionEffects` say, so this is a tool of that class to it. Nothing runs it: the tests read the skills
-/// catalogue and `AllowAlone`, which read the gate's own `DeclaredLeave`.
+/// catalogue and `Osysharp.Agents.AgentStandingRule.AllowAlone`, which read the gate's own `Osysharp.Agents.AgentStandingRule.DeclaredLeave`.
 public ActionInfo ToolThat(string name, bool changes = false, bool sends = false, bool spends = false, bool reachesOut = false, bool unknown = false) {
   var tool = Actions.Of(Weigh);
   tool.Name = "Packhouse." + name;
@@ -93,7 +93,7 @@ public ActionInfo ToolThat(string name, bool changes = false, bool sends = false
   return tool;
 }
 
-/// A send the compiler could not see: what `ActionEffects` say of a tool that reaches `[Sends]` through a function value,
+/// A send the compiler could not see: what `ActionEffects` say of a tool that reaches `[Effects(Effect.Sends)]` through a function value,
 /// or of an action with no effects recorded — nothing it can name, and `Unknown`.
 public ActionInfo UnseenSend() { return ToolThat("PostThroughAValue", unknown: true); }
 

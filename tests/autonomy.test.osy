@@ -84,7 +84,7 @@ void an_agent_that_says_nothing_looks_things_up_alone_and_proposes_the_rest() {
     Assert.Equal(1, Heard.Count(h => h.What == "result" && h.About == "\"A-2 is flagged short.\""));
     Assert.Contains("Ada approved FlagCrate, and it ran as them.", Trajectory.Said(task));
     Assert.Equal(["Started", "ModelCall", "ToolCall", "ToolResult", "ModelCall", "ToolCall", "Waiting", "Decided", "ModelCall", "Ended"], Trajectory.Kinds(task));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     var proposal = AgentProposal.Single();
     Assert.Equal(ProposalStatus.Done, proposal.Status);
     Assert.Equal(Ada.Id, proposal.DecidedBy!.Id);
@@ -230,17 +230,17 @@ void out_of_envelope_is_never_approvable() {
     Assert.Equal(1, Heard.Count(h => h.What == "result" && h.About.StartsWith("error: ") && h.About.Contains("is not one of your tools.")));
 
     // No standing rule can be given for it either — nor for what the porter proposes every time.
-    var never = Assert.Throws<AgentRefused>(() => AllowAlone("Packhouse.Porter", Actions.Of(CondemnCrate)));
+    var never = Assert.Throws<AgentRefused>(() => AgentStandingRule.AllowAlone("Packhouse.Porter", Actions.Of(CondemnCrate)));
     Assert.Equal("Porter never runs CondemnCrate: its declaration says so, and no rule changes that.", never.Message);
-    var always = Assert.Throws<AgentRefused>(() => AllowAlone("Packhouse.Porter", Actions.Of(MoveToLine)));
+    var always = Assert.Throws<AgentRefused>(() => AgentStandingRule.AllowAlone("Packhouse.Porter", Actions.Of(MoveToLine)));
     Assert.Equal("Porter proposes MoveToLine every time: its declaration says so, and no rule changes that.", always.Message);
     // …nor for a tool none of its skills holds.
-    Assert.Throws<AgentRefused>(() => AllowAlone("Packhouse.Porter", Actions.Of(ReadLedger)));
+    Assert.Throws<AgentRefused>(() => AgentStandingRule.AllowAlone("Packhouse.Porter", Actions.Of(ReadLedger)));
     Assert.Equal(0, AgentStandingRule.Count());
   }
   // And the lead herself cannot: what an agent never does is not hers to allow.
   runas (Dana) {
-    Assert.Throws<AgentRefused>(() => AllowAlone("Packhouse.Porter", Actions.Of(CondemnCrate), forEverybody: true));
+    Assert.Throws<AgentRefused>(() => AgentStandingRule.AllowAlone("Packhouse.Porter", Actions.Of(CondemnCrate), forEverybody: true));
     // A rule made up by the app is refused where it is stored.
     Assert.Denied(() => { ForgeRule(Dana); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
@@ -264,7 +264,7 @@ void a_skill_can_be_stricter_than_its_agent_and_never_looser() {
   Assert.True(plain.Waiting);
   Assert.Equal("Packhouse.MoveToLine", AgentProposal.Single().Action);
   Assert.Contains("its declaration says it is proposed every time, so it was put to Ada.", string.Join(" ", Trajectory.Said(plain.Task)));
-  StopAgentTask(AgentTask.Single(t => t.Id == plain.Task), "Not today.");
+  AgentTask.Single(t => t.Id == plain.Task).Stop("Not today.");
   UnitOfWork.Commit();
   GoOn(plain.Task);
 
@@ -335,11 +335,11 @@ void a_standing_rule_lets_it_run_alone_until_it_is_taken_back() {
   }
   // The auditor is not somebody the packhouse lets widen what an agent does.
   runas (Omar) {
-    Assert.Denied(() => AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate)));
+    Assert.Denied(() => AgentStandingRule.AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate)));
   }
   // She takes it back: from its next step the clerk proposes again.
   runas (Ada) {
-    RevokeStandingRule(AgentStandingRule.Single(r => r.Id == rule), "It flagged too much.");
+    AgentStandingRule.Single(r => r.Id == rule).Revoke("It flagged too much.");
     UnitOfWork.Commit();
     var standing = AgentStandingRule.Single();
     Assert.NotNull(standing.RevokedAt);
@@ -442,7 +442,7 @@ void work_that_waits_can_be_called_off() {
   ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
   var task = Settle(crate).Task;
 
-  StopAgentTask(AgentTask.Single(), "The crate went back to the grower.");
+  AgentTask.Single().Stop("The crate went back to the grower.");
   UnitOfWork.Commit();
   GoOn(task);
 
@@ -454,7 +454,7 @@ void work_that_waits_can_be_called_off() {
   Assert.Equal(ProposalStatus.Withdrawn, AgentProposal.Single().Status);
   Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
   Assert.Equal("", Crate.Single(c => c.Code == "A-1").Flag);
-  Assert.True(VerifyTrace(receipt).Intact);
+  Assert.True(receipt.VerifyTrace().Intact);
 }
 
 [Test(Yard)]

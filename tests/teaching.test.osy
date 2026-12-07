@@ -430,7 +430,7 @@ void a_task_records_the_version_it_ran() {
     // The record's first line says so, in words; and the chain holds.
     Assert.Equal("Inspector was given grade crate: Crate A-1. It runs under instruction set 1, and was sent 1 instruction.", Trajectory.Said(after)[0]);
     Assert.Equal("Inspector was given grade crate: Crate A-2.", Trajectory.Said(before)[0]);
-    Assert.True(VerifyTrace(second).Intact);
+    Assert.True(second.VerifyTrace().Intact);
 
     // So a past result can be explained: what it ran with, and what the agent has been told since.
     var then = InstructionsOf(first);
@@ -523,7 +523,7 @@ void whoever_teaches_reads_the_work_with_what_it_said_and_nobody_else_gains_by_i
     Assert.Null(receipt.Result);
     var lines = TraceEvent.Where(e => e.Task.Id == task).OrderBy(e => e.Seq).ToList();
     Assert.True(lines.All(e => (e.Payload ?? "") == ""));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
   }
 }
 
@@ -588,5 +588,25 @@ void somebody_granted_nothing_reads_no_skill_and_no_record_of_what_the_agents_di
     var set = AgentInstructionSet.OrderBy(s => s.Number).Last();
     Assert.Null(set.By);
     Assert.True(set.Why == null || set.Why == "");
+  }
+}
+
+/// ⭐ AN INSTRUCTION READS AS IT IS SENT. Words that turn themselves around as they are read (a right-to-left override)
+/// or hide a mark are refused — proposed or changed — so whoever makes it active reads what the agent would be sent.
+[Test(School)]
+void an_instruction_that_does_not_read_as_it_is_sent_is_refused() {
+  runas (Tess) {
+    var refused = Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft {
+      Agent = TheInspector, Guidance = "Grade apples \u202Esmulp erofeb", Why = "The lead asked." }));
+    Assert.Equal("These words hold characters that cannot be read on screen, so nobody could read what the agent would be sent. Write them plainly.", refused.Message);
+    Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft {
+      Agent = TheInspector, Guidance = "Grade apples before plums.", Why = "The lead\u200B asked." }));
+    // Words that spell another rule in the tag characters, which draw as nothing, are refused too.
+    Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft {
+      Agent = TheInspector, Guidance = "Grade apples before plums.\U000E0053\U000E006B\U000E0069\U000E0070", Why = "The lead asked." }));
+    Assert.Equal(0, AgentInstruction.Count(i => i.Guidance.StartsWith("Grade apples")));
+    // Plain words are taken.
+    ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = "Grade apples before plums.", Why = "The lead asked." });
+    Assert.Equal(1, AgentInstruction.Count(i => i.Guidance == "Grade apples before plums."));
   }
 }

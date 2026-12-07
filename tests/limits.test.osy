@@ -12,6 +12,9 @@ void LimitsYard() {
   Yard();
   var dana = Person.Single(p => p.Email == "dana@packhouse.example");
   new AgentSeat { Agent = "Packhouse.Counter", Sponsor = dana };
+  foreach (var agent in ["Packhouse.Tallier", "Packhouse.ShiftLead", "Packhouse.Lister", "Packhouse.Gaffer"]) {
+    new AgentSeat { Agent = agent, Sponsor = dana };
+  }
 }
 
 /// What was noted as `what` on round `round`.
@@ -116,4 +119,149 @@ void calls_of_one_answer_cannot_pass_the_most_between_them() {
   Assert.Equal(3, AgentTask.Single(t => t.Id == perTool.Task).ToolCalls);
   Assert.Equal(["Weigh", "CratesOf", "CratesOf"], Trajectory.Of(perTool.Task));
   Assert.Equal("ran | " + PastWeigh + " | ran | ran | " + PastCratesOf, NotedOnRound("each", 2));
+}
+
+// ── PLATFORM-1046: a limit is never loosened by the route a call takes ──────────────────────────────────────────────
+
+/// Whether the record of a piece of work says a call of `tool` was refused with `why`.
+bool RefusedOn(Guid task, string tool, string why) {
+  return Trajectory.Said(task).Any(l => l.StartsWith($"It asked for {tool}, and the call was refused and did not run: {why}"));
+}
+
+/// The one receipt of an agent's work, by the agent's bare name.
+AgentTask WorkOf(string agent) { return AgentTask.Single(t => t.Agent == "Packhouse." + agent); }
+
+/// ⭐ A1. Asked something, the tallier is offered both its skills' tools: one skill lets it weigh three times, the
+/// other once. In the conversation it is held to the stricter: the first weighing runs, the second is refused and the
+/// model told why — where before every tool was open as often as the model asked.
+[Test(LimitsYard)]
+[runas(Ada)]
+void a_conversation_keeps_each_tools_strictest_limit() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), WeighArg(a1)), Says.Tool(Actions.Of(Weigh), WeighArg(a2)),
+                              Says.Words("A-1 weighs 12.5 kg."));
+  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
+
+  var reply = await Agents.Of<Tallier>().Ask("What do the crates weigh?");
+
+  Assert.Equal(AgentTaskStatus.Done, reply.Status);
+  Assert.Equal(1, WorkOf("Tallier").ToolCalls);
+  Assert.Equal(["Weigh"], Trajectory.Of(reply.Task));
+  Assert.Equal("error: \"Refused: this work calls Weigh at most 1 times, and it did not run. Go on with what it answered.\"", NotedOnRound("results", 3));
+}
+
+/// ⭐ A2. A conversation turn is one piece of work, its calls counted together. The tallier's skills set three calls
+/// and four: asked something, it makes four and the fifth is refused. The shift lead holds the same skills and a most
+/// of its own, two: its third call is refused.
+[Test(LimitsYard)]
+[runas(Ada)]
+void a_conversation_turn_stops_at_the_agents_most() {
+  var tallier = AgentScript.Of(
+    Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
+    Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("dana@packhouse.example")),
+    Says.Tool(Actions.Of(CratesOf), GrowerArg("sam@packhouse.example")), Says.Words("Ada brought two crates and Ben one."));
+  var lead = AgentScript.Of(
+    Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
+    Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")), Says.Words("Ada brought two crates."));
+  var cast = AgentCast.Of().Plays<Tallier>(tallier).Plays<ShiftLead>(lead);
+  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+
+  var asked = await Agents.Of<Tallier>().Ask("Who brought what?");
+  var briefly = await Agents.Of<ShiftLead>().Ask("Who brought what?");
+
+  Assert.Equal(AgentTaskStatus.Done, asked.Status);
+  Assert.Equal(4, WorkOf("Tallier").ToolCalls);
+  Assert.True(RefusedOn(asked.Task, "CratesOf", "Refused: this work makes at most 4 tool calls"));
+  Assert.Equal(AgentTaskStatus.Done, briefly.Status);
+  Assert.Equal(2, WorkOf("ShiftLead").ToolCalls);
+  Assert.True(RefusedOn(briefly.Task, "CratesOf", "Refused: this work makes at most 2 tool calls"));
+}
+
+/// ⭐ A3. The gaffer may make five calls, listing crates at most twice. It lists once and hands the listing on (two
+/// calls): the lister — no limit of its own — gets what is left, three calls and one listing. Its second listing and
+/// its fourth call are refused. When it comes back its calls count against the gaffer's five, so the gaffer's
+/// next listing is refused too.
+[Test(LimitsYard)]
+[runas(Ada)]
+void handed_on_work_shares_what_is_left_of_the_parents_limits() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var cast = AgentCast.Of()
+    .Plays<Gaffer>(AgentScript.Of(
+      Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")),
+      Says.HandTo<Lister>(new ListTheYard(), "{\"input\":\"the yard\"}", "hand-1"),
+      Says.Tool(Actions.Of(CratesOf), GrowerArg("dana@packhouse.example")),
+      Says.Words("Ada brought two crates and Ben one.")))
+    .Plays<Lister>(AgentScript.Of(
+      Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")),
+      Says.Tool(Actions.Of(Weigh), WeighArg(a1)), Says.Tool(Actions.Of(Weigh), WeighArg(a2)),
+      Says.Words("Ben brought one crate; A-1 weighs 12.5 kg.")));
+  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+
+  var outcome = await Agents.Of<Gaffer>().Do(new TallyWithHelp(), "the yard");
+
+  Assert.True(outcome.Done);
+  var lister = WorkOf("Lister");
+  Assert.Equal(["CratesOf", "Weigh"], Trajectory.Of(lister.Id));
+  Assert.True(RefusedOn(lister.Id, "CratesOf", "Refused: this work calls CratesOf at most 1 times"));
+  Assert.True(RefusedOn(lister.Id, "Weigh", "Refused: this work makes at most 3 tool calls"));
+  Assert.Equal(["CratesOf"], Trajectory.Of(outcome.Task));
+  Assert.True(RefusedOn(outcome.Task, "CratesOf", "Refused: this work makes at most 5 tool calls"));
+}
+
+/// ⭐ A4. Grading may make three calls, and is tried again once. The first attempt weighs and lists, then hands back
+/// a score that is refused until it fails. The second goes on from those two calls: its weighing runs, its listing is
+/// past the three and is refused.
+[Test(LimitsYard)]
+[runas(Ada)]
+void a_retry_continues_the_count_of_its_work() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var first = AgentScript.Of(
+    Says.Tool(Actions.Of(Weigh), WeighArg(a1)), Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")),
+    Says.HandBack(new Grade { Score = -1 }), Says.HandBack(new Grade { Score = -1 }), Says.HandBack(new Grade { Score = -1 }));
+  var second = AgentScript.Of(
+    Says.Tool(Actions.Of(Weigh), WeighArg(a2)), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
+    Says.HandBack(new Grade { Score = 7, Finding = "Sound." }));
+  ScriptedAnswer.Stub((model, request) =>
+    AgentTask.Count(t => t.Agent == "Packhouse.Gaffer") >= 2 ? second.Answer(model, request) : first.Answer(model, request));
+
+  var outcome = await Agents.Of<Gaffer>().Do(new GradeTheYard(), "the yard");
+
+  Assert.True(outcome.Done);
+  var again = AgentTask.Single(t => t.Agent == "Packhouse.Gaffer" && t.Attempt == 2);
+  Assert.Equal(["Weigh"], Trajectory.Of(again.Id));
+  Assert.True(RefusedOn(again.Id, "CratesOf", "Refused: this work makes at most 3 tool calls"));
+}
+
+/// ⭐ A5. Looking growers up may make six calls, three of them web searches. The provider searches twice and the
+/// model weighs (three counted): the next call offers one search, not five. It searches once and lists (five): the
+/// next offers no search. Its weighing is the sixth and runs; its next listing is refused, and no search is offered.
+[Test(LimitsYard)]
+[runas(Ada)]
+void the_providers_web_searches_count_against_the_limit() {
+  var a1 = Crate.Single(c => c.Code == "A-1");
+  var a2 = Crate.Single(c => c.Code == "A-2");
+  var searchedTwice = Says.Tool(Actions.Of(Weigh), WeighArg(a1));
+  searchedTwice.WebSearches = 2;
+  var searchedOnce = Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example"));
+  searchedOnce.WebSearches = 1;
+  var script = AgentScript.Of(searchedTwice, searchedOnce, Says.Tool(Actions.Of(Weigh), WeighArg(a2)),
+                              Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")), Says.Words("Ada grows plums."));
+  ScriptedAnswer.Stub((model, request) => {
+    var offered = request.ServerTools.Select(t => t.Kind.ToString() + " " + t.MaxUses.ToString()).ToList();
+    new Heard { What = "offered " + RoundAsked(request).ToString(), About = offered.Count == 0 ? "none" : string.Join(", ", offered) };
+    return script.Answer(model, request);
+  });
+
+  var outcome = await Agents.Of<Gaffer>().Do(new LookUpGrowers(), "the yard");
+
+  Assert.Equal("", outcome.Problem);
+  Assert.Equal("WebSearch 3", NotedOnRound("offered", 1));
+  Assert.Equal("WebSearch 1", NotedOnRound("offered", 2));
+  Assert.Equal("none", NotedOnRound("offered", 3));
+  Assert.Equal(["Weigh", "CratesOf", "Weigh"], Trajectory.Of(outcome.Task));
+  Assert.True(RefusedOn(outcome.Task, "CratesOf", "Refused: this work makes at most 6 tool calls"));
+  Assert.Equal("none", NotedOnRound("offered", 5));
 }

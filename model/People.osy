@@ -45,13 +45,13 @@ public class AsksPeople {
 /// on asks whoever the work at the TOP would: the person that is for, or the sponsor of the agent at the top.
 Guid? PersonToAsk(AgentRun run) {
   if (run.Person != null) { return run.Person; }
-  return SponsorOf(run.Above.Count == 0 ? run.Agent : TopAgentOf(run.Task));
+  return SponsorOf(run.Above.Count == 0 ? run.Agent : WorkAbove.TopAgentOf(run.Task));
 }
 
 /// The agent's sponsor, read where it is stored.
 [Server, Authorize(UsesAgents), CommitsAlone]
 internal Guid? SponsorOf(string agent) {
-  var seat = SeatOf(agent);
+  var seat = AgentSeat.OfAgent(agent);
   if (seat == null || seat!.Sponsor == null) { return null; }
   return seat!.Sponsor!.Id;
 }
@@ -66,7 +66,7 @@ internal Guid AskAgentQuestion(HelpRecord record, Guid person) {
     Requester = record.Requester == null ? null : Principal.FirstOrDefault(p => p.Id == record.Requester),
     From = HelpFrom.Person, Why = record.Why, AskedPerson = Principal.Single(p => p.Id == person),
     Question = record.Question, Context = record.Context, OptionsJson = JsonSerializer.Serialize(record.Options), Status = HelpStatus.Waiting,
-    AskedThrough = Clipped(record.AskedThrough, 600),
+    AskedThrough = AgentLoop.Clipped(record.AskedThrough, 600),
   };
   Raise(new AgentAskedForHelp { Help = help });
   return help.Id;
@@ -96,7 +96,7 @@ public void RelayAnswerToAgent(AgentHelp question, string answer, Principal? by)
 [Server, Authorize(IsTheApp)]
 public void RelayNoAnswerToAgent(AgentHelp question, string why) {
   CloseAgentQuestion(question.Id, HelpStatus.Unavailable, why == "" ? "Nobody answered." : why, null);
-  if (question.Task != null) { WakeAgentWork(question.Task!.Id); }
+  if (question.Task != null) { AgentWait.Wake(question.Task!.Id); }
 }
 
 void SettleAgentQuestion(Guid id, string answer, Guid? by) {
@@ -105,7 +105,7 @@ void SettleAgentQuestion(Guid id, string answer, Guid? by) {
   if (question.From != HelpFrom.Person) { throw new AgentRefused("That request for help was put to a model, not to a person."); }
   if (question.Status != HelpStatus.Waiting) { throw new AgentRefused("This question has already been answered."); }
   CloseAgentQuestion(id, HelpStatus.Answered, answer.Trim(), by);
-  if (question.Task != null) { WakeAgentWork(question.Task!.Id); }
+  if (question.Task != null) { AgentWait.Wake(question.Task!.Id); }
 }
 
 /// The one place a question's answer is written.
@@ -133,9 +133,9 @@ public List<AgentHelp> QuestionsForMe() {
 void PersonAnswered(AgentRun run, AgentHelp question, long waitedSeconds) {
   var who = question.AskedPerson == null ? "A person" : NameOfPrincipal(question.AskedPerson!);
   var came = question.Status == HelpStatus.Answered;
-  Trace(run, new TraceEntry {
+  AgentLoop.Trace(run, new TraceEntry {
     Kind = TraceKind.AskedForHelp, Help = question.Id,
-    Summary = came ? $"{who} answered after {WaitWords(waitedSeconds)}." : $"{who} did not answer: {Clipped(question.Answer, 300)}",
+    Summary = came ? $"{who} answered after {WaitWords(waitedSeconds)}." : $"{who} did not answer: {AgentLoop.Clipped(question.Answer, 300)}",
     PayloadJson = JsonSerializer.Serialize(question.Answer),
   });
   if (question.Why == HelpReason.Stuck) {
@@ -145,13 +145,13 @@ void PersonAnswered(AgentRun run, AgentHelp question, long waitedSeconds) {
                       : "A person was asked for help, and nobody answered. Finish as well as you can, or say what you cannot do.";
     var last = run.Messages[run.Messages.Count - 1];
     if (last.Role == "user") { last.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = advice }); }
-    else { run.Messages.Add(UserSays(advice)); }
+    else { run.Messages.Add(AgentLoop.UserSays(advice)); }
     return;
   }
   var back = new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = run.WaitingToolUse, IsError = !came };
   back.ResultJson = JsonSerializer.Serialize(came ? question.Answer : "Nobody answered. Go on without, or say what you cannot do.");
   if (came) { run.Failures = 0; }
-  AnswerPending(run, back);
+  AgentWait.AnswerPending(run, back);
 }
 
 /// How long somebody took, as a person says it: "4 minutes", "3 days".

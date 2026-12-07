@@ -42,7 +42,7 @@ public sealed class CrateGradedAtTheBench { public string Code; public string Li
 public void GradedAtTheBench(string code, string line) { Raise(new CrateGradedAtTheBench { Code = code, Line = line }); }
 
 [On] void RecordBenchGrading(CrateGradedAtTheBench e) {
-  var task = RecordAgentWork("Packhouse.Inspector", "Packhouse.GradeCrate", "Crate " + e.Code, "Crate", "{\"Score\":7,\"Finding\":\"Sound.\"}",
+  var task = RecordedWork.Record("Packhouse.Inspector", "Packhouse.GradeCrate", "Crate " + e.Code, "Crate", "{\"Score\":7,\"Finding\":\"Sound.\"}",
     "Graded 7 at the bench.", chargedTo: [e.Line]);
   new Heard { What = "bench", About = task.ToString() };
 }

@@ -86,7 +86,7 @@ public class AgentOutcome<T> {
 
 /// A piece of work whose receipt is written and which has not run yet — what `Open` answers.
 public class AgentWork<TIn, TOut> {
-  /// The receipt's id. It is stored: `StopAgentTask(AgentTask.Single(t => t.Id == work.Task))` reaches the work
+  /// The receipt's id. It is stored: `AgentTask.Single(t => t.Id == work.Task).Stop()` reaches the work
   /// from anywhere while it is under way.
   public Guid Task;
   public Skill<TIn, TOut> Skill;
@@ -102,14 +102,16 @@ public class AgentWork<TIn, TOut> {
   /// (`Retry`); `Task` stays the first attempt's, the outcome names the last. Work that stops on a person: inside
   /// a workflow this waits with it, however long; anywhere else it answers at once with `Waiting`.
   public async Task<AgentOutcome<TOut>> Run() {
-    DriveWork(State, Skill);
+    AgentLoop.DriveWork(State, Skill);
     while (State.Status == AgentTaskStatus.Failed && State.Attempt < State.MaxAttempts) {
-      State = StartWork(Agent, Skill, "", About, State.Task, State.Attempt + 1, null, Skill.BriefingOf(Input));
-      DriveWork(State, Skill);
+      var before = State;
+      State = AgentLoop.StartWork(Agent, Skill, "", About, State.Task, State.Attempt + 1, null, Skill.BriefingOf(Input));
+      AgentLoop.ContinueCount(before, State);
+      AgentLoop.DriveWork(State, Skill);
     }
     if (State.Status == AgentTaskStatus.Waiting && Workflow.InRun) {
-      await WorkEnds(State.Task);
-      var end = ReceiptEndOf(State.Task);
+      await AgentLoop.WorkEnds(State.Task);
+      var end = AgentTask.ReceiptEndOf(State.Task);
       var held = new AgentOutcome<TOut> { Status = end.Status, Task = State.Task, CostMicros = end.SpentMicros,
                                           Problem = end.Status == AgentTaskStatus.Done ? "" : end.Outcome };
       if (end.Status == AgentTaskStatus.Done) { held.Result = Skill.Read(end.ResultJson); }
@@ -189,7 +191,7 @@ public class AgentRef {
   /// Who the work is done for when the caller says — the row whose maker it is for (`For(row)`); otherwise whoever is
   /// signed in.
   public Entity? Row;
-  /// Work tried again (`RetryAgentWork`): for whoever the first piece of work was for, as ITS record says.
+  /// Work tried again (`AgentTask.Retry`): for whoever the first piece of work was for, as ITS record says.
   public Guid? SameAs;
   public bool ForSomebody = false;
   /// What the caller charges the work to beside the agent and the piece of work itself — see `On`.
@@ -241,7 +243,7 @@ public class AgentRef {
 
   /// The same, with the limit said in full — its window, its figure in millionths of a dollar, what to do at it.
   public AgentRef On(LlmLimit charge) {
-    var scope = ChargeScope(charge.Scope);
+    var scope = AgentLoop.ChargeScope(charge.Scope);
     List<LlmLimit> all = [];
     foreach (var c in ChargedTo) { if (c.Scope != scope) { all.Add(c); } }
     all.Add(new LlmLimit { Scope = scope, Window = charge.Window, LimitMicros = charge.LimitMicros, OnLimit = charge.OnLimit });
@@ -268,25 +270,25 @@ public class AgentRef {
   /// the receipt (`work.Task`); nothing has been asked of a model yet. `Run` does the work.
   ///
   ///     var work = Agents.Of<Tracer>().Open(new TraceParcel(), order);
-  ///     Remember(work.Task);                       // …so `StopAgentTask` can reach it
+  ///     Remember(work.Task);                       // …so `AgentTask.Stop` can reach it
   ///     var outcome = await work.Run();
   public AgentWork<TIn, TOut> Open<TIn, TOut>(Skill<TIn, TOut> skill, TIn input, string about = "") {
-    var run = StartWork(this, skill, "", about, null, 1, null, skill.BriefingOf(input));
+    var run = AgentLoop.StartWork(this, skill, "", about, null, 1, null, skill.BriefingOf(input));
     return new AgentWork<TIn, TOut> { Task = run.Task, Skill = skill, State = run, Agent = this, Input = input, About = about };
   }
 
   /// ⭐ OPEN A CONVERSATION WITH IT — for whoever is signed in, on this key and charged to what this is charged to, both
-  /// fixed here for every turn. Each thing said (`Say`) is answered in a turn of its own, after the request that said it,
+  /// fixed here for every turn. Each thing said (`AgentConversation.Say`) is answered in a turn of its own, after the request that said it,
   /// with the tools of every skill it holds; work a turn hands outside stays with the conversation, and when it comes
   /// back the agent takes the next turn with it. A turn that dies part-way goes on from where it stood.
   ///
   ///     var talk = Agents.Of<Designer>().WithKey(key).On("design:" + d.Id).Converse("Design " + d.Name);
-  ///     Say(talk, "Make the header calmer.");
+  ///     talk.Say("Make the header calmer.");
   public AgentConversation Converse(string about = "") {
     if (ForSomebody) {
       throw new ValidationException("A conversation is with whoever opens it. Open it as them — `For` is for a piece of work.");
     }
-    return OpenAgentConversation(Name, Actor, about, Key ?? "", JsonSerializer.Serialize(ChargedTo));
+    return AgentConversation.Open(Name, Actor, about, Key ?? "", JsonSerializer.Serialize(ChargedTo));
   }
 
   /// Ask it something. It answers in words, using the tools of the skills it holds.
@@ -312,8 +314,8 @@ public class AgentRef {
   ///     ]);
   public async Task<AgentReply> Ask(List<AgentTurn> turns, List<LlmSystemSegment> system) {
     var skill = new Conversation();
-    var run = StartChat(this, skill, turns, system);
-    DriveWork(run, skill);
+    var run = AgentLoop.StartChat(this, skill, turns, system);
+    AgentLoop.DriveWork(run, skill);
     return ReplyOf(run);
   }
 
@@ -333,8 +335,8 @@ public class AgentRef {
   /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM TIERS — as `Ask(turns, system)`, watched as it arrives.
   public stream<AgentSignal> Stream(List<AgentTurn> turns, List<LlmSystemSegment> system) {
     var skill = new Conversation();
-    var run = StartChat(this, skill, turns, system);
-    foreach (var s in StreamWork(run, skill)) { yield return s; }
+    var run = AgentLoop.StartChat(this, skill, turns, system);
+    foreach (var s in AgentLoop.StreamWork(run, skill)) { yield return s; }
   }
 
   /// ⭐ A TYPED DECISION, with a second opinion when the first is not sure enough: `input` in, a `T` out with how
@@ -376,6 +378,22 @@ public class AgentRef {
 
 /// ⭐ THE APP'S AGENTS. `Agents.Of<Auditor>()` answers one, ready to be given work.
 public class Agents {
+  /// ⭐ WHAT PEOPLE CALL AN AGENT — what every screen and every sentence a person reads says, in place of its class's
+  /// name: the `DisplayName` its class gives it, or the class's own name in words (`InsuranceReader` → "Insurance
+  /// reader"). An agent the app no longer lists is still named, by its class. Takes the class's full name or its own.
+  public static string ShortName(string fullName) {
+    foreach (var agent in App.Setting<AgentsSetup>().Agents) {
+      var full = AgentNameOf(agent);
+      if ((full == fullName || AgentLoop.BareName(full) == fullName) && agent.DisplayName != "") { return agent.DisplayName; }
+    }
+    var words = "";
+    foreach (var c in AgentLoop.BareName(fullName)) {
+      if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }
+      else { words = words + c; }
+    }
+    return words;
+  }
+
   /// The agent declared by the class `T` — one of those listed in `app.Agents`.
   public static AgentRef Of<T>() {
     var name = typeof(T).FullName;
@@ -402,8 +420,8 @@ Agent Definition(string name) {
   foreach (var agent in App.Setting<AgentsSetup>().Agents) {
     if (AgentNameOf(agent) == name) { return agent; }
   }
-  throw new AgentNotListed($"{BareName(name)} is not one of this app's agents. List it where the app is configured: "
-    + $"`app.Agents = new AgentsSetup {{ Agents = [new {BareName(name)}()] }};`");
+  throw new AgentNotListed($"{AgentLoop.BareName(name)} is not one of this app's agents. List it where the app is configured: "
+    + $"`app.Agents = new AgentsSetup {{ Agents = [new {AgentLoop.BareName(name)}()] }};`");
 }
 
 void RequireListed(string name) { Definition(name); }

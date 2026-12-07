@@ -232,7 +232,7 @@ void two_pieces_of_work_started_together_each_leave_their_own_receipt_and_record
   foreach (var receipt in AgentTask.ToList()) {
     Assert.Equal(AgentTaskStatus.Done, receipt.Status);
     Assert.Equal(200, receipt.SpentMicros);
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     Assert.Equal(["Started", "ModelCall", "Ended"], Trajectory.Kinds(receipt.Id));
   }
 }
@@ -255,7 +255,7 @@ void whoever_gave_work_for_somebody_else_reads_it_and_so_does_the_person_it_was_
     var receipt = AgentTask.Single();
     Assert.Equal(Ben.Id, receipt.Requester!.Id);
     Assert.Equal(Dana.Id, receipt.StartedBy!.Id);
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     Assert.NotNull(TraceEvent.First(e => e.Task.Id == task && e.Kind == TraceKind.Started).Payload);
   }
   runas (Ben) {
@@ -393,7 +393,7 @@ void work_that_is_called_off_stops_at_its_next_step() {
   ScriptedAnswer.Stub((model, request) => {
     // While the model is answering its first turn, Ada calls the work off.
     var task = AgentTask.Single();
-    if (!task.StopAsked) { StopAgentTask(task, "the crate was withdrawn"); UnitOfWork.Commit(); }
+    if (!task.StopAsked) { task.Stop("the crate was withdrawn"); UnitOfWork.Commit(); }
     return script.Answer(model, request);
   });
 
@@ -419,7 +419,7 @@ void a_receipt_and_its_record_stay_though_the_work_they_were_made_for_failed() {
   var receipt = AgentTask.Single();
   Assert.Equal(AgentTaskStatus.Done, receipt.Status);
   Assert.Equal(400, receipt.SpentMicros);
-  Assert.True(VerifyTrace(receipt).Intact);
+  Assert.True(receipt.VerifyTrace().Intact);
   Assert.Equal("bruised", Crate.Single(c => c.Code == "A-1").Flag);
 }
 
@@ -439,7 +439,7 @@ void an_agent_without_a_sponsor_does_not_run() {
     Assert.Equal(0, AgentTask.Count());
   }
   // The lead names herself; now it runs.
-  runas (Dana) { SponsorAgent(Agents.Of<Trainee>().Name, Dana); UnitOfWork.Commit(); }
+  runas (Dana) { AgentSeat.NameSponsor(Agents.Of<Trainee>().Name, Dana); UnitOfWork.Commit(); }
   runas (Ada) { Assert.True(TraineeInspects(crate).Done); }
 }
 
@@ -459,16 +459,16 @@ void sponsoring_pausing_and_resuming_are_the_supervisors() {
   ScriptedAnswer.Stub((model, request) => Says.HandBack(new Grade { Score = 5 }));
   // A grower cannot name a sponsor or pause an agent.
   runas (Ada) {
-    Assert.Denied(() => SponsorAgent("Packhouse.Inspector", Ada));
-    Assert.Denied(() => PauseAgent("Packhouse.Inspector", "I would rather it did not"));
+    Assert.Denied(() => AgentSeat.NameSponsor("Packhouse.Inspector", Ada));
+    Assert.Denied(() => AgentSeat.Pause("Packhouse.Inspector", "I would rather it did not"));
   }
-  runas (Dana) { PauseAgent("Packhouse.Inspector", "the scales are being recalibrated"); UnitOfWork.Commit(); }
+  runas (Dana) { AgentSeat.Pause("Packhouse.Inspector", "the scales are being recalibrated"); UnitOfWork.Commit(); }
   runas (Ada) {
     var paused = Assert.Throws<AgentPaused>(() => Inspect(crate));
     Assert.Equal("Inspector is paused: the scales are being recalibrated", paused.Message);
     Assert.Equal(0, AgentTask.Count());
   }
-  runas (Dana) { ResumeAgent("Packhouse.Inspector"); UnitOfWork.Commit(); }
+  runas (Dana) { AgentSeat.Resume("Packhouse.Inspector"); UnitOfWork.Commit(); }
   runas (Ada) { Assert.True(Inspect(crate).Done); }
 }
 

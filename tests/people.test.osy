@@ -61,7 +61,7 @@ void a_person_answers_after_thirty_days_and_the_work_continues() {
     Assert.Equal(Ada.Id, question.AnsweredBy!.Id);
     Assert.Contains("Ada answered after 30 days.", Trajectory.Said(task));
     Assert.Equal(2, Trajectory.Helps(task));
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     Assert.Equal(0, QuestionsForMe().Count);
   }
 }
@@ -202,7 +202,7 @@ void a_guard_of_the_apps_stops_a_tool_and_the_model_is_told_why() {
   var said = Trajectory.Said(outcome.Task);
   Assert.Contains("Embargo stopped FlagCrate: Nothing is flagged contraband by an agent.", said);
   Assert.Contains("Embargo kept what FlagCrate answered from the model: What is in the vault stays there.", said);
-  Assert.True(VerifyTrace(AgentTask.Single()).Intact);
+  Assert.True(AgentTask.Single().VerifyTrace().Intact);
 }
 
 [Test(Yard)]

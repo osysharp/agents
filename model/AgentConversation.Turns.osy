@@ -1,0 +1,201 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Workflow;
+
+partial entity AgentConversation {
+  /// Ask the model for a conversation's turn, its answer handed on as it is written: the text so far is kept on the turn's
+  /// draft, at most four times a second, for a page to show. What comes back is what `AgentLoop.AskTheModel` answers.
+  internal static async Task<TurnAnswer> AskWhileDrafting(AgentRun run, TurnAsk ask) {
+    var answer = new TurnAnswer();
+    var response = new LlmResponse();
+    var text = "";
+    var shown = "";
+    var lastShown = DateTime.MinValue;
+    LlmContentBlock? building = null;
+    var result = new LlmResult();
+    var served = false;
+    var whole = false;
+    try {
+      foreach (var e in Llm.Stream(ask.Request, ask.Call)) {
+        if (e.Kind == LlmStreamEventKind.TextDelta) {
+          text = text + (e.Delta ?? "");
+          shown = shown + (e.Delta ?? "");
+          var now = DateTime.UtcNow;
+          if ((now - lastShown).TotalMilliseconds >= 250) { AgentTurnDraft.Write(run.Conversation!.Value, run.Task, shown); lastShown = now; }
+        } else if (e.Kind == LlmStreamEventKind.ToolUseStart) {
+          if (text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); text = ""; }
+          building = new LlmContentBlock { Kind = LlmBlockKind.ToolUse, ToolUseId = e.ToolUseId, ToolName = e.ToolName, InputJson = "" };
+        } else if (e.Kind == LlmStreamEventKind.ToolInputDelta) {
+          if (building != null) { building!.InputJson = (building!.InputJson ?? "") + (e.InputDelta ?? ""); }
+        } else if (e.Kind == LlmStreamEventKind.ToolUseEnd) {
+          if (building != null) {
+            if ((building!.InputJson ?? "") == "") { building!.InputJson = "{}"; }
+            response.Content.Add(building!);
+            building = null;
+          }
+        } else if (e.Kind == LlmStreamEventKind.MessageComplete) {
+          whole = AgentLoop.TookClosing(response, e);
+          result.Model = e.Model;
+          result.RouteRule = e.RouteRule;
+          result.Call = e.Call ?? Guid.Empty;
+          result.CostMicros = e.CostMicros;
+          served = true;
+        }
+      }
+    } catch (LlmBudgetExceeded e) {
+      answer.Refusal = "Its money ran out: " + e.Message;
+      answer.RefusedAs = AgentTaskStatus.Stopped;
+      answer.SpentScope = e.Scope;
+      answer.SpentSubject = e.Subject;
+      return answer;
+    } catch (LlmRefused e) {
+      answer.Refusal = "No model would take it: " + e.Message;
+      return answer;
+    } catch (ExternalServiceException e) {
+      answer.Refusal = "The model could not be reached: " + e.Message;
+      return answer;
+    } catch (Exception e) when (e.Type == "PolicyRefused") {
+      answer.Refusal = "Your organization's policy refused the call: " + e.Message;
+      return answer;
+    } catch (Exception e) when (e.Type == "ArgumentException" || e.Type == "ValidationException") {
+      answer.Refusal = "The call was refused before it was sent: " + e.Message;
+      return answer;
+    }
+    if (!served) {
+      answer.Refusal = "The model's answer ended without its closing event.";
+      return answer;
+    }
+    if (!whole && text != "") { response.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = text }); }
+    if (shown != "") { AgentTurnDraft.Write(run.Conversation!.Value, run.Task, shown); }
+    result.Response = response;
+    answer.Result = result;
+    return answer;
+  }
+
+  /// ⭐ A CONVERSATION TURN IS HELD TO EVERY SKILL'S LIMITS (`Ask`, `Stream`, a turn of `Converse`). It is offered every
+  /// tool the agent's skills hold, so each tool is held to the strictest `StopWhen.PerTool` any skill sets on it, and the
+  /// turn's calls — counted together, as one piece of work — to the agent's own `AgentLimits.MostToolCalls`, else the
+  /// largest `StopWhen.MostToolCalls` among the skills that set one.
+  /// SECURITY-INVARIANT(agents-a-limit-holds-whatever-route-a-call-takes): a limit a skill or the agent sets on tool calls
+  /// is never loosened by the route a call takes — a conversation (here), handed-on work (`WorkAbove.StartChild`, `Opened`), a
+  /// retry (`AgentLoop.ContinueCount`) or the provider's own web tools (`AgentLoop.Answered`, `AgentLoop.RequestOf`) all count against it. Failure mode:
+  /// a tool a skill allows twice runs five times because it was asked for in a conversation. Guarded by
+  /// tests/limits.test.osy `a_conversation_keeps_each_tools_strictest_limit`, `a_conversation_turn_stops_at_the_agents_most`,
+  /// `handed_on_work_shares_what_is_left_of_the_parents_limits`, `a_retry_continues_the_count_of_its_work` and
+  /// `the_providers_web_searches_count_against_the_limit`.
+  internal static void OfferEverySkill(AgentRun run, Osysharp.Agents.Agent definition, SkillBase skill) {
+    List<ActionInfo> tools = [];
+    var most = definition.Limits.MostToolCalls;
+    var largest = 0;
+    foreach (var s in definition.Skills) {
+      foreach (var tool in s.Tools) {
+        var known = false;
+        foreach (var t in tools) { if (t.Name == tool.Name) { known = true; } }
+        if (!known) { tools.Add(tool); }
+      }
+      var stop = s.Stop;
+      if (stop.MostToolCalls > largest) { largest = stop.MostToolCalls; }
+      foreach (var cap in stop.PerTool) { AgentLoop.HoldToCap(run, CountedAs(cap), cap.Most); }
+    }
+    run.MostToolCalls = most > 0 ? most : largest;
+    run.Tools = AgentLoop.ToolsOf(tools, run, skill);
+  }
+
+  internal static AgentRun Opened(AgentRef agent, Osysharp.Agents.Agent definition, SkillBase skill, string skillName, AgentTaskCause cause, string about, string given, Guid? retryOf, int attempt, WorkAbove? above = null, Guid? conversation = null, string pinned = "") {
+    var setup = App.Setting<AgentsSetup>();
+    var dollars = skill.Budget ?? definition.Limits.PerTask ?? setup.TaskBudget;
+    var limit = Micros(dollars);
+    Guid? person = Security.CurrentUserId;
+    if (agent.ForSomebody) {
+      person = agent.Row != null ? Records.CreatedBy(agent.Row!) : agent.SameAs != null ? AgentWorkFor.ActsForOf(agent.SameAs!) : null;
+    }
+    var charged = string.Join("\n", agent.ChargedTo.Select(c => c.Scope));
+    var key = agent.Key ?? "";
+    // Work handed on by another piece of work: for whoever THAT is for, with no more than it has left, charged where
+    // it is charged, on its key — none of which is the caller's to say.
+    if (above != null) {
+      person = above!.Person;
+      limit = above!.LimitFor(limit);
+      charged = above!.ChargedTo;
+      key = above!.Key;
+    }
+    // The key is checked where the work is given, for whoever gives it — so work they may not run on it is refused
+    // before anything runs, not halfway. Each call is checked again as it leaves (`Llm.Complete`).
+    if (above == null && key != "") { RequireModelKey(key); }
+    // The provider's own web tools the work would offer on every call: held to the organization's policy here, before
+    // anything is written — and each call again as it leaves (`AgentLoop.RequestOf`).
+    RequireServerToolsAllowed(AgentLoop.NeedsFor(definition, skill, skillName).ServerTools);
+    // What people have told the agent since it was written, as it stands now: the work is sent it, and records it.
+    var told = InstructionsFor(agent.Name, skillName, person, AgentLoop.WorkScopes(agent.Name, skillName, charged));
+    var inRun = Workflow.Current;
+    var task = AgentTask.Open(new AgentTaskOpening {
+      Agent = agent.Name, Skill = skillName, SkillVersion = skillName == "" ? "" : skill.Version, Cause = cause,
+      InstructionSet = told.Set, InstructionsSent = string.Join("\n", told.Ids), InstructionsHash = told.Hash,
+      Actor = agent.Actor.Id, Account = agent.Actor, Requester = person, About = about, Given = given, Pinned = pinned, LimitMicros = limit,
+      ChargedTo = charged, Key = key, RetryOf = retryOf, Attempt = attempt, Parent = above == null ? null : above!.Task,
+      // Given in a workflow's run, it is a step of that process: the receipt says which. (Work handed on by other work
+      // takes the run of the work above it, where the receipt is opened.)
+      Run = inRun?.Id, RunWorkflow = inRun == null ? "" : inRun.Workflow, RunState = inRun == null ? "" : inRun.State,
+      RunItem = inRun?.Item, RunStarter = inRun?.Starter, ForInBlock = above != null || agent.ForSomebody,
+      Conversation = above == null ? conversation : null,
+    });
+    if (above != null || agent.ForSomebody) { AgentWorkFor.Record(task, agent, above); }
+    var people = definition.People;
+    var stop = skill.Stop;
+    var run = new AgentRun {
+      Task = task, Root = task, Agent = agent.Name, Skill = skillName, Actor = agent.Actor.Id, Person = person,
+      LimitMicros = limit, Typed = skill.Typed(), MaxTurns = AgentLoop.TurnsFor(stop, setup),
+      SameCall = stop.SameCall, ClearPast = stop.ClearResultsPast, StuckAfter = definition.StuckAfter,
+      MostToolCalls = stop.MostToolCalls, MostRefused = stop.MostRefused < 1 ? 1 : stop.MostRefused, LastWords = stop.LastTurnInWords,
+      // Nobody to consult when the agent names nobody — or the app does not let its agents ask, for whoever this is.
+      Consults = definition.Consults != "" && MayConsult() ? definition.Consults : "",
+      PeopleMayChoose = people.MayChoose || people.About.Trim() != "", PeopleWhenStuck = people.WhenStuck, PeopleMost = people.Most,
+      Attempt = attempt, InstructionSet = told.Set, InstructionSetHash = told.SetHash, Told = told.Text, ToldWords = ToldWords(told),
+      Suggests = definition.SuggestsInstructions, Key = key, Conversation = above == null ? conversation : null,
+    };
+    foreach (var cap in stop.PerTool) { AgentLoop.HoldToCap(run, CountedAs(cap), cap.Most); }
+    // Handed-on work is held, too, to what is left of the limits of the work above it.
+    if (above != null) { WorkAbove.HoldToWhatIsLeftAbove(run, above!); }
+    run.Scopes = ["agent:" + agent.Name, "task:" + task.ToString()];
+    if (skillName != "") { run.Scopes.Add("skill:" + skillName); }
+    run.Limits = AgentLimitsOf(agent.Name, definition);
+    run.Limits.Add(new LlmLimit { Scope = "task:" + task.ToString(), LimitMicros = limit });
+    // …and its model calls are charged to that workflow and that run, as any call made there is — named here, once,
+    // because the work may go on in another run (the one that waits on a person for it).
+    // SECURITY-INVARIANT(agents-work-is-charged-to-the-run-that-gave-it): the run is read here, from the engine, where
+    // the work is started — never taken from the caller — and stays with the work wherever it goes on. Dropping it
+    // lets a step's spend escape the limit set for each run of its process; taking it from an argument lets work be
+    // charged to somebody else's run. Guarded by tests/processes.test.osy
+    // `a_budget_for_each_run_of_a_process_stops_the_work_and_the_process_handles_it` and
+    // `work_that_goes_on_after_a_person_decided_is_still_charged_to_its_process`.
+    // Work handed on is charged where the work above it is (`WorkAbove.PlaceUnder`) — the run that gave THAT, not the one this
+    // happens to be opened in.
+    if (above == null) { foreach (var scope in RunScopes()) { run.Scopes.Add(scope); } }
+    // What the caller charged the work to: named on every call, and held to as every call leaves.
+    foreach (var charge in agent.ChargedTo) {
+      if (!run.Scopes.Contains(charge.Scope)) { run.Scopes.Add(charge.Scope); }
+      run.Limits.Add(charge);
+    }
+    if (above != null) { WorkAbove.PlaceUnder(run, above!); }
+
+    // Stable first, so a provider's prompt cache holds across turns: who it is, then the job.
+    var who = $"You are {AgentLoop.BareName(agent.Name)}. {definition.Purpose}".Trim();
+    if (definition.Instructions != "") { who = who + "\n\n" + definition.Instructions; }
+    if (people.About.Trim() != "") {
+      who = who + $"\n\nThese decisions are a person's, not yours: {people.About.Trim()} Ask with `{AskPersonTool}` before you decide one.";
+    }
+    run.System.Add(new LlmSystemSegment { Content = who, Stability = LlmCacheStability.Shared, Name = AgentContextPart.KitAgentPart() });
+    var job = skill.Description;
+    if (skill.Instructions != "") { job = job + "\n\n" + skill.Instructions; }
+    if (run.Typed) {
+      job = job + $"\n\nWhen the work is done, hand the result back by calling `{AgentLoop.HandBackTool}`. Do not answer in words.";
+    }
+    if (job.Trim() != "") { run.System.Add(new LlmSystemSegment { Content = job.Trim(), Stability = LlmCacheStability.Shared, Name = AgentContextPart.KitSkillPart() }); }
+    // Last, so it has the last word: what people in charge of the work have told the agent since.
+    if (told.Text != "") { run.System.Add(new LlmSystemSegment { Content = told.Text, Stability = LlmCacheStability.Shared, Name = AgentContextPart.KitToldPart() }); }
+    run.OwnSegments = run.System.Count;
+    return run;
+  }
+}

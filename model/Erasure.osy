@@ -31,7 +31,7 @@ List<AgentTask> TreeOf(AgentTask task) {
 /// result it handed back — for the whole of the work `task` is part of, once it has ended. Answers how many lines
 /// lost their content.
 ///
-/// The receipt, every line's sentence, the models, the tools and the costs stay, and `VerifyTrace` still answers
+/// The receipt, every line's sentence, the models, the tools and the costs stay, and `AgentTask.VerifyTrace` still answers
 /// intact: the chain holds each content's hash, not the content.
 [Server, Authorize(ErasesAgentRecords)]
 public int EraseAgentWorkContent(AgentTask task, string why) {
@@ -96,7 +96,7 @@ public int EraseAgentWorkContent(AgentTask task, string why) {
 /// and every line's sentence — for the whole of the work `task` is part of. Each line then says `Erased.` and when.
 ///
 /// What stays is that the work happened: which agent and skill, when, each step's kind, model, tool and cost, how it
-/// ended, and the chain — which `VerifyTrace` still answers intact, saying how many lines were erased. Nobody but
+/// ended, and the chain — which `AgentTask.VerifyTrace` still answers intact, saying how many lines were erased. Nobody but
 /// whoever supervises or audits the agents reads it afterwards.
 [Server, Authorize(ErasesAgentRecords)]
 public void AnonymiseAgentWork(AgentTask task, string why) {
@@ -107,7 +107,7 @@ public void AnonymiseAgentWork(AgentTask task, string why) {
   if (root.AnonymisedAt != null) { return; }
   var now = DateTime.UtcNow;
   foreach (var line in TraceEvent.Where(e => e.Root == root && e.ErasedAt == null).ToList()) {
-    line.Summary = ErasedSummary();
+    line.Summary = AgentTask.ErasedSummary();
     line.ErasedAt = now;
   }
   foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Name = ""; }
@@ -179,9 +179,9 @@ public int ForgetAgentWork(AgentTask task) {
     // this work, and goes with it; the correction lets go of the work.
     foreach (var correction in AgentCorrection.Where(c => c.Task == piece).ToList()) {
       if (correction.ErasedAt == null) {
-        correction.Wrong = ErasedSummary();
-        correction.Right = ErasedSummary();
-        correction.Because = ErasedSummary();
+        correction.Wrong = AgentTask.ErasedSummary();
+        correction.Right = AgentTask.ErasedSummary();
+        correction.Because = AgentTask.ErasedSummary();
         correction.CorrectedOutput = null;
         correction.StepSaid = "";
         correction.ErasedAt = DateTime.UtcNow;
@@ -235,16 +235,16 @@ void RequireConversationEnded(AgentConversation conversation) {
 void RequireEnded(List<AgentTask> tree) {
   foreach (var piece in tree) {
     if (piece.Status == AgentTaskStatus.Working || piece.Status == AgentTaskStatus.Waiting) {
-      throw new ValidationException($"{BareName(piece.Agent)} is still working on it. Stop the work first (`StopAgentTask`), then erase it.");
+      throw new ValidationException($"{AgentLoop.BareName(piece.Agent)} is still working on it. Stop the work first (`StopAgentTask`), then erase it.");
     }
     if (AgentDelegation.Any(d => d.Task == piece && d.End == AgentDelegationEnd.None
         && (d.Status == AgentDelegationStatus.Offered || d.Status == AgentDelegationStatus.Running || d.Status == AgentDelegationStatus.Stalled))) {
-      throw new ValidationException($"Work {BareName(piece.Agent)} handed outside is still under way. Call it off first (`CancelDelegation`), then erase it.");
+      throw new ValidationException($"Work {AgentLoop.BareName(piece.Agent)} handed outside is still under way. Call it off first (`CancelDelegation`), then erase it.");
     }
   }
 }
 
-string ClippedWhy(string why) { return Clipped(why.Trim(), 300); }
+string ClippedWhy(string why) { return AgentLoop.Clipped(why.Trim(), 300); }
 
 // ── the people who oversaw the agents ─────────────────────────────────────────────────────────────────────────────
 
@@ -291,7 +291,7 @@ public string WhatWaitsOnThem(Principal person) {
   List<string> said = [];
   if (questions > 0) { said.Add(questions == 1 ? "an agent's question waits for their answer" : $"{questions} agents' questions wait for their answer"); }
   if (proposals > 0) { said.Add(proposals == 1 ? "a proposal waits for their decision" : $"{proposals} proposals wait for their decision"); }
-  foreach (var seat in seats) { said.Add($"they sponsor {AgentName(seat.Agent)}: name another sponsor first"); }
+  foreach (var seat in seats) { said.Add($"they sponsor {Agents.ShortName(seat.Agent)}: name another sponsor first"); }
   return string.Join("; ", said);
 }
 

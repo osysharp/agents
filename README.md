@@ -8,7 +8,7 @@ agent runs as an account of its own with the roles you gave it, and when it work
 more than that person could.
 
 ```osy
-use Osysharp.Agents@3;
+use Osysharp.Agents@4;
 
 /// Grades the fruit that arrives at the packhouse.
 [Actor(Roles = [PackhouseRole.Grader])]
@@ -72,22 +72,22 @@ It has no screens. It is the layer your pages, your processes and other packages
 | **Tools** | Run as the agent, on behalf of whoever asked: a read finds what both may read, a change needs both to be allowed. Every change is recorded with the agent, the person and the piece of work. A tool that answers a `ToolAnswer` hands the model files — a picture, a PDF, a text file — shown after the round's results, at most 5 MB a file and 10 MB an answer, and only to a model that reads that kind (`LlmModel.Files()`). |
 | **Money** | Each piece of work has a limit: the skill's `Budget`, else the agent's `Limits.PerTask`, else the app's `TaskBudget`. An agent's `Limits.Daily` binds everything it does. Budgets a manager sets with `SetBudget("agent", …)` or `("skill", …)` bind the same calls. All through [`Osysharp.Llm`](../llm). |
 | **The receipt** | `AgentTask`: agent, skill and its version, who asked, the account it ran as, status, what it spent and its limit, model calls, tool calls, turns, tokens, how it ended, what it handed back. Extensible: add your own fields with `partial entity AgentTask { … }`. |
-| **The record** | `TraceEvent`, per piece of work: `Started`, `ModelCall` (model, router rule, attempts, cost, the meter's id for the call), `ToolCall`, `ToolResult`, `AskedForHelp`, `SentBack`, `Ended` — each with a sentence, its content, and its place in a SHA-256 chain. `VerifyTrace(task)` checks the chain and names the first line that does not fit. Each `ModelCall` line has what the model was given beside it (`AgentContextPart`, `ContextOf(task)`): every part by kind and name, with its size — never its words. |
+| **The record** | `TraceEvent`, per piece of work: `Started`, `ModelCall` (model, router rule, attempts, cost, the meter's id for the call), `ToolCall`, `ToolResult`, `AskedForHelp`, `SentBack`, `Ended` — each with a sentence, its content, and its place in a SHA-256 chain. `task.VerifyTrace()` checks the chain and names the first line that does not fit. Each `ModelCall` line has what the model was given beside it (`AgentContextPart`, `task.ContextOf()`): every part by kind and name, with its size — never its words. |
 | **Help** | `Consults = "Strong"` names one of the app's models. `consult` is then one of the model's tools; work that fails `StuckAfter` times in a row consults once; `Decide<T>` re-asks a decision under `ConfidenceFloor`. The consulted model gets the question and the context given with it — no conversation, no tools. Each request is an `AgentHelp` row and a line of the record. |
-| **Erasing** | What a record said is personal data, and can go: `EraseAgentWorkContent(task, why)` empties every line's content, the help asked and the result; `AnonymiseAgentWork(task, why)` takes the person off the work and turns every sentence into `Erased.`; `ForgetAgentWork(task)` deletes work whose time is up. `ForgetWhoOversawAgents(person)` takes a person off the standing rules, changes to an agent's place, questions and proposals that name them; `EraseStandingRulesFor(person, why)` takes back the rules for their work. The chain holds hashes of the words, not the words, so `VerifyTrace` still answers intact afterwards, and still finds a line changed later. With [`Osysharp.Privacy`](../privacy) in the app, [`Osysharp.Privacy.Agents`](../privacy-agents) does all of it for a person who asks. |
+| **Erasing** | What a record said is personal data, and can go: `EraseAgentWorkContent(task, why)` empties every line's content, the help asked and the result; `AnonymiseAgentWork(task, why)` takes the person off the work and turns every sentence into `Erased.`; `ForgetAgentWork(task)` deletes work whose time is up. `ForgetWhoOversawAgents(person)` takes a person off the standing rules, changes to an agent's place, questions and proposals that name them; `EraseStandingRulesFor(person, why)` takes back the rules for their work. The chain holds hashes of the words, not the words, so `AgentTask.VerifyTrace` still answers intact afterwards, and still finds a line changed later. With [`Osysharp.Privacy`](../privacy) in the app, [`Osysharp.Privacy.Agents`](../privacy-agents) does all of it for a person who asks. |
 | **What it does alone** | `May => new Permits { … }`: what it runs by itself, what it PROPOSES to a person first, what it never does — by what a tool does (changes data, sends, spends, reaches outside) and tool by tool. Said nothing, it looks things up alone and proposes the rest. A skill's `May` can only be stricter. |
-| **Proposals** | `AgentProposal`: the exact call — tool, arguments, what it does, why, what the agent had looked at. The work waits (`Status == Waiting`). `ApproveAgentProposal` runs it as whoever approves — and as the agent: only what both may — for the version of things that was shown (`VersionOf`); `RejectAgentProposal` gives the agent the reason. `AllowAlone` / `RevokeStandingRule`: "from now on, alone", for whoever `WidensAgentAutonomy` admits. |
+| **Proposals** | `AgentProposal`: the exact call — tool, arguments, what it does, why, what the agent had looked at. The work waits (`Status == Waiting`). `ApproveAgentProposal` runs it as whoever approves — and as the agent: only what both may — for the version of things that was shown (`VersionOf`); `RejectAgentProposal` gives the agent the reason. `AgentStandingRule.AllowAlone` / `AgentStandingRule.Revoke`: "from now on, alone", for whoever `WidensAgentAutonomy` admits. |
 | **Asking a person** | `People => new AsksPeople { MayChoose, WhenStuck, About }`: the model may ask one focused question, and stuck work asks once before it gives up. The work stops where it stands and goes on with the answer (`AnswerAgentQuestion`), a minute or a month later. In a workflow, `await agent.Do(…)` waits with it. |
 | **Handing work on** | `Delegates => new Delegation { To = [Specialist.Of<Checker>(new CheckPapers()), Specialist.Helper(new Summarise())], MaxDepth }`: the model is offered each as a tool, typed in and out, and pieces asked for in one turn are done side by side. A piece has its own receipt under the one that handed it on (`Parent`, `Root`, `Depth`, and `Sequence` — its place in the order it was handed on); it is done for the same person, proposes what any piece of work above it would have to propose, never does what one above it never does, and spends out of what is left above it. `WorkTree.Of(task)` reads the tree; one record, one chain. |
 | **Guards** | `AgentsSetup.Guards = [new MyGuard()]` — a class of the app's asked before and after every model call and every tool, which may stop the step with a reason. The kit ships none. |
 | **Trying again** | `Retry => new RetryRule { Attempts = 2 }` on a skill: failed work is tried again from the start, each attempt with its own receipt. `AgentWorkGaveUp` once the last has failed. |
-| **Recorded work** | Work done outside the kit's loop — by a person's session, a process of the app's own, another system — recorded as the agent's: `BeginAgentWork(agent, skill, about)` opens its receipt (`Cause == Recorded`) under the instruction set active then, read by the kit and never told, and answers the `Guidance` to send the worker, word for word; `FinishAgentWork(task, resultJson, outcome)` closes it. `RecordAgentWork(…)` does both at once; `GuidanceFor(agent, skill)` is a look before. `chargedTo: ["product:" + p.Id]` on any of the three charges the work as `On` charges the kit's own: on the receipt (`ChargedTo`), and sent the instructions made for those scopes. The kit's own kinds (`agent:`, `skill:`, `task:`) are refused; a signed-in caller charges only where `ChargesAgentWorkTo(scope)` admits them — whoever supervises, or reads the work charged there, until the app says more. Refused as `Do` is: no sponsor, paused, a skill it does not hold. |
+| **Recorded work** | Work done outside the kit's loop — by a person's session, a process of the app's own, another system — recorded as the agent's: `RecordedWork.Begin(agent, skill, about)` opens its receipt (`Cause == Recorded`) under the instruction set active then, read by the kit and never told, and answers the `Guidance` to send the worker, word for word; `AgentTask.Finish(task, resultJson, outcome)` closes it. `RecordedWork.Record(…)` does both at once; `RecordedWork.GuidanceFor(agent, skill)` is a look before. `chargedTo: ["product:" + p.Id]` on any of the three charges the work as `On` charges the kit's own: on the receipt (`ChargedTo`), and sent the instructions made for those scopes. The kit's own kinds (`agent:`, `skill:`, `task:`) are refused; a signed-in caller charges only where `ChargesAgentWorkTo(scope)` admits them — whoever supervises, or reads the work charged there, until the app says more. Refused as `Do` is: no sponsor, paused, a skill it does not hold. |
 | **Corrections** | `CorrectAgentWork(task, new Correction { Wrong, Right, Because, Kind })` — on the result, on one step of the record (`Step`) or on a proposal — by whoever the work was for, gave it, or is in charge. `CorrectAgentWorkFromOutcome(task, correction, outcome: "retry-stronger")` is the app's own code correcting work from what happened to it later, with nobody signed in: by nobody (`Source == Outcome`), counted by `EffectOf` like any. A record on that work: it changes nothing the agent does. When `TeachingSetup.ProposeAfter` (3) corrections of one `Kind` recur, one instruction drawn from them is PROPOSED — and no second while it waits. |
 | **Instructions** | Standing guidance for an agent, a skill, one person's work or what work is charged to. Proposed by a person (`ProposeAgentInstruction`), a model (`DraftAgentInstruction`) or the agent (`SuggestsInstructions`) — and sent to no model until a signed-in person `TeachesAgents` admits makes it active (`ActivateAgentInstruction`). Never an agent's own account; never code running as the app. |
 | **Instruction sets** | Every activation, retirement (`RetireAgentInstruction`) and rollback (`RollBackAgentInstructions(agent, toSet, why)`) is the agent's next numbered set: who, when, why, what is active after it, and a hash. A receipt records the set its work started under and the hash of what it was sent; a proposal's fingerprint covers the set. `InstructionsOf(task)` explains a past result; `EffectOf(instruction)` counts whether it helped. |
-| **In charge** | An agent runs only once somebody answers for it (`SponsorAgent`). `PauseAgent` / `ResumeAgent` stop it taking new work; `StopAgentTask` calls one piece of work off at its next step. |
+| **In charge** | An agent runs only once somebody answers for it (`AgentSeat.NameSponsor`). `AgentSeat.Pause` / `AgentSeat.Resume` stop it taking new work; `AgentTask.Stop` calls one piece of work off at its next step. |
 | **The catalogue** | `Skills.Catalog()` — every skill of every agent: what it takes and hands back (with schemas), its version, and its tools with what each one does. What a picker or a canvas lists. |
-| **On demand** | `RunSkill(agent, skill, inputJson)` — a person runs one skill, as any work they give the agent; `InputFieldsOf(skill)` is the form, built from what the skill takes, and `InputJsonOf(fields, values)` its answers as JSON. The agent's page in [`Osysharp.Agents.Management`](../agents-management) has a **Run** button built from them. |
+| **On demand** | `OnDemandWork.Run(agent, skill, inputJson)` — a person runs one skill, as any work they give the agent; `OnDemandWork.InputFieldsOf(skill)` is the form, built from what the skill takes, and `OnDemandWork.InputJsonOf(fields, values)` its answers as JSON. The agent's page in [`Osysharp.Agents.Management`](../agents-management) has a **Run** button built from them. |
 | **Events** | `AgentTaskStarted`, `AgentTaskFinished`, `AgentTaskFailed`, `AgentTaskStopped`, `AgentTaskWaiting`, `AgentWorkGaveUp`, `AgentProposed`, `AgentProposalDecided`, `AgentAskedForHelp`, `AgentQuestionClosed`, `AgentWorkErased`. Hear them with `[On]`. |
 
 ## Who is in charge
@@ -116,8 +116,8 @@ A person who asked for a piece of work reads its receipt and its record, content
 every piece of work happened, in words, but not what was said. An auditor reads everything. Somebody admitted by
 `ReadsAllAgentWork` alone — finance — reads what work was done and what it cost, and not a word of it.
 
-`PauseAgent(agent, why)`, `ResumeAgent(agent, why)` and `SponsorAgent(agent, person)` each leave a line that says
-who did it, when and why (`SeatChangesOf(agent)`). `RetryAgentWork(task)` starts work that failed, was stopped or was
+`AgentSeat.Pause(agent, why)`, `AgentSeat.Resume(agent, why)` and `AgentSeat.NameSponsor(agent, person)` each leave a line that says
+who did it, when and why (`SeatChangesOf(agent)`). `task.Retry()` starts work that failed, was stopped or was
 called off again from what it was given — for whoever may read that. The screens for all of it are
 [`Osysharp.Agents.Management`](../agents-management).
 
@@ -198,6 +198,22 @@ not a yes to it as it is now. What an agent never does is not offered to the mod
 anybody can approve. With [`Osysharp.Agents.HumanRequests`](../agents-human-requests) in the app, proposals and
 questions are requests in the person's inbox.
 
+### Showing a proposal before the yes
+
+Whoever approves reads the whole call: the action by its own label, and every value in full, with what the skill
+calls a value beside it and never instead of it. `ShownProposal(proposal)` answers it as a `ShownCall` — its `Lines`,
+one per parameter (`Label`, `Value`, the skill's `Named` words, `LeftOut` when the action's default is used), and
+`Whole`, false with `WhyNot` when the call cannot be shown as it would run (hidden characters, blank space that hides
+part of a value, names that clash). A call that is not `Whole` cannot be approved, through any door.
+
+When an app draws a proposal on a page of its own, draw it with `ShownCallBlock`, the one part the kit's card, the
+inbox request and the inspector draw it with. Put it above the buttons: every value wraps whole on its own line, at a
+phone's width too, and a call that cannot be shown says why instead.
+
+```osy
+ShownCallBlock(ShownProposal(proposal));
+```
+
 ## Handing work on
 
 ```osy
@@ -234,7 +250,7 @@ go out together and their models answer side by side; the turn's answers go back
 - **People, from any depth.** A proposal or a question goes to the person the work at the top is for — its sponsor
   when it is for nobody — and says through whom it comes (`AskedThrough`: "Collator, working for Planner"). The whole
   chain waits, each receipt saying what it waits for, and goes on from the same point when the person has decided.
-- **Stopping and failing.** `StopAgentTask` on any piece calls off everything under it. A piece that fails — after
+- **Stopping and failing.** `AgentTask.Stop` on any piece calls off everything under it. A piece that fails — after
   the retries its skill names — is told to the model above with how it ended, why, and what its tools had found.
   Nothing of a tree is left going once its top has ended.
 - **A row is named by its id.** A skill that takes one of the app's rows says how it is found when the work is handed
@@ -363,16 +379,16 @@ tool the agent never runs is still never proposed. Tests: `tests/routing.test.os
 A receipt that says `Working` with nothing written on its record for `AgentsSetup.AbandonedAfter` (30 minutes) was
 abandoned. The kit closes it by itself: its own clock looks every `AgentsSetup.AbandonedCheckEvery` (ten minutes;
 zero: never) and closes such work with everything it had handed on — nothing for the app to schedule.
-`CloseAbandonedAgentWork()` is the same look at once, for whoever supervises; `StopAgentTask` on abandoned work closes
+`AgentWorkWatch.CloseAbandoned()` is the same look at once, for whoever supervises; `AgentTask.Stop` on abandoned work closes
 it at once; and a process that comes back after its work was closed does nothing more in its name. Tests:
 `tests/delegation.test.osy` ("a process that dies", "closed by the kit's own clock").
 
 ## Source and package
 
-- Package: `Osysharp.Agents` — `use Osysharp.Agents@2;`
+- Package: `Osysharp.Agents` — `use Osysharp.Agents@4;`
 - Source: [`kits/agents`](.) — `model/Setup.osy` (policies, the app's setting), `Agent.osy` (agents, `Do` / `Ask` /
   `Stream` / `Decide`), `Skill.osy` (skills, the catalogue), `Loop.osy` (the loop, tools), `Task.osy` (the receipt,
-  sponsors), `Trace.osy` (the record and its chain), `Delegation.osy` (handing work on: specialists, the tree, money down
+  sponsors), `AgentLoop.Trace.osy` (the record and its chain), `Delegation.osy` (handing work on: specialists, the tree, money down
   and up, calling a subtree off), `Help.osy` (asking for help), `Erasure.osy` (erasing what a record
   said), `Corrections.osy`, `Instructions.osy` (corrections, instructions, instruction sets, rollback), `OnDemand.osy` (running a skill from a form), `Abandoned.osy`, `Events.osy`
 - Uses [`Osysharp.Llm`](../llm) (every model call: routed, budgeted, metered), `Osysharp.Identity` (who an agent is
@@ -404,7 +420,7 @@ void a_piece_that_was_handed_on_is_not_tried_again_by_itself() {
     Assert.True(TakeIn("ada@packhouse.example").Done);
     var piece = AgentTask.Single(t => t.Parent != null);
     Assert.Equal(AgentTaskStatus.Failed, piece.Status);
-    var refused = Assert.Throws<AgentRefused>(() => RetryAgentWork(piece));
+    var refused = Assert.Throws<AgentRefused>(() => piece.Retry());
     Assert.StartsWith("It was handed on by another piece of work", refused.Message);
   }
 }
@@ -486,7 +502,7 @@ void a_piece_of_work_is_stopped_when_its_money_runs_out_and_keeps_what_it_did() 
   Assert.Equal(2, receipt.ModelCalls);
   // What it had done stays done, and its record is whole.
   Assert.Equal("bruised", Crate.Single(c => c.Code == "A-1").Flag);
-  Assert.True(VerifyTrace(receipt).Intact);
+  Assert.True(receipt.VerifyTrace().Intact);
   Assert.Equal("Ended", Trajectory.Kinds(receipt.Id)[Trajectory.Kinds(receipt.Id).Count - 1]);
   Background.Settle();
   Assert.Equal(1, Heard.Count(h => h.What == "stopped"));

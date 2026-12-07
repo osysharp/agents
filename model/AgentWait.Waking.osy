@@ -1,0 +1,98 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Workflow;
+
+partial entity AgentWait {
+  /// What a piece of work waited for is told to the model — the decision, the answer, the work that came back — and kept.
+  /// False: there is nothing more to do now — it was called off, or it waits again.
+  internal static bool ToldWhatItWaitedFor(AgentRun run, AgentWait wait) {
+    var taskId = wait.Task.Id;
+
+    // Called off while it waited: nothing more is asked of anybody.
+    var called = AgentTask.StopAskedOf(taskId);
+    if (called != null) {
+      if (wait.Proposal != null && wait.Proposal!.Status == ProposalStatus.Waiting) { WithdrawProposal(wait.Proposal!.Id); }
+      // A question nobody has answered is closed with the work: nobody is left to hear the answer.
+      if (wait.Question != null && wait.Question!.Status == HelpStatus.Waiting) {
+        CloseAgentQuestion(wait.Question!.Id, HelpStatus.Unavailable, "The work it belonged to was called off.", null);
+      }
+      AgentLoop.End(run, AgentTaskStatus.Cancelled, called!);
+      return false;
+    }
+    // The work it handed on has come back: each piece answers the tool call that handed it on.
+    if (wait.OnWork) { GatherWaited(run); }
+    // Work it handed outside has ended, or gone quiet: the model is told, as data.
+    if (wait.OnOutside != "" && !OutsideCameBack(run)) { return false; }
+
+    var waited = (long)(DurableClock.UtcNow - wait.Since).TotalSeconds;
+    if (wait.Proposal != null) { ProposalDecided(run, wait.Proposal!); }
+    if (wait.Question != null) {
+      Ai.CountHumanWait((int)Math.Min(waited, 2000000000));
+      PersonAnswered(run, wait.Question!, waited);
+    }
+    // What it waited for has been told: from here on the work goes on from its own checkpoints.
+    AgentLoop.Checkpoint(run);
+    return true;
+  }
+
+  /// The skill a kept piece of work was on: the one its agent holds by that name, or the free-text job behind `Ask`.
+  internal static SkillBase SkillOfRun(Agent definition, AgentRun run) {
+    foreach (var s in definition.Skills) { if (SkillNameOf(s) == run.Skill) { return s; } }
+    return new Conversation();
+  }
+
+  /// A proposal nobody decided before its work ended.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void WithdrawProposal(Guid id) {
+    SettleAgentProposal(id, ProposalStatus.Withdrawn, null, "", null, "The work it belonged to was called off.");
+  }
+
+  /// The proposal a piece of work waited on has been decided: the line of the record, and what the model is told its
+  /// tool answered — what it answered when it ran; the reason when the person said no; that things changed when they had.
+  internal static void ProposalDecided(AgentRun run, AgentProposal proposal) {
+    var who = proposal.DecidedBy == null ? "Nobody" : NameOfPrincipal(proposal.DecidedBy!);
+    var tool = AgentLoop.BareName(proposal.Action);
+    var back = new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = proposal.ToolUseId };
+    var said = "";
+    if (proposal.Status == ProposalStatus.Done) {
+      said = $"{who} approved {tool}, and it ran as them.";
+      back.ResultJson = proposal.ResultJson ?? JsonSerializer.Serialize("Done.");
+      // What it ran handed work outside: opened here, on this work, and the model told it is pending.
+      var info = Actions.Find(proposal.Action);
+      var outside = info == null ? null : HandedOutside(run, info!, proposal.ToolUseId, proposal.ResultJson ?? "");
+      if (outside != null) { back.ResultJson = outside!.Said; back.IsError = outside!.Failed; }
+      else if (info != null) {
+        // What it answered reaches the model by the loop's own road: its files bounded and shown after the results, all of
+        // it past the app's guards.
+        var shown = AnswerShown(run, info!, tool, back.ResultJson, proposal.ResultJson ?? "");
+        back.ResultJson = shown.Said;
+        back.IsError = !shown.Ok;
+      }
+      run.Failures = 0;
+    } else if (proposal.Status == ProposalStatus.Rejected) {
+      said = $"{who} said no to {tool}: {AgentLoop.Clipped(proposal.Reason, 300)}";
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize("A person decided this is not to be done. Their reason: " + proposal.Reason
+        + " Do not propose the same thing again; take the reason into account.");
+    } else if (proposal.Status == ProposalStatus.Stale) {
+      said = $"{tool} was not run: {AgentLoop.Clipped(proposal.Problem, 300)}" + TakeUpInstructions(run);
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(proposal.Problem + " Look at how things stand now before you propose anything.");
+    } else {
+      said = $"{who} approved {tool}, and it could not be done: {AgentLoop.Clipped(proposal.Problem, 300)}";
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize(proposal.Problem);
+    }
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.Decided, Tool = proposal.Action, Summary = said, PayloadJson = back.ResultJson });
+    if (proposal.Status == ProposalStatus.Done) { AgentTask.Settle(run.Task, new AgentTaskUse { ToolCalls = 1 }); }
+    AnswerPending(run, back);
+  }
+
+  /// The answer of the tool the work was waiting on joins the answers of the turn it belongs to.
+  internal static void AnswerPending(AgentRun run, LlmContentBlock back) {
+    if (run.Pending.Count > 0) { run.Pending.RemoveAt(0); }
+    run.Answered.Add(back);
+  }
+}
