@@ -164,7 +164,7 @@ public component AgentProfilePage(string agent, string at = "/agents", Func<Guid
   }
   action Resume() {
     refused = "";
-    try { ResumeFromManagement(agent, why); mode = ""; notice = AgentName(agent) + " takes work again."; Load(); }
+    try { ResumeFromManagement(agent, why); mode = ""; notice = Agents.ShortName(agent) + " takes work again."; Load(); }
     catch (Exception ex) { refused = ex.Message; }
   }
   action Stop() {
@@ -178,7 +178,7 @@ public component AgentProfilePage(string agent, string at = "/agents", Func<Guid
   }
   action Sponsor(Guid person) {
     refused = "";
-    try { SponsorFromManagement(agent, person); mode = ""; notice = "The person who answers for " + AgentName(agent) + " is named."; Load(); }
+    try { SponsorFromManagement(agent, person); mode = ""; notice = "The person who answers for " + Agents.ShortName(agent) + " is named."; Load(); }
     catch (Exception ex) { refused = ex.Message; }
   }
 

@@ -64,7 +64,7 @@ string ToolLabel(string action) {
 
 RuleLine RuleLineOf(AgentStandingRule r, Principal? me, bool supervises) {
   return new RuleLine {
-    Id = r.Id, Agent = r.Agent, AgentName = AgentName(r.Agent), Tool = ToolLabel(r.Action), Skill = r.Skill == "" ? "" : InWords(r.Skill),
+    Id = r.Id, Agent = r.Agent, AgentName = Agents.ShortName(r.Agent), Tool = ToolLabel(r.Action), Skill = r.Skill == "" ? "" : InWords(r.Skill),
     For = r.For == null ? "" : Named(r.For), GivenBy = Named(r.GrantedBy), When = Dated(r.At), FromProposal = r.FromProposal != null,
     Used = r.Used, LastUsed = r.LastUsedAt == null ? "" : Dated(r.LastUsedAt!.Value),
     TakenBack = r.RevokedAt != null, TakenBackBy = Named(r.RevokedBy), TakenBackWhen = r.RevokedAt == null ? "" : Dated(r.RevokedAt!.Value),
@@ -89,7 +89,7 @@ public RulesBoard RulesBoardOf() {
       if (t.Leave == Leave.ProposeEveryTime || t.Leave == Leave.Never) { board.Fixed = board.Fixed + 1; }
       if (t.Leave != Leave.Propose) { continue; }
       var line = new WidenLine {
-        Agent = s.Agent, AgentName = AgentName(s.Agent), Action = t.Action, Tool = t.Label, Does = DoesWords(t), Skill = s.Skill, SkillWords = s.Label,
+        Agent = s.Agent, AgentName = Agents.ShortName(s.Agent), Action = t.Action, Tool = t.Label, Does = DoesWords(t), Skill = s.Skill, SkillWords = s.Label,
       };
       foreach (var r in rules) {
         if (r.RevokedAt != null || r.Agent != s.Agent || r.Action != t.Action || (r.Skill != "" && r.Skill != s.Skill)) { continue; }
@@ -102,20 +102,20 @@ public RulesBoard RulesBoardOf() {
   return board;
 }
 
-/// Take a standing rule back from the screen, with the reason. `RevokeStandingRule` says who may.
+/// Take a standing rule back from the screen, with the reason. `AgentStandingRule.Revoke` says who may.
 [Server, Authorize(IsAuthenticated)]
 public void TakeBackRule(Guid rule, string why) {
   if (why.Trim() == "") { throw new ValidationException("Say why it is taken back: it is kept with the rule."); }
   var row = AgentStandingRule.FirstOrDefault(r => r.Id == rule);
   if (row == null) { throw new AgentRefused("That rule is not yours to see."); }
-  RevokeStandingRule(row!, why.Trim());
+  row!.Revoke(why.Trim());
 }
 
 /// Say "from now on, alone" from the screen: for the work the agent does for whoever says it, or — `forEverybody` —
-/// for anybody. `AllowAlone` says who may, and refuses what an agent's declaration fixes.
+/// for anybody. `AgentStandingRule.AllowAlone` says who may, and refuses what an agent's declaration fixes.
 [Server, Authorize(IsAuthenticated)]
 public void AllowAloneFromManagement(string agent, string action, string skill, bool forEverybody) {
   var tool = Actions.Find(action);
   if (tool == null) { throw new AgentRefused($"There is no action {InWords(action)} any more."); }
-  AllowAlone(agent, tool!, skill, forEverybody);
+  AgentStandingRule.AllowAlone(agent, tool!, skill, forEverybody);
 }

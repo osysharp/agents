@@ -150,7 +150,7 @@ Morning AMorningAtTheArchive() {
   }
   TestClock.Advance(TimeSpan.FromMinutes(10));
   runas (Maeve) {
-    PauseAgent(TheTranscriber, "Its title cards are being checked against the reels.");
+    AgentSeat.Pause(TheTranscriber, "Its title cards are being checked against the reels.");
     UnitOfWork.Commit();
   }
   return morning;

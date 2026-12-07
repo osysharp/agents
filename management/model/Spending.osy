@@ -97,7 +97,7 @@ public SpendingBoard SpendingBoardOf(string period = "month") {
   long total = 0;
   List<long> agentMicros = [];
   foreach (var s in byAgent.OrderByDescending(x => x.Micros).ToList()) {
-    board.ByAgent.Add(new SpendLine { Label = AgentName(s.Key), Agent = s.Key, Pieces = s.Pieces, Spent = Money(s.Micros) });
+    board.ByAgent.Add(new SpendLine { Label = Agents.ShortName(s.Key), Agent = s.Key, Pieces = s.Pieces, Spent = Money(s.Micros) });
     agentMicros.Add(s.Micros);
     total = total + s.Micros;
     board.Pieces = board.Pieces + s.Pieces;
@@ -167,7 +167,7 @@ public SpendingBoard SpendingBoardOf(string period = "month") {
     var limit = (long)Math.Round(daily!.Value * 1000000m);
     var against = (long)Math.Round(SpentAgainst("agent:" + name, LlmBudgetWindow.Day) * 1000000m);
     board.Limits.Add(new LimitLine {
-      On = AgentName(name) + ", a day", Limit = Money(limit), Against = Money(against), Agent = name,
+      On = Agents.ShortName(name) + ", a day", Limit = Money(limit), Against = Money(against), Agent = name,
       Percent = limit == 0 ? 100 : (int)Math.Min(100, against * 100 / limit), Reached = against >= limit,
     });
   }
@@ -193,7 +193,7 @@ public SpendingBoard SpendingBoardOf(string period = "month") {
     var outcome = t.Outcome ?? "";
     if (outcome != "" && !outcome.StartsWith("Its money ran out")) { continue; }
     board.Stopped.Add(new StoppedLine {
-      Task = t.Id, AgentName = AgentName(t.Agent), About = t.About ?? "", When = DatedWithTime(t.StartedAt),
+      Task = t.Id, AgentName = Agents.ShortName(t.Agent), About = t.About ?? "", When = DatedWithTime(t.StartedAt),
       Said = outcome == "" ? "It was stopped before it finished: its money or its turns ran out." : EndedAs(t), Cost = Money(t.SpentMicros),
     });
   }

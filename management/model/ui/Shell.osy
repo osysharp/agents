@@ -19,7 +19,7 @@ using Osysharp.Ui;
 /// A link to an agent's page, by what people call it.
 component AgentLink(string agent, string at) {
   string name = "";
-  on mount { name = AgentName(agent); }
+  on mount { name = Agents.ShortName(agent); }
   render { if (name != "") { TextLink(name, to: AgentHref(at, agent)); } }
 }
 

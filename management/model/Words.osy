@@ -34,7 +34,7 @@ public string HowLong(DateTime since, DateTime now) {
 
 /// A class's name as words — "AccessionReel" → "Accession reel".
 public string InWords(string fullName) {
-  var name = BareName(fullName);
+  var name = AgentLoop.BareName(fullName);
   var words = "";
   foreach (var c in name) {
     if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }

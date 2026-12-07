@@ -102,7 +102,7 @@ public Roster RosterOf() {
   foreach (var agent in App.Setting<AgentsSetup>().Agents) {
     var name = agent.GetType().FullName;
     var seat = seats.FirstOrDefault(s => s.Agent == name);
-    var line = new RosterLine { Agent = name, Name = AgentName(name), Purpose = agent.Purpose };
+    var line = new RosterLine { Agent = name, Name = Agents.ShortName(name), Purpose = agent.Purpose };
     foreach (var c in underWay) {
       if (c.Agent != name) { continue; }
       if (c.Status == AgentTaskStatus.Working) { line.Working = c.Count; } else { line.Waiting = c.Count; }
@@ -269,7 +269,7 @@ string DoesWords(SkillToolInfo tool) {
 [Server, Authorize(IsAuthenticated)]
 public AgentProfile AgentProfileOf(string agent) {
   var me = Session.CurrentUser;
-  var profile = new AgentProfile { Agent = agent, Name = AgentName(agent) };
+  var profile = new AgentProfile { Agent = agent, Name = Agents.ShortName(agent) };
   var declared = Declared(agent);
   if (declared == null) { return profile; }
   profile.Listed = true;
@@ -306,7 +306,7 @@ public AgentProfile AgentProfileOf(string agent) {
   }
   foreach (var d in Delegations.Of(agent)) {
     profile.HandsOn.Add(new HandsOnWords {
-      To = d.Helper ? "" : AgentName(d.To), ToAgent = d.Helper ? "" : d.To, Job = d.Label,
+      To = d.Helper ? "" : Agents.ShortName(d.To), ToAgent = d.Helper ? "" : d.To, Job = d.Label,
       Share = d.Budget == null ? "" : Money((long)Math.Round(d.Budget!.Value * 1000000m)),
     });
   }
@@ -348,7 +348,7 @@ public AgentProfile AgentProfileOf(string agent) {
     .Include(t => t.Requester).Include(t => t.Actor).ToList();
   foreach (var t in recent) { profile.Recent.Add(WorkLineOf(t, me, now)); }
   foreach (var waiting in AgentTask.Where(t => t.Agent == agent && t.Status == AgentTaskStatus.Waiting).OrderBy(t => t.StartedAt).Take(50).ToList()) {
-    foreach (var r in RequestsBehindWork(waiting.Id)) { if (!profile.WaitsOn.Contains(r)) { profile.WaitsOn.Add(r); } }
+    foreach (var r in WorkTreeCard.RequestsBehind(waiting.Id)) { if (!profile.WaitsOn.Contains(r)) { profile.WaitsOn.Add(r); } }
   }
   // The account it acts as, from its class — whether or not it has worked yet.
   var account = Actor.Of(declared!.GetType());
@@ -385,52 +385,52 @@ bool IsAnActor(Principal account) {
 
 // ── what a person in charge does to an agent ────────────────────────────────────────────────────────────────────────
 
-/// Pause an agent from its page, with the reason. `PauseAgent` says who may.
+/// Pause an agent from its page, with the reason. `AgentSeat.Pause` says who may.
 [Server, Authorize(IsAuthenticated)]
 public void PauseFromManagement(string agent, string why) {
   if (why.Trim() == "") { throw new ValidationException("Say why it is paused: whoever gives it work next is told."); }
-  PauseAgent(agent, why.Trim());
+  AgentSeat.Pause(agent, why.Trim());
 }
 
-/// Let a paused agent work again, from its page. `ResumeAgent` says who may.
+/// Let a paused agent work again, from its page. `AgentSeat.Resume` says who may.
 [Server, Authorize(IsAuthenticated)]
-public void ResumeFromManagement(string agent, string why = "") { ResumeAgent(agent, why.Trim()); }
+public void ResumeFromManagement(string agent, string why = "") { AgentSeat.Resume(agent, why.Trim()); }
 
-/// What the agent's page asks for to run one of its skills: a field for each thing the skill takes (`InputFieldsOf`).
+/// What the agent's page asks for to run one of its skills: a field for each thing the skill takes (`OnDemandWork.InputFieldsOf`).
 [Server, Authorize(UsesAgents)]
-public List<SkillInputField> RunFormOf(string agent, string skill) { return InputFieldsOf(SkillOf(agent, skill)); }
+public List<SkillInputField> RunFormOf(string agent, string skill) { return OnDemandWork.InputFieldsOf(SkillOf(agent, skill)); }
 
 /// ⭐ RUN ONE OF AN AGENT'S SKILLS FROM ITS PAGE, with what the form was given — `keys` and `values` side by side.
-/// It is work for whoever runs it (`RunSkill`). Answers the receipt, which the page opens.
+/// It is work for whoever runs it (`OnDemandWork.Run`). Answers the receipt, which the page opens.
 [Server, Authorize(UsesAgents)]
 public Guid RunFromManagement(string agent, string skill, List<string> keys, List<string> values) {
   var held = SkillOf(agent, skill);
   var given = new Dictionary<string, string>();
   for (var i = 0; i < keys.Count && i < values.Count; i++) { given[keys[i]] = values[i]; }
-  return RunSkill(agent, skill, InputJsonOf(InputFieldsOf(held), given));
+  return OnDemandWork.Run(agent, skill, OnDemandWork.InputJsonOf(OnDemandWork.InputFieldsOf(held), given));
 }
 
 SkillBase SkillOf(string agent, string skill) {
   var declared = Declared(agent);
-  if (declared == null) { throw new AgentNotListed($"{AgentName(agent)} is not one of this app's agents."); }
+  if (declared == null) { throw new AgentNotListed($"{Agents.ShortName(agent)} is not one of this app's agents."); }
   foreach (var s in declared!.Skills) { if (s.GetType().FullName == skill) { return s; } }
-  throw new SkillNotHeld($"{AgentName(agent)} does not hold that skill.");
+  throw new SkillNotHeld($"{Agents.ShortName(agent)} does not hold that skill.");
 }
 
-/// Name the person who answers for an agent, from its page. `SponsorAgent` says who may.
+/// Name the person who answers for an agent, from its page. `AgentSeat.NameSponsor` says who may.
 [Server, Authorize(IsAuthenticated)]
 public void SponsorFromManagement(string agent, Guid person) {
   var sponsor = Principal.FirstOrDefault(p => p.Id == person);
   if (sponsor == null) { throw new ValidationException("Choose who answers for it."); }
-  SponsorAgent(agent, sponsor!);
+  AgentSeat.NameSponsor(agent, sponsor!);
 }
 
 /// Call off every piece of an agent's work that is under way — each stops at its next step, a waiting one at once.
-/// Answers how many were called off. `StopAgentTask` says whose work somebody may stop.
+/// Answers how many were called off. `AgentTask.Stop` says whose work somebody may stop.
 [Server, Authorize(IsAuthenticated)]
 public int StopAllWorkOf(string agent, string why) {
   if (why.Trim() == "") { throw new ValidationException("Say why its work is called off: it is kept with each piece."); }
   var going = AgentTask.Where(t => t.Agent == agent && (t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting)).Take(200).ToList();
-  foreach (var t in going) { StopAgentTask(t, why.Trim()); }
+  foreach (var t in going) { t.Stop(why.Trim()); }
   return going.Count;
 }

@@ -51,15 +51,15 @@ public WorkControls? WorkControlsOf(Guid task) {
   var inCharge = Security.Authorize(me, SupervisesAgents);
   var underWay = t!.Status == AgentTaskStatus.Working || t!.Status == AgentTaskStatus.Waiting;
   var controls = new WorkControls {
-    Task = t!.Id, AgentName = AgentName(t!.Agent), About = t!.About ?? "", UnderWay = underWay, StopAsked = underWay && t!.StopAsked,
+    Task = t!.Id, AgentName = Agents.ShortName(t!.Agent), About = t!.About ?? "", UnderWay = underWay, StopAsked = underWay && t!.StopAsked,
     StopWhy = t!.StopWhy ?? "", MayStop = underWay && !t!.StopAsked && (mine || inCharge), RetryOf = t!.RetryOf == null ? null : t!.RetryOf!.Id,
   };
   var next = AgentTask.FirstOrDefault(x => x.RetryOf == t);
   controls.TriedAgain = next == null ? null : next!.Id;
-  controls.TriedAgainHref = next == null ? "" : WorkPageOf(next!.Id);
-  controls.RetryOfHref = t!.RetryOf == null ? "" : WorkPageOf(t!.RetryOf!.Id);
+  controls.TriedAgainHref = next == null ? "" : WorkInspection.PageOf(next!.Id);
+  controls.RetryOfHref = t!.RetryOf == null ? "" : WorkInspection.PageOf(t!.RetryOf!.Id);
 
-  // Trying again: the same answers `RetryAgentWork` gives, said before the press.
+  // Trying again: the same answers `AgentTask.Retry` gives, said before the press.
   var ended = !underWay && t!.Status != AgentTaskStatus.Done;
   if (ended) {
     var readsBrief = mine || Security.Authorize(me, AuditsAgents);
@@ -91,12 +91,12 @@ public WorkControls? WorkControlsOf(Guid task) {
   return controls;
 }
 
-/// Try a piece of work again from its page. Answers the new attempt's receipt. `RetryAgentWork` says who may.
+/// Try a piece of work again from its page. Answers the new attempt's receipt. `AgentTask.Retry` says who may.
 [Server, Authorize(IsAuthenticated)]
 public Guid RetryFromManagement(Guid task) {
   var t = AgentTask.FirstOrDefault(x => x.Id == task);
   if (t == null) { throw new AgentRefused("This piece of work is not yours to try again."); }
-  return RetryAgentWork(t!);
+  return t!.Retry();
 }
 
 /// ⭐ HAND A PIECE OF WORK TO A PERSON: the agent's work is called off where it stands — when it is still under way
@@ -120,12 +120,12 @@ public Guid HandWorkToPerson(Guid task, Guid person, string note) {
   if (HumanRequest.Any(r => r.Status == RequestStatus.Open && r.SubjectType == HandedOverSubject && r.SubjectId == task)) {
     throw new AgentRefused("It has been handed to somebody already, and they have not answered yet.");
   }
-  var name = AgentName(t!.Agent);
+  var name = Agents.ShortName(t!.Agent);
   var label = (t!.About ?? "") != "" ? t!.About : name + "'s work";
   var underWay = t!.Status == AgentTaskStatus.Working || t!.Status == AgentTaskStatus.Waiting;
   var stood = underWay ? name + " was " + (t!.Status == AgentTaskStatus.Waiting ? "waiting for " + (t!.WaitingOn ?? "a person") : "working on it") + ", and has been called off."
             : name + " had stopped: " + ((t!.Outcome ?? "") == "" ? StandsAs(t!.Status).ToLower() + "." : t!.Outcome);
-  if (underWay) { StopAgentTask(t!, "Handed to " + Named(to) + ": " + note.Trim()); }
+  if (underWay) { t!.Stop("Handed to " + Named(to) + ": " + note.Trim()); }
   var request = PutRequest(new NewRequest {
     Kind = RequestKind.Question, To = to, Queue = App.Setting<AgentRequestsSetup>().Queue,
     Title = "Take over from " + name + ": " + label,

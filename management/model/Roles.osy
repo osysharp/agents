@@ -74,7 +74,7 @@ public RolesBoard RolesBoardOf() {
   foreach (var agent in App.Setting<AgentsSetup>().Agents) {
     var name = agent.GetType().FullName;
     var seat = seats.FirstOrDefault(s => s.Agent == name);
-    board.Sponsors.Add(new SponsorLine { Agent = name, Name = AgentName(name), Sponsor = seat == null ? "" : Named(seat!.Sponsor) });
+    board.Sponsors.Add(new SponsorLine { Agent = name, Name = Agents.ShortName(name), Sponsor = seat == null ? "" : Named(seat!.Sponsor) });
   }
   return board;
 }

@@ -140,6 +140,7 @@ using Osysharp.Agents.HumanRequests;
 using Osysharp.Agents.Management;
 using Osysharp.Workflow;
 using Archive;
+using Osysharp.Agents.Inspector;
 
 [Test(VaultsWithConservators)]
 void a_proposal_its_skill_sends_to_a_queue_is_shown_where_it_went() {
@@ -166,7 +167,7 @@ void a_proposal_its_skill_sends_to_a_queue_is_shown_where_it_went() {
     Assert.Equal(["Condition checker proposes: Quarantine the reel → the Conservation queue"], board.Lines.Select(l => l.Title + " → " + l.Who).ToList());
     Assert.Equal(["the Conservation queue: 1"], board.People.Select(p => p.Name + ": " + p.Count.ToString()).ToList());
     // The piece of work's own page.
-    var work = InspectAgentWork(task)!;
+    var work = WorkInspection.OfTask(task)!;
     Assert.StartsWith("Waiting for the Conservation queue since ", work.Proposals[0].Decided);
     Assert.StartsWith("Waiting on a decision from the Conservation queue", work.Waiting);
   }

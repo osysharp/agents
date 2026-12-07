@@ -70,7 +70,7 @@ public WaitingBoard WaitingBoardOf() {
     var late = r.OverdueAt != null;
     board.Lines.Add(new WaitedLine {
       Request = r.Id, Title = r.Title, Who = who, WentOnTo = r.EscalatedTo == null ? "" : Named(r.EscalatedTo), AskedBy = r.AskedByName,
-      About = r.WaitingLabel, Work = r.WaitingType == WorkSubject ? r.WaitingId : null,
+      About = r.WaitingLabel, Work = r.WaitingType == RequestBridge.WorkSubject ? r.WaitingId : null,
       Since = DatedWithTime(r.ArrivedAt), For = HowLong(r.ArrivedAt, now),
       Due = r.DueAt == null ? "" : (late ? "It was wanted by " : "Wanted by ") + DatedWithTime(r.DueAt!.Value) + ".",
       Late = late, Reminders = r.Reminders,
