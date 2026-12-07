@@ -12,7 +12,7 @@ public static class AgentWorkOnRuns {
 
   /// "VetSupplier" → "vet supplier".
   private static string SkillWords(string skill) {
-    var name = BareName(skill);
+    var name = AgentLoop.BareName(skill);
     var words = "";
     foreach (var c in name) {
       if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }
@@ -44,28 +44,28 @@ public static class AgentWorkOnRuns {
 
   [On] internal static void WorkGiven(AgentTaskStarted e) {
     var again = e.Task.Attempt > 1 ? ", attempt " + e.Task.Attempt.ToString() : "";
-    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)} was given work: {Doing(e.Task)}{again}.", ProcessNoteTone.Plain, e.Task.StartedAt);
+    TellTheRun(e.Task, $"{Agents.ShortName(e.Task.Agent)} was given work: {Doing(e.Task)}{again}.", ProcessNoteTone.Plain, e.Task.StartedAt);
   }
 
   [On] internal static void WorkWaits(AgentTaskWaiting e) {
-    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)}'s work waits for a person.", ProcessNoteTone.Waiting);
+    TellTheRun(e.Task, $"{Agents.ShortName(e.Task.Agent)}'s work waits for a person.", ProcessNoteTone.Waiting);
   }
 
   [On] internal static void WorkFinished(AgentTaskFinished e) {
-    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)} finished: {Doing(e.Task)}.", ProcessNoteTone.Done, e.Task.EndedAt);
+    TellTheRun(e.Task, $"{Agents.ShortName(e.Task.Agent)} finished: {Doing(e.Task)}.", ProcessNoteTone.Done, e.Task.EndedAt);
   }
 
   [On] internal static void WorkFailed(AgentTaskFailed e) {
-    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)}'s work failed.", ProcessNoteTone.Problem, e.Task.EndedAt);
+    TellTheRun(e.Task, $"{Agents.ShortName(e.Task.Agent)}'s work failed.", ProcessNoteTone.Problem, e.Task.EndedAt);
   }
 
   [On] internal static void WorkGaveUp(AgentWorkGaveUp e) {
-    if (e.Attempts > 1) { TellTheRun(e.Task, $"{AgentName(e.Task.Agent)} gave up after {e.Attempts} attempts.", ProcessNoteTone.Problem, e.Task.EndedAt); }
+    if (e.Attempts > 1) { TellTheRun(e.Task, $"{Agents.ShortName(e.Task.Agent)} gave up after {e.Attempts} attempts.", ProcessNoteTone.Problem, e.Task.EndedAt); }
   }
 
   [On] internal static void WorkStopped(AgentTaskStopped e) {
     var how = e.Task.Status == AgentTaskStatus.Cancelled ? "was called off" : "was stopped before it finished";
-    TellTheRun(e.Task, $"{AgentName(e.Task.Agent)}'s work {how}.", ProcessNoteTone.Problem, e.Task.EndedAt);
+    TellTheRun(e.Task, $"{Agents.ShortName(e.Task.Agent)}'s work {how}.", ProcessNoteTone.Problem, e.Task.EndedAt);
   }
 
   public static Tone ToneOfStep(AgentTaskStatus status) {

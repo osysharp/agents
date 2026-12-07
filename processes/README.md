@@ -206,7 +206,7 @@ void the_run_and_the_work_are_found_from_each_other() {
     Assert.Equal("Qualification", step.RunWorkflow);
     Assert.Equal(supplier, step.RunItem);
     // …the work's own page says it in words, and leads to the run…
-    var seen = InspectAgentWork(step.Id)!;
+    var seen = WorkInspection.OfTask(step.Id)!;
     Assert.Equal("Qualification", seen.Process);
     Assert.Equal("Deciding", seen.ProcessState);
     var origin = RunOfWork.Read(step.Id)!;

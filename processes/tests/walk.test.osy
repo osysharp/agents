@@ -225,7 +225,7 @@ void the_run_and_the_work_are_found_from_each_other() {
     Assert.Equal("Qualification", step.RunWorkflow);
     Assert.Equal(supplier, step.RunItem);
     // …the work's own page says it in words, and leads to the run…
-    var seen = InspectAgentWork(step.Id)!;
+    var seen = WorkInspection.OfTask(step.Id)!;
     Assert.Equal("Qualification", seen.Process);
     Assert.Equal("Deciding", seen.ProcessState);
     var origin = RunOfWork.Read(step.Id)!;
@@ -307,7 +307,7 @@ void the_inspector_tells_a_piece_of_work_to_somebody_who_was_not_there() {
   // Edda audits the agents: she reads every run with what it said.
   runas (Edda) {
     var step = StepAt(supplier, "Deciding");
-    var seen = InspectAgentWork(step.Id)!;
+    var seen = WorkInspection.OfTask(step.Id)!;
     // What it was, and how it ended.
     Assert.Equal("Registrar", seen.Name);
     Assert.Equal("settle terms", seen.Skill);
@@ -330,7 +330,7 @@ void the_inspector_tells_a_piece_of_work_to_somebody_who_was_not_there() {
     // What it proposed, and who decided.
     var proposal = seen.Proposals.Single();
     Assert.Equal("Approve the supplier", proposal.Label);
-    Assert.Equal(["Brightwater Castings", "45", "Audit within a year."], proposal.Shown.Select(l => l.Value).ToList());
+    Assert.Equal(["Brightwater Castings", "45", "Audit within a year."], proposal.Call.Lines.Select(l => l.Named == "" ? l.Value : l.Named).ToList());
     Assert.Equal("It is a medium risk with its documents in order, so it is paid in 45 days and audited within a year.", proposal.Why);
     Assert.Equal("Mara Oyelaran", proposal.PutTo);
     Assert.Equal("Approved by Mara Oyelaran on 5 Sep 2031, 08:00 after 3 days, and it ran as them.", proposal.Decided);
@@ -343,7 +343,9 @@ void the_inspector_tells_a_piece_of_work_to_somebody_who_was_not_there() {
     // A tool's arguments are read as a person reads them; a model call says which model, why, and what it cost.
     var asked = seen.Steps.First(s => s.Kind == TraceKind.ToolCall);
     Assert.Equal("Approve the supplier", asked.Tool);
-    Assert.Equal(["supplier: Brightwater Castings", "paymentDays: 45", "conditions: Audit within a year."], asked.Given.Select(g => g.Name + ": " + g.Value).ToList());
+    Assert.Equal(["supplier: Brightwater Castings", "paymentDays: 45", "conditions: Audit within a year."], asked.Given.Select(g => g.Name + ": " + (g.Named == "" ? g.Value : g.Named)).ToList());
+    // The skill's words for the supplier sit beside the id the tool ran with, never instead of it.
+    Assert.Equal(supplier.ToString(), asked.Given[0].Value);
     var call = seen.Steps.First(s => s.Kind == TraceKind.ModelCall);
     Assert.Equal("Small", call.Model);
     Assert.Equal("$0.0010", call.Cost);
@@ -362,7 +364,7 @@ void the_inspector_tells_a_piece_of_work_to_somebody_who_was_not_there() {
     Assert.Equal(1, seen.Tree.Count);
 
     // Work that handed a piece on shows the tree, and every piece's steps in the one record.
-    var screening = InspectAgentWork(StepAt(supplier, "Screening").Id)!;
+    var screening = WorkInspection.OfTask(StepAt(supplier, "Screening").Id)!;
     Assert.Equal(["Screener, check documents", "Insurance reader, read insurance"], screening.Tree.Select(p => p.Name + ", " + p.Skill).ToList());
     Assert.Equal([0, 1], screening.Tree.Select(p => p.Depth).ToList());
     Assert.True(screening.Tree[0].This);
@@ -378,7 +380,7 @@ void a_step_that_failed_is_told_with_each_attempt_and_why() {
   var supplier = TheBrightwaterCase();
   runas (Edda) {
     var last = StepAt(supplier, "Assessing");
-    var seen = InspectAgentWork(last.Id)!;
+    var seen = WorkInspection.OfTask(last.Id)!;
     Assert.Equal(AgentTaskStatus.Failed, seen.Status);
     Assert.Equal(2, seen.Attempt);
     Assert.StartsWith("The model could not be reached:", seen.Outcome);
@@ -397,14 +399,17 @@ void the_inspector_shows_each_reader_what_is_theirs_to_read() {
   runas (Mara) { screening = StepAt(supplier, "Screening").Id; deciding = StepAt(supplier, "Deciding").Id; }
   // Jonas: the screening was done for him, so he reads it with what it said. The registrar's work was for nobody.
   runas (Jonas) {
-    var mine = InspectAgentWork(screening)!;
+    var mine = WorkInspection.OfTask(screening)!;
     Assert.False(mine.Steps.Any(s => s.Kept));
-    Assert.Equal(["supplier: Brightwater Castings"], mine.Steps.First(s => s.Kind == TraceKind.ToolCall).Given.Select(g => g.Name + ": " + g.Value).ToList());
-    Assert.Null(InspectAgentWork(deciding));
+    // He reads the supplier by name, beside the id the tool ran with (Osysharp.Agents 4).
+    var given = mine.Steps.First(s => s.Kind == TraceKind.ToolCall).Given;
+    Assert.Equal(["supplier: Brightwater Castings"], given.Select(g => g.Name + ": " + g.Named).ToList());
+    Assert.Equal(supplier.ToString(), given[0].Value);
+    Assert.Null(WorkInspection.OfTask(deciding));
   }
   // Mara supervises: she reads that each step happened, and not what it said.
   runas (Mara) {
-    var seen = InspectAgentWork(screening)!;
+    var seen = WorkInspection.OfTask(screening)!;
     Assert.Equal(AgentTaskStatus.Done, seen.Status);
     Assert.True(seen.Steps.Where(s => s.Kind == TraceKind.ToolCall).All(s => s.Kept));
     Assert.Equal(0, seen.Steps.First(s => s.Kind == TraceKind.ToolCall).Given.Count);
@@ -413,8 +418,8 @@ void the_inspector_shows_each_reader_what_is_theirs_to_read() {
   }
   // Rafi has no business in the office: nothing is his.
   runas (Rafi) {
-    Assert.Null(InspectAgentWork(screening));
-    Assert.Null(InspectAgentWork(deciding));
+    Assert.Null(WorkInspection.OfTask(screening));
+    Assert.Null(WorkInspection.OfTask(deciding));
     Assert.Null(RunOfWork.Read(screening));
   }
 }
@@ -430,7 +435,7 @@ void what_was_erased_is_shown_as_erased_and_the_record_still_checks() {
     UnitOfWork.Commit();
   }
   runas (Edda) {
-    var seen = InspectAgentWork(screening)!;
+    var seen = WorkInspection.OfTask(screening)!;
     Assert.True(seen.Intact);
     Assert.Equal("What it said was erased on 15 Oct 2031, 08:00: Kept thirty days.", seen.Erasures[0]);
     Assert.Equal("", seen.Result);
@@ -455,7 +460,7 @@ void what_the_agent_has_been_told_since_is_set_apart_from_what_it_ran_with() {
     });
     ActivateAgentInstruction(told, "Agreed with the lead.");
     UnitOfWork.Commit();
-    var seen = InspectAgentWork(step.Id)!;
+    var seen = WorkInspection.OfTask(step.Id)!;
     Assert.Equal("It ran before anybody had taught Registrar anything. Since then 1 has been made active that it had not been sent.", seen.RanWith);
     Assert.Equal(0, seen.Sent.Count);
     Assert.Equal(["A supplier with a single site is audited within six months."], seen.Since);

@@ -7,10 +7,10 @@
 app Procurement {
   model "model/**/*.osy";
   tests "**/*.test.osy";
-  use Osysharp.Agents@3;
+  use Osysharp.Agents@4;
   use Osysharp.Agents.Testing@2;
-  use Osysharp.Agents.Inspector@3;
-  use Osysharp.Agents.Teaching@2;
+  use Osysharp.Agents.Inspector@5;
+  use Osysharp.Agents.Teaching@3;
   use Osysharp.Agents.Processes@3;
   use Osysharp.Processes@1;
   use Osysharp.Llm@4;
