@@ -1,0 +1,86 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+
+/// Everything the Instructions page shows for one agent.
+public class InstructionBoard {
+  /// The agent, by its class's full name, and as a person reads it.
+  public string Agent = "";
+  public string Name = "";
+  /// The set it is on — 0 before anybody taught it anything — and how many instructions are active.
+  public int Set = 0;
+  /// Whoever is looking may make active, edit, reject, retire and roll back; may propose one outright.
+  public bool MayTeach = false;
+  public bool MayPropose = false;
+  public List<InstructionCard> Proposed = [];
+  public List<InstructionCard> Active = [];
+  public List<InstructionCard> Past = [];
+  /// Newest first; the last line is "before anybody taught it anything".
+  public List<SetCard> History = [];
+  public List<SkillChoice> Skills = [];
+
+  /// ⭐ AN AGENT'S INSTRUCTIONS, for its page: what is waiting to be read, what is active, what is past, and every
+  /// change to the set — each as whoever is looking may read it. Somebody who only gives the agent work sees what it
+  /// is told for their own work, and nothing that is only proposed.
+  [Server, Authorize(IsAuthenticated)]
+  public static InstructionBoard OfAgent(string agent) {
+    var me = Session.CurrentUser;
+    var board = new InstructionBoard { Agent = agent, Name = Agents.ShortName(agent), Set = InstructionSetOf(agent) };
+    if (!Agents.Names().Contains(agent)) { return board; }
+    board.MayTeach = Security.Authorize(me, TeachesAgents);
+    board.MayPropose = board.MayTeach || Security.Authorize(me, SupervisesAgents);
+    var allWork = Security.Authorize(me, SupervisesAgents) || Security.Authorize(me, AuditsAgents);
+    foreach (var s in Osysharp.Agents.Skills.Of(agent)) { board.Skills.Add(new SkillChoice { Skill = s.Skill, Label = s.Label }); }
+    foreach (var i in InstructionsOfAgent(agent)) {
+      if (i.State == InstructionState.Proposed) { board.Proposed.Add(InstructionCard.OfInstruction(i, false, allWork)); }
+      else if (i.State == InstructionState.Active) { board.Active.Add(InstructionCard.OfInstruction(i, true, allWork)); }
+      else { board.Past.Add(InstructionCard.OfInstruction(i, true, allWork)); }
+    }
+    var nowHash = InstructionSetHashNow(agent);
+    foreach (var set in InstructionSetsOf(agent)) {
+      var who = set.By == null ? (set.Change == InstructionChange.Erased || set.Change == InstructionChange.Withheld ? "A privacy request" : "Somebody no longer here") : TeachingWords.Named(set.By);
+      var did = set.Change == InstructionChange.Activated ? "made an instruction active"
+              : set.Change == InstructionChange.Retired ? "retired an instruction"
+              : set.Change == InstructionChange.RolledBack ? (set.RestoredFrom == 0 ? "put " + board.Name + " back to before it was taught anything" : $"put {board.Name} back to set {set.RestoredFrom}")
+                                                             + (set.Skill == "" ? "" : ", for its work on " + TeachingWords.Skill(set.Skill))
+              : set.Change == InstructionChange.Erased ? "erased an instruction"
+              : "took an instruction out of use";
+      board.History.Add(new SetCard {
+        Number = set.Number, Said = who + " " + did, When = TeachingWords.Dated(set.At), Why = set.Why,
+        Instruction = set.Instruction == null ? "" : set.Instruction!.Guidance, Count = set.Count,
+        Current = set.Number == board.Set, SameAsNow = set.Hash == nowHash,
+      });
+    }
+    board.History.Add(new SetCard { Number = 0, Said = "Before anybody taught it anything", Count = 0, Current = board.Set == 0, SameAsNow = nowHash == "" });
+    return board;
+  }
+
+  // ── the Instructions page's presses ─────────────────────────────────────────────────────────────────────────────────
+
+  private static AgentInstruction InstructionById(Guid id) {
+    var i = AgentInstruction.FirstOrDefault(x => x.Id == id);
+    if (i == null) { throw new AgentRefused("That instruction is not yours to see."); }
+    return i!;
+  }
+
+  /// Make a proposed or retired instruction active. Answers the agent's new set number.
+  [Server, Authorize(IsAuthenticated)]
+  public static int Activate(Guid instruction, string why = "") { return ActivateAgentInstruction(InstructionById(instruction), why).Number; }
+
+  [Server, Authorize(IsAuthenticated)]
+  public static void Reject(Guid instruction, string why) { RejectAgentInstruction(InstructionById(instruction), why); }
+
+  [Server, Authorize(IsAuthenticated)]
+  public static int Retire(Guid instruction, string why) { return RetireAgentInstruction(InstructionById(instruction), why).Number; }
+
+  [Server, Authorize(IsAuthenticated)]
+  public static void Revise(Guid instruction, string guidance, string why) { ReviseAgentInstruction(InstructionById(instruction), guidance, why); }
+
+  [Server, Authorize(IsAuthenticated)]
+  public static int RollBack(string agent, int toSet, string why) { return RollBackAgentInstructions(agent, toSet, why).Number; }
+
+  [Server, Authorize(IsAuthenticated)]
+  public static void Propose(string agent, string skill, string guidance, string why) {
+    ProposeAgentInstruction(new InstructionDraft { Agent = agent, Skill = skill, Guidance = guidance, Why = why });
+  }
+}

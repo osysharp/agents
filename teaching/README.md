@@ -5,7 +5,7 @@ The two places people teach an AI agent, drawn: **Correct this** on a piece of i
 
 ```osy
 use Osysharp.Agents@2;
-use Osysharp.Agents.Teaching@2;
+use Osysharp.Agents.Teaching@3;
 
 [Route("/work/{task}")] [Authorize(UsesAgents)]
 component WorkPage(Guid task) { render { WorkTeaching(task); } }
@@ -43,8 +43,7 @@ at into what the agent is told, without becoming a rule nobody read.
 | `WorkTeaching(task)` | One piece of work, for teaching: what it handed back with **Correct this**, what it was told when it ran and what it has been told since, the corrections made so far, and its steps — each with its own button once shown. Says so when the work is not whoever-is-looking's to see. |
 | `CorrectThis(task, step:, proposal:, label:, agent:, changed:, quiet:)` | The button alone, for a run page of your own. Pressed, it opens in place. |
 | `AgentInstructions(agent)` | An agent's page: where it stands (its instruction set), what is waiting to be read, what is active, what is retired or rejected, and the history of every set — with Activate, Edit, Reject, Retire, Activate again, Roll back and Propose an instruction for those who may. |
-| `CorrectionLine(card)` | One correction as it reads on the work. |
-| `WorkTeachingOf(task)` · `InstructionBoardOf(agent)` · `SendCorrection(task, form)` | What the screens read and send, for a screen of your own. |
+| `WorkTeachingView.OfWork(task)` · `InstructionBoard.OfAgent(agent)` · `CorrectionForm.Send(task, form)` | What the screens read and send, for a screen of your own. |
 
 The screens decide nothing: who may correct, who may make an instruction active, retire one or roll back is
 [`Osysharp.Agents`](../agents)' to say. A control somebody may not use is not offered, and one that is refused says
@@ -83,9 +82,10 @@ osy test kits/agents-teaching/tests --pixels   # the same in a real browser, pho
 
 ## Source and package
 
-- Package: `Osysharp.Agents.Teaching` — `use Osysharp.Agents.Teaching@2;`
-- Source: [`kits/agents-teaching`](.) — `model/Views.osy` (what the screens read and send), `model/ui/Correct.osy`
-  (`CorrectThis`, `WorkTeaching`), `model/ui/Instructions.osy` (`AgentInstructions`)
+- Package: `Osysharp.Agents.Teaching` — `use Osysharp.Agents.Teaching@3;`
+- Source: [`kits/agents-teaching`](.) — one file per declaration under `model/`: the cards and views the screens read and
+  send (`CorrectionCard`, `InstructionCard`, `InstructionBoard`, `WorkTeachingView`, `CorrectionForm`, …), the screens
+  (`CorrectThis`, `WorkTeaching`, `AgentInstructions`) and the rows they draw, and `TeachingWords`
 - Uses [`Osysharp.Agents`](../agents) (corrections, instructions, instruction sets) and `Osysharp.Ui`.
 
 ## Examples
@@ -105,7 +105,7 @@ void a_piece_of_work_is_shown_to_those_it_is_for_and_corrected_by_them() {
   Guid task = Guid.Empty;
   runas (Ines) {
     task = LabelFor("1887.4", "first");
-    var view = WorkTeachingOf(task)!;
+    var view = WorkTeachingView.OfWork(task)!;
     Assert.True(view.MayCorrect);
     Assert.True(view.Ended);
     Assert.Equal("Captioner", view.Name);
@@ -115,17 +115,17 @@ void a_piece_of_work_is_shown_to_those_it_is_for_and_corrected_by_them() {
     Assert.Equal(9, view.Steps.Count);
     Assert.Equal("Captioner was given write label: Label for 1887.4, Brass sextant.", view.Steps[0].Said);
     // A step is corrected by its place in the record.
-    SendCorrection(task, new CorrectionForm { Wrong = "It copied the entry.", Right = "Say it for a visitor.", Because = "Nobody reads a catalogue aloud.", Step = 6 });
+    CorrectionForm.Send(task, new CorrectionForm { Wrong = "It copied the entry.", Right = "Say it for a visitor.", Because = "Nobody reads a catalogue aloud.", Step = 6 });
     UnitOfWork.Commit();
-    var corrected = WorkTeachingOf(task)!.Corrections.Single();
+    var corrected = WorkTeachingView.OfWork(task)!.Corrections.Single();
     Assert.StartsWith("Step 6: ", corrected.About);
     // Nothing was proposed: she did not ask for it.
-    Assert.Equal(0, InstructionBoardOf(TheCaptioner).Proposed.Count);
+    Assert.Equal(0, InstructionBoard.OfAgent(TheCaptioner).Proposed.Count);
   }
   // Another curator's work is not June's to see, and so not hers to correct.
   runas (June) {
-    Assert.Null(WorkTeachingOf(task));
-    Assert.Throws<AgentRefused>(() => SendCorrection(task, new CorrectionForm { Wrong = "x", Right = "y", Because = "z" }));
+    Assert.Null(WorkTeachingView.OfWork(task));
+    Assert.Throws<AgentRefused>(() => CorrectionForm.Send(task, new CorrectionForm { Wrong = "x", Right = "y", Because = "z" }));
   }
 }
 ```

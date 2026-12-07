@@ -1,0 +1,74 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+
+/// Everything "teaching" shows on one piece of work.
+public class WorkTeachingView {
+  public Guid Task;
+  public string Agent = "";
+  public string Name = "";
+  public string Skill = "";
+  public string About = "";
+  public string Status = "";
+  public bool Ended = false;
+  /// What it handed back, as text.
+  public string Result = "";
+  /// What it ran with, in a sentence; the instructions it was sent; and those made active since that it was not.
+  public string RanWith = "";
+  public List<InstructionCard> Sent = [];
+  public List<InstructionCard> NotYet = [];
+  public List<WorkStep> Steps = [];
+  public List<CorrectionCard> Corrections = [];
+  /// Whoever is looking may correct it.
+  public bool MayCorrect = false;
+
+  /// ⭐ ONE PIECE OF WORK, for teaching: what it was told, what it handed back, each step of its record, and the
+  /// corrections people have made of it. Null when it is not whoever-is-looking's to read.
+  [Server, Authorize(IsAuthenticated)]
+  public static WorkTeachingView? OfWork(Guid task) {
+    var t = AgentTask.FirstOrDefault(x => x.Id == task);
+    if (t == null) { return null; }
+    var me = Session.CurrentUser;
+    var view = new WorkTeachingView {
+      Task = t!.Id, Agent = t!.Agent, Name = Agents.ShortName(t!.Agent), Skill = t!.Skill == "" ? "" : TeachingWords.Skill(t!.Skill), About = t!.About,
+      Status = t!.Status.Label, Ended = t!.Status != AgentTaskStatus.Working && t!.Status != AgentTaskStatus.Waiting,
+      Result = ResultWords(t!.Result),
+    };
+    view.MayCorrect = me != null
+      && ((t!.Requester != null && t!.Requester!.Id == me!.Id) || (t!.StartedBy != null && t!.StartedBy!.Id == me!.Id)
+          || Security.Authorize(me, SupervisesAgents) || Security.Authorize(me, TeachesAgents));
+    var ran = InstructionsOf(t!);
+    view.RanWith = ran.Words;
+    foreach (var i in ran.Sent) { view.Sent.Add(InstructionCard.OfInstruction(i, false, false)); }
+    foreach (var i in ran.NotYet) { view.NotYet.Add(InstructionCard.OfInstruction(i, false, false)); }
+    foreach (var line in TraceEvent.ChainOf(t!)) {
+      if (line.Task != t!.Id) { continue; }
+      view.Steps.Add(new WorkStep { Seq = line.Seq, Kind = line.Kind.Label, Said = line.Summary });
+    }
+    foreach (var c in CorrectionsOf(t!)) { view.Corrections.Add(CorrectionCard.OfCorrection(c)); }
+    return view;
+  }
+
+  /// A result as a person reads it: the one text of a result that is one, else the JSON as it was handed back.
+  private static string ResultWords(string? result) {
+    if (result == null || result == "") { return ""; }
+    var text = result!;
+    if (text.StartsWith("\"") && text.EndsWith("\"") && text.Length >= 2) {
+      return text.Substring(1, text.Length - 2).Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\u0027", "'");
+    }
+    try {
+      var parts = JsonSerializer.Deserialize<Dictionary<string, Json>>(text);
+      List<string> lines = [];
+      foreach (var key in parts.Keys) {
+        var value = parts[key].ToString();
+        if (value.StartsWith("\"") && value.EndsWith("\"") && value.Length >= 2) {
+          value = value.Substring(1, value.Length - 2).Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\u0027", "'");
+        }
+        lines.Add(parts.Keys.Count == 1 ? value : key + ": " + value);
+      }
+      return string.Join("\n", lines);
+    } catch (Exception e) {
+      return text;
+    }
+  }
+}

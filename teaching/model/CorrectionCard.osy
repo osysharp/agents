@@ -1,0 +1,31 @@
+namespace Osysharp.Agents.Teaching;
+
+// What the screens read and send: an agent's instructions and one piece of work, each as whoever is looking may
+// see it, and each change a person makes on screen carried to `Osysharp.Agents`' own function for it.
+
+/// One correction, as a person reads it.
+public class CorrectionCard {
+  public Guid Id;
+  /// Who wrote it, and when — "Ines Okafor, 3 Mar 2031".
+  public string By = "";
+  public string When = "";
+  /// What of the work it is about: "The result", "Step 4: …", "A proposal: …".
+  public string About = "";
+  public string Wrong = "";
+  public string Right = "";
+  public string Because = "";
+  public string Severity = "";
+  public bool Serious = false;
+  public bool Withdrawn = false;
+  public bool Erased = false;
+
+  internal static CorrectionCard OfCorrection(AgentCorrection c) {
+    var about = c.About == CorrectionAbout.Step ? $"Step {c.Step}" + (c.StepSaid == "" ? "" : ": " + c.StepSaid)
+              : c.About == CorrectionAbout.Proposal ? "A proposal" + (c.Proposal == null ? "" : ": " + c.Proposal!.Label)
+              : "The result";
+    return new CorrectionCard {
+      Id = c.Id, By = TeachingWords.Named(c.By), When = TeachingWords.Dated(c.At), About = about, Wrong = c.Wrong, Right = c.Right, Because = c.Because,
+      Severity = c.Severity.Label, Serious = c.Severity == CorrectionSeverity.Serious, Withdrawn = c.WithdrawnAt != null, Erased = c.ErasedAt != null,
+    };
+  }
+}

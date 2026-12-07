@@ -1,0 +1,9 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+
+/// One skill an instruction can be for.
+public class SkillChoice {
+  public string Skill = "";
+  public string Label = "";
+}

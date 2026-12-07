@@ -1,0 +1,118 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One instruction: what the agent is told, what work it is for, where it came from, who decided — and, for whoever
+/// teaches, what can be done with it.
+[Composable]
+internal component InstructionRow(InstructionCard card, bool mayTeach, string agent, Action<string> changed) {
+  string mode = "";
+  string reason = "";
+  string guidance = "";
+  string why = "";
+  string problem = "";
+  bool sources = false;
+
+  action Activate() {
+    problem = "";
+    try {
+      var set = InstructionBoard.Activate(card.Id);
+      changed("Active. " + agent + " is on instruction set " + set.ToString() + "; work it starts from now on is sent this.");
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action AskReject() { mode = "reject"; reason = ""; problem = ""; }
+  action AskRetire() { mode = "retire"; reason = ""; problem = ""; }
+  action Edit() { mode = "edit"; guidance = card.Guidance; why = card.Why; problem = ""; }
+  action Back() { mode = ""; problem = ""; }
+  action Reject() {
+    problem = "";
+    try { InstructionBoard.Reject(card.Id, reason); mode = ""; changed("Rejected. Whoever proposed it can read why."); } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Retire() {
+    problem = "";
+    try {
+      var set = InstructionBoard.Retire(card.Id, reason);
+      mode = "";
+      changed("Retired. " + agent + " is on instruction set " + set.ToString() + "; work it starts from now on is not sent this.");
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Save() {
+    problem = "";
+    try { InstructionBoard.Revise(card.Id, guidance, why); mode = ""; changed("Saved. It is still waiting to be made active."); } catch (Exception ex) { problem = ex.Message; }
+  }
+  action ToggleSources() { sources = !sources; }
+
+  render {
+    Stack(gap: 3, px: 5, py: 4, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "Instruction") {
+      if (card.Erased) { Text("What this instruction said has been erased.", fontSize: FontSize.Body, color: Colors.TextMuted); }
+      if (!card.Erased && mode != "edit") {
+        Text(card.Guidance, fontSize: FontSize.Subhead, fontWeight: FontWeight.Medium, lineHeight: "1.45", maxW: "64ch",
+             color: card.State == InstructionState.Active || card.State == InstructionState.Proposed ? Colors.OnSurface : Colors.TextSecondary);
+        Text("Because " + TeachingWords.LowerFirst(card.Why), fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+      }
+      Stack(gap: 1) {
+        Text(card.Scope, fontSize: FontSize.Label, color: Colors.TextMuted);
+        Text(card.From, fontSize: FontSize.Label, color: Colors.TextMuted);
+        if (card.Decided != "") { Text(card.Decided + (card.DecidedWhy == "" ? "" : ": " + card.DecidedWhy), fontSize: FontSize.Label, color: Colors.TextMuted, maxW: "70ch"); }
+      }
+      if (card.State == InstructionState.Active) {
+        Text(InstructionCard.EffectWords(card), fontSize: FontSize.Label, color: card.NotFollowed > 0 ? Colors.Warning.Text : Colors.TextSecondary, maxW: "70ch", lineHeight: "1.5", label: "Whether it helped");
+      }
+
+      if (card.Sources.Count > 0) {
+        Row(gap: 2) { Button(sources ? "Hide what it was drawn from" : "Show what it was drawn from", onPress: ToggleSources, tone: Tone.Ghost, size: Size.Sm); }
+        if (sources) {
+          Stack(gap: 0, bg: Colors.Sunken, rounded: Radius.Md, label: "Drawn from") {
+            foreach (var c in card.Sources) { CorrectionLine(c); }
+          }
+        }
+      }
+
+      if (mode == "edit") {
+        Stack(gap: 3, label: "Edit instruction") {
+          TextAreaField("What " + agent + " is told", value: guidance, rows: 2);
+          TextAreaField("Why", value: why, rows: 2);
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+          Row(gap: 2, justify: Justify.End) {
+            Button("Back", onPress: Back, tone: Tone.Ghost);
+            Button("Save", onPress: Save, tone: Tone.Primary, disabled: guidance.Trim() == "" || why.Trim() == "");
+          }
+        }
+      }
+      if (mode == "reject") {
+        Stack(gap: 3, label: "Reject instruction") {
+          TextAreaField("Why not?", value: reason, rows: 2, hint: "Whoever proposed it reads this.");
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+          Row(gap: 2, justify: Justify.End) {
+            Button("Back", onPress: Back, tone: Tone.Ghost);
+            Button("Reject", onPress: Reject, tone: Tone.Danger, disabled: reason.Trim() == "");
+          }
+        }
+      }
+      if (mode == "retire") {
+        Stack(gap: 3, label: "Retire instruction") {
+          TextAreaField("Why is it retired?", value: reason, rows: 2, hint: "Kept with the change. Work already under way finishes as it started.");
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+          Row(gap: 2, justify: Justify.End) {
+            Button("Back", onPress: Back, tone: Tone.Ghost);
+            Button("Retire", onPress: Retire, tone: Tone.Danger, disabled: reason.Trim() == "");
+          }
+        }
+      }
+
+      if (mode == "" && mayTeach && !card.Erased) {
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, wrap: Wrapping.Wrap) {
+          if (card.State == InstructionState.Proposed) {
+            Button("Activate", onPress: Activate, tone: Tone.Primary);
+            Button("Edit", onPress: Edit);
+            Button("Reject", onPress: AskReject, tone: Tone.Ghost);
+          }
+          if (card.State == InstructionState.Active) { Button("Retire", onPress: AskRetire); }
+          if (card.State == InstructionState.Retired) { Button("Activate again", onPress: Activate); }
+        }
+      }
+    }
+  }
+}

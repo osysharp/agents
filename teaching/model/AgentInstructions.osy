@@ -1,0 +1,148 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+// An agent's Instructions page — what it is told beyond what its developers wrote: what is waiting to be read, what
+// is active, what is past, and every change to the set, with the presses for those who teach.
+
+/// ⭐ AN AGENT'S INSTRUCTIONS, as a page's body. Whoever teaches the agents reads what is proposed — with the
+/// corrections it was drawn from — and activates, edits or rejects it; retires what is active; and puts the agent
+/// back to an earlier set from its history. Everybody else reads what the agent is told for their own work.
+///
+///     [Route("/agents/captioner/instructions")] [Authorize(UsesAgents)]
+///     component CaptionerInstructions() { render { AgentInstructions(Agents.Of<Captioner>().Name); } }
+///
+/// In a test: `Ui.Click("Activate")`, `Ui.Click("Retire")` then fill "Why is it retired?", `Ui.Click("Roll back to
+/// set 1")` then fill "Why is it put back?".
+[Composable]
+public component AgentInstructions(string agent) {
+  InstructionBoard? board = null;
+  bool loaded = false;
+  string problem = "";
+  bool proposing = false;
+  bool showPast = false;
+  string guidance = "";
+  string why = "";
+  string skill = "";
+  string notice = "";
+
+  action Load() {
+    try { board = InstructionBoard.OfAgent(agent); problem = ""; } catch (Exception ex) { problem = ex.Message; }
+    loaded = true;
+  }
+  on mount { Load(); }
+
+  action Changed(string said) { notice = said; Load(); }
+  action StartProposing() { proposing = true; notice = ""; problem = ""; }
+  action StopProposing() { proposing = false; guidance = ""; why = ""; skill = ""; problem = ""; }
+  action PickSkill(string s) { skill = s; }
+  action Propose() {
+    problem = "";
+    try {
+      InstructionBoard.Propose(agent, skill, guidance, why);
+      proposing = false;
+      guidance = "";
+      why = "";
+      skill = "";
+      Changed("Proposed. It is waiting to be read.");
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action TogglePast() { showPast = !showPast; }
+
+  render {
+    Stack(gap: 7, w: "100%", maxW: "820px", label: "Instructions") {
+      if (!loaded) {
+        Stack(gap: 5, label: "Loading the instructions") {
+          Skeleton(SkeletonShape.HalfLine);
+          Skeleton(SkeletonShape.Block);
+          Stack(gap: 2) { Skeleton(); Skeleton(); Skeleton(SkeletonShape.HalfLine); }
+        }
+      }
+      if (loaded && board == null) { Alert("The instructions could not be shown: " + problem, tone: Tone.Danger); }
+      if (board != null) {
+        // Where it stands: the set, said large, and what that means in a sentence.
+        Row(gap: 5, align: Align.End, justify: Justify.Between, wrap: Wrapping.Wrap, label: "Where it stands") {
+          Stack(gap: 2) {
+            Text(board.Name + " is on", fontSize: FontSize.Label, color: Colors.TextMuted);
+            Text(board.Set == 0 ? "No instructions yet" : "Instruction set " + board.Set.ToString(), fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2");
+            Text(board.Active.Count == 0
+                   ? board.Name + " works from what its developers wrote, and nothing more."
+                   : board.Name + " is told " + (board.Active.Count == 1 ? "one thing" : board.Active.Count.ToString() + " things") + " beyond what its developers wrote.",
+                 fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "60ch");
+          }
+          if (board.MayPropose && !proposing) { Button("Propose an instruction", onPress: StartProposing); }
+        }
+        if (notice != "") { Alert(notice, tone: Tone.Success); }
+
+        if (proposing) {
+          Stack(gap: 4, px: 5, py: 5, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "New instruction") {
+            Text("Propose an instruction", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            TextAreaField("What should " + board.Name + " do?", value: guidance, rows: 2, hint: "One thing, in the words it will be sent. At most 600 characters.");
+            TextAreaField("Why?", value: why, rows: 2, hint: "For whoever reads it before it is made active. The agent is not sent this.");
+            if (board.Skills.Count > 0) {
+              Stack(gap: 2, label: "For which work") {
+                Text("For which work", fontSize: FontSize.Label, fontWeight: FontWeight.Medium);
+                Row(gap: 2, wrap: Wrapping.Wrap) {
+                  Button("Everything it does", onPress: () => PickSkill(""), tone: skill == "" ? Tone.Primary : Tone.Default, size: Size.Sm);
+                  foreach (var s in board.Skills) {
+                    Button(s.Label, onPress: () => PickSkill(s.Skill), tone: skill == s.Skill ? Tone.Primary : Tone.Default, size: Size.Sm);
+                  }
+                }
+              }
+            }
+            if (problem != "") { Alert(problem, tone: Tone.Danger); }
+            Row(gap: 2, justify: Justify.End) {
+              Button("Cancel", onPress: StopProposing, tone: Tone.Ghost);
+              Button("Propose", onPress: Propose, tone: Tone.Primary, disabled: guidance.Trim() == "" || why.Trim() == "");
+            }
+          }
+        }
+
+        // Waiting to be read: what needs somebody. First, and only when there is something.
+        if (board.Proposed.Count > 0) {
+          Stack(gap: 3, label: "Waiting to be read") {
+            Stack(gap: 1) {
+              Text("Waiting to be read", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+              Text(board.MayTeach ? board.Name + " is sent none of these until you make one active."
+                                  : board.Name + " is sent none of these until somebody who teaches the agents makes one active.",
+                   fontSize: FontSize.Label, color: Colors.TextSecondary);
+            }
+            foreach (var card in board.Proposed) { InstructionRow(card, board.MayTeach, board.Name, Changed); }
+          }
+        }
+
+        Stack(gap: 3, label: "Active") {
+          Text("Active", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+          if (board.Active.Count == 0) {
+            EmptyState("Nothing is active",
+                       body: board.Proposed.Count > 0 ? "Read what is waiting above."
+                           : "An instruction starts as a correction: open a piece of " + board.Name + "'s work and choose Correct this.");
+          }
+          foreach (var card in board.Active) { InstructionRow(card, board.MayTeach, board.Name, Changed); }
+        }
+
+        if (board.Past.Count > 0) {
+          Stack(gap: 3, label: "Retired and rejected") {
+            Row(gap: 3, align: Align.Center) {
+              Text("Retired and rejected", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+              Button(showPast ? "Hide" : "Show " + board.Past.Count.ToString(), onPress: TogglePast, tone: Tone.Ghost, size: Size.Sm);
+            }
+            if (showPast) { foreach (var card in board.Past) { InstructionRow(card, board.MayTeach, board.Name, Changed); } }
+          }
+        }
+
+        Stack(gap: 3, label: "History") {
+          Stack(gap: 1) {
+            Text("History", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            Text("Every change to what " + board.Name + " is told is a set. Work under way finishes under the set it started with.",
+                 fontSize: FontSize.Label, color: Colors.TextSecondary, maxW: "68ch", lineHeight: "1.5");
+          }
+          Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg) {
+            foreach (var set in board.History) { SetRow(set, board.Agent, board.Name, board.MayTeach, Changed); }
+          }
+        }
+      }
+    }
+  }
+}

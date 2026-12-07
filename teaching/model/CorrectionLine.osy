@@ -1,0 +1,28 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Ui;
+
+/// One correction, as it reads on the work it corrects.
+[Composable]
+internal component CorrectionLine(CorrectionCard c) {
+  render {
+    Stack(gap: 2, px: 4, py: 3, opacity: c.Withdrawn ? "0.6" : "1") {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        Text(c.About, fontSize: FontSize.Label, fontWeight: FontWeight.Medium);
+        if (c.Serious) { Badge(c.Severity, tone: Tone.Danger); }
+        if (!c.Serious) { Badge(c.Severity, tone: Tone.Ghost); }
+        if (c.Withdrawn) { Badge("Taken back", tone: Tone.Ghost); }
+        Spacer();
+        Text(c.By + ", " + c.When, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+      if (c.Erased) { Text("What it said has been erased.", fontSize: FontSize.Body, color: Colors.TextMuted); }
+      if (!c.Erased) {
+        Stack(gap: 1) {
+          Text(c.Wrong, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "68ch");
+          Text("It should have been: " + c.Right, fontSize: FontSize.Body, fontWeight: FontWeight.Medium, lineHeight: "1.5", maxW: "68ch");
+          Text("Because " + TeachingWords.LowerFirst(c.Because), fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "68ch");
+        }
+      }
+    }
+  }
+}

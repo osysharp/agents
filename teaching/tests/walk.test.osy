@@ -26,7 +26,7 @@ void a_mistake_is_corrected_taught_and_then_rolled_back() {
     UnitOfWork.Commit();
     Assert.Equal("Corrected, and an instruction is proposed. Captioner does nothing differently until somebody who teaches the agents makes it active.", sent.Said);
     Assert.NotNull(sent.Instruction);
-    var onTheWork = WorkTeachingOf(first)!;
+    var onTheWork = WorkTeachingView.OfWork(first)!;
     Assert.Equal("The result", onTheWork.Corrections.Single().About);
     Assert.Equal("Ines Okafor", onTheWork.Corrections.Single().By);
     Assert.Equal("3 Mar 2031", onTheWork.Corrections.Single().When);
@@ -36,24 +36,24 @@ void a_mistake_is_corrected_taught_and_then_rolled_back() {
     Assert.Equal("", SentIn("second"));
     Assert.Contains("circa 1815", LabelOn("1902.11"));
     // She sees her proposal waiting, and is offered no way to make it active.
-    var hers = InstructionBoardOf(TheCaptioner);
+    var hers = InstructionBoard.OfAgent(TheCaptioner);
     Assert.False(hers.MayTeach);
     Assert.Equal(StyleRule(), hers.Proposed.Single().Guidance);
     Assert.Equal(0, hers.Set);
-    Assert.Denied(() => ActivateFromPage(hers.Proposed.Single().Id));
+    Assert.Denied(() => InstructionBoard.Activate(hers.Proposed.Single().Id));
   }
 
   // 4. Marek reads it — with the correction it was drawn from — and makes it active.
   runas (Marek) {
-    var board = InstructionBoardOf(TheCaptioner);
+    var board = InstructionBoard.OfAgent(TheCaptioner);
     Assert.True(board.MayTeach);
     var proposed = board.Proposed.Single();
     Assert.Equal("Its work on write label", proposed.Scope);
     Assert.Equal("Proposed by Ines Okafor from 1 correction", proposed.From);
     Assert.Equal("The label says circa 1850.", proposed.Sources.Single().Wrong);
-    Assert.Equal(1, ActivateFromPage(proposed.Id));
+    Assert.Equal(1, InstructionBoard.Activate(proposed.Id));
     UnitOfWork.Commit();
-    var after = InstructionBoardOf(TheCaptioner);
+    var after = InstructionBoard.OfAgent(TheCaptioner);
     Assert.Equal(1, after.Set);
     Assert.Equal("Made active by Marek Havel on 3 Mar 2031", after.Active.Single().Decided);
     Assert.Equal("Marek Havel made an instruction active", after.History[0].Said);
@@ -70,22 +70,22 @@ void a_mistake_is_corrected_taught_and_then_rolled_back() {
     var receipt = AgentTask.Single(t => t.Id == third);
     Assert.Equal(1, receipt.InstructionSet);
     Assert.Equal("1", receipt.SkillVersion);
-    var now = WorkTeachingOf(third)!;
+    var now = WorkTeachingView.OfWork(third)!;
     Assert.Equal("It ran under instruction set 1, sent 1 instruction.", now.RanWith);
     Assert.Equal(StyleRule(), now.Sent.Single().Guidance);
-    var then = WorkTeachingOf(first)!;
+    var then = WorkTeachingView.OfWork(first)!;
     Assert.Equal("It ran before anybody had taught Captioner anything. Since then 1 has been made active that it had not been sent.", then.RanWith);
     Assert.Equal(StyleRule(), then.NotYet.Single().Guidance);
   }
 
   // 7. The registrar counts whether it helped, and then — the style sheet is being rewritten — puts the captioner back.
   runas (Marek) {
-    var active = InstructionBoardOf(TheCaptioner).Active.Single();
+    var active = InstructionBoard.OfAgent(TheCaptioner).Active.Single();
     Assert.Equal(1, active.WorkSince);
     Assert.Equal(0, active.CorrectedSince);
-    Assert.Equal(2, RollBackFromPage(TheCaptioner, 0, "The style sheet is being rewritten."));
+    Assert.Equal(2, InstructionBoard.RollBack(TheCaptioner, 0, "The style sheet is being rewritten."));
     UnitOfWork.Commit();
-    var board = InstructionBoardOf(TheCaptioner);
+    var board = InstructionBoard.OfAgent(TheCaptioner);
     Assert.Equal(2, board.Set);
     Assert.Equal(0, board.Active.Count);
     Assert.Equal("Marek Havel put Captioner back to before it was taught anything", board.History[0].Said);
@@ -100,10 +100,10 @@ void a_mistake_is_corrected_taught_and_then_rolled_back() {
     Assert.Equal("", SentIn("fourth"));
     Assert.Equal("A copper signal lamp from the east pier, made at the Abbey works circa 1905.", LabelOn("1934.7"));
     Assert.Equal(2, AgentTask.Single(t => t.Id == fourth).InstructionSet);
-    Assert.Equal("It ran under instruction set 2, none of which was for this work.", WorkTeachingOf(fourth)!.RanWith);
+    Assert.Equal("It ran under instruction set 2, none of which was for this work.", WorkTeachingView.OfWork(fourth)!.RanWith);
     // What ran under set 1 still says so, and that what it was sent has been retired since.
-    Assert.Equal("It ran under instruction set 1, sent 1 instruction. 1 of what it was sent has been retired since.", WorkTeachingOf(third)!.RanWith);
-    Assert.True(VerifyTrace(AgentTask.Single(t => t.Id == third)).Intact);
+    Assert.Equal("It ran under instruction set 1, sent 1 instruction. 1 of what it was sent has been retired since.", WorkTeachingView.OfWork(third)!.RanWith);
+    Assert.True(AgentTask.Single(t => t.Id == third).VerifyTrace().Intact);
   }
 }
 
@@ -112,7 +112,7 @@ void a_piece_of_work_is_shown_to_those_it_is_for_and_corrected_by_them() {
   Guid task = Guid.Empty;
   runas (Ines) {
     task = LabelFor("1887.4", "first");
-    var view = WorkTeachingOf(task)!;
+    var view = WorkTeachingView.OfWork(task)!;
     Assert.True(view.MayCorrect);
     Assert.True(view.Ended);
     Assert.Equal("Captioner", view.Name);
@@ -122,16 +122,16 @@ void a_piece_of_work_is_shown_to_those_it_is_for_and_corrected_by_them() {
     Assert.Equal(9, view.Steps.Count);
     Assert.Equal("Captioner was given write label: Label for 1887.4, Brass sextant.", view.Steps[0].Said);
     // A step is corrected by its place in the record.
-    SendCorrection(task, new CorrectionForm { Wrong = "It copied the entry.", Right = "Say it for a visitor.", Because = "Nobody reads a catalogue aloud.", Step = 6 });
+    CorrectionForm.Send(task, new CorrectionForm { Wrong = "It copied the entry.", Right = "Say it for a visitor.", Because = "Nobody reads a catalogue aloud.", Step = 6 });
     UnitOfWork.Commit();
-    var corrected = WorkTeachingOf(task)!.Corrections.Single();
+    var corrected = WorkTeachingView.OfWork(task)!.Corrections.Single();
     Assert.StartsWith("Step 6: ", corrected.About);
     // Nothing was proposed: she did not ask for it.
-    Assert.Equal(0, InstructionBoardOf(TheCaptioner).Proposed.Count);
+    Assert.Equal(0, InstructionBoard.OfAgent(TheCaptioner).Proposed.Count);
   }
   // Another curator's work is not June's to see, and so not hers to correct.
   runas (June) {
-    Assert.Null(WorkTeachingOf(task));
-    Assert.Throws<AgentRefused>(() => SendCorrection(task, new CorrectionForm { Wrong = "x", Right = "y", Because = "z" }));
+    Assert.Null(WorkTeachingView.OfWork(task));
+    Assert.Throws<AgentRefused>(() => CorrectionForm.Send(task, new CorrectionForm { Wrong = "x", Right = "y", Because = "z" }));
   }
 }

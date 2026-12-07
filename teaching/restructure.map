@@ -1,0 +1,21 @@
+# restructure.map — written by `osy restructure --apply`: old key -> new key, one line per moved declaration.
+# Read by the deploy and by repository checks that key by name. Keep it until the deployed move has passed them.
+Osysharp.Agents.Teaching.ActivateFromPage -> Osysharp.Agents.Teaching.InstructionBoard.Activate
+Osysharp.Agents.Teaching.CardOf -> Osysharp.Agents.Teaching.CorrectionCard.OfCorrection
+Osysharp.Agents.Teaching.Dated -> Osysharp.Agents.Teaching.TeachingWords.Dated
+Osysharp.Agents.Teaching.EffectWords -> Osysharp.Agents.Teaching.InstructionCard.EffectWords
+Osysharp.Agents.Teaching.InstructionBoardOf -> Osysharp.Agents.Teaching.InstructionBoard.OfAgent
+Osysharp.Agents.Teaching.InstructionById -> Osysharp.Agents.Teaching.InstructionBoard.InstructionById
+Osysharp.Agents.Teaching.InstructionCardOf -> Osysharp.Agents.Teaching.InstructionCard.OfInstruction
+Osysharp.Agents.Teaching.LowerFirst -> Osysharp.Agents.Teaching.TeachingWords.LowerFirst
+Osysharp.Agents.Teaching.Named -> Osysharp.Agents.Teaching.TeachingWords.Named
+Osysharp.Agents.Teaching.Plural -> Osysharp.Agents.Teaching.TeachingWords.Plural
+Osysharp.Agents.Teaching.ProposeFromPage -> Osysharp.Agents.Teaching.InstructionBoard.Propose
+Osysharp.Agents.Teaching.RejectFromPage -> Osysharp.Agents.Teaching.InstructionBoard.Reject
+Osysharp.Agents.Teaching.ResultWords -> Osysharp.Agents.Teaching.WorkTeachingView.ResultWords
+Osysharp.Agents.Teaching.RetireFromPage -> Osysharp.Agents.Teaching.InstructionBoard.Retire
+Osysharp.Agents.Teaching.ReviseFromPage -> Osysharp.Agents.Teaching.InstructionBoard.Revise
+Osysharp.Agents.Teaching.RollBackFromPage -> Osysharp.Agents.Teaching.InstructionBoard.RollBack
+Osysharp.Agents.Teaching.SendCorrection -> Osysharp.Agents.Teaching.CorrectionForm.Send
+Osysharp.Agents.Teaching.SkillWords -> Osysharp.Agents.Teaching.TeachingWords.Skill
+Osysharp.Agents.Teaching.WorkTeachingOf -> Osysharp.Agents.Teaching.WorkTeachingView.OfWork

@@ -77,7 +77,7 @@ string LabelOn(string number) { return Piece.Single(p => p.Number == number).Lab
 
 /// Ines corrects a piece of work the way the screen does, and proposes the style rule from it.
 CorrectionSent InesCorrects(Guid task) {
-  return SendCorrection(task, new CorrectionForm {
+  return CorrectionForm.Send(task, new CorrectionForm {
     Wrong = "The label says circa 1850.", Right = "About 1850.",
     Because = "Visitors do not read Latin, and the style sheet says about.", Propose = true, Guidance = StyleRule(),
   });

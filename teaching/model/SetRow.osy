@@ -1,0 +1,56 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One line of the history: a change to the set, and the way back to it.
+[Composable]
+internal component SetRow(SetCard set, string agent, string agentName, bool mayTeach, Action<string> changed) {
+  bool asking = false;
+  string reason = "";
+  string problem = "";
+
+  action Ask() { asking = true; reason = ""; problem = ""; }
+  action Back() { asking = false; problem = ""; }
+  action RollBack() {
+    problem = "";
+    try {
+      var now = InstructionBoard.RollBack(agent, set.Number, reason);
+      asking = false;
+      changed(agentName + " is put back. That is instruction set " + now.ToString() + "; work it starts from now on runs under it.");
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Stack(gap: 2, px: 4, py: 3, label: set.Number == 0 ? "Before any instruction" : "Set " + set.Number.ToString()) {
+      Row(gap: 3, align: Align.Start, justify: Justify.Between, wrap: Wrapping.Wrap) {
+        Stack(gap: 1, grow: 1, minW: "0") {
+          Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+            if (set.Number > 0) { Text("Set " + set.Number.ToString(), fontSize: FontSize.Label, fontWeight: FontWeight.Semibold); }
+            Text(set.Said, fontSize: FontSize.Body);
+            if (set.Current) { Badge("Now", tone: Tone.Primary); }
+          }
+          if (set.Instruction != "") { Text("“" + set.Instruction + "”", fontSize: FontSize.Label, color: Colors.TextSecondary, maxW: "66ch", lineHeight: "1.5"); }
+          if (set.Why != "") { Text(set.Why, fontSize: FontSize.Label, color: Colors.TextSecondary, maxW: "66ch", lineHeight: "1.5"); }
+          if (set.Number > 0) { Text(set.When + ". " + (set.Count == 0 ? "Nothing active after it." : TeachingWords.Plural(set.Count, "instruction", "instructions") + " active after it."), fontSize: FontSize.Caption, color: Colors.TextMuted); }
+        }
+        if (mayTeach && !set.SameAsNow && !asking) {
+          Button(set.Number == 0 ? "Roll back to the start" : "Roll back to set " + set.Number.ToString(), onPress: Ask, tone: Tone.Ghost, size: Size.Sm);
+        }
+      }
+      if (asking) {
+        Stack(gap: 3, px: 4, py: 3, bg: Colors.Sunken, rounded: Radius.Md, label: "Going back") {
+          Text(set.Number == 0 ? agentName + " will be told nothing beyond what its developers wrote. Everything active now is retired."
+                               : agentName + " will be told exactly what it was told in set " + set.Number.ToString() + ". What has been made active since is retired.",
+               fontSize: FontSize.Body, lineHeight: "1.5", maxW: "64ch");
+          TextAreaField("Why is it put back?", value: reason, rows: 2, hint: "Kept with the change.");
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+          Row(gap: 2, justify: Justify.End) {
+            Button("Back", onPress: Back, tone: Tone.Ghost);
+            Button("Roll back", onPress: RollBack, tone: Tone.Danger, disabled: reason.Trim() == "");
+          }
+        }
+      }
+    }
+  }
+}

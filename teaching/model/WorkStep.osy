@@ -1,0 +1,8 @@
+namespace Osysharp.Agents.Teaching;
+
+/// One step of a piece of work's record.
+public class WorkStep {
+  public int Seq = 0;
+  public string Kind = "";
+  public string Said = "";
+}

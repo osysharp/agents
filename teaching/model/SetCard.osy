@@ -1,0 +1,17 @@
+namespace Osysharp.Agents.Teaching;
+
+/// One change to what an agent is told, as a line of its history.
+public class SetCard {
+  public int Number = 0;
+  /// What happened — "Marek Havel made an instruction active" — and when.
+  public string Said = "";
+  public string When = "";
+  public string Why = "";
+  /// The instruction it was about, in its own words; "" for a rollback.
+  public string Instruction = "";
+  /// How many instructions were active after it.
+  public int Count = 0;
+  /// It is the set the agent is on, or tells it exactly the same: there is nothing to go back to.
+  public bool Current = false;
+  public bool SameAsNow = false;
+}

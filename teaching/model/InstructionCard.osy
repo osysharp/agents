@@ -1,0 +1,67 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+
+/// One instruction, as a person reads it.
+public class InstructionCard {
+  public Guid Id;
+  public string Guidance = "";
+  public string Why = "";
+  public InstructionState State = InstructionState.Proposed;
+  /// What work it is for, in words: "Everything it does", "Its work on write label", "Work done for Ines Okafor".
+  public string Scope = "";
+  /// Where it came from: "Proposed by Ines Okafor from 1 correction", "Suggested by Captioner itself", …
+  public string From = "";
+  /// Who decided, and when: "Made active by Marek Havel on 3 Mar 2031", "Rejected by …", "Retired by …".
+  public string Decided = "";
+  /// Why it was rejected or retired.
+  public string DecidedWhy = "";
+  /// Whether it helped, counted: the work sent it, how much of that was still corrected, and how many corrections
+  /// name it as not followed. `CountsAllWork`: whoever is looking reads every run, so `WorkSince` is all of it.
+  public int WorkSince = 0;
+  public int CorrectedSince = 0;
+  public int NotFollowed = 0;
+  public bool CountsAllWork = false;
+  /// The corrections it was drawn from.
+  public List<CorrectionCard> Sources = [];
+  public bool Erased = false;
+
+  /// Whether an instruction helped, in a sentence — counts, nothing guessed.
+  internal static string EffectWords(InstructionCard card) {
+    var corrected = card.CorrectedSince == 0 ? "None of it has been corrected since." : TeachingWords.Plural(card.CorrectedSince, "piece of it was", "pieces of it were") + " still corrected.";
+    var missed = card.NotFollowed == 0 ? "" : " " + TeachingWords.Plural(card.NotFollowed, "correction says", "corrections say") + " this instruction was not followed.";
+    if (!card.CountsAllWork) { return (card.CorrectedSince == 0 ? "No work sent this has been corrected since." : TeachingWords.Plural(card.CorrectedSince, "piece of work sent this was", "pieces of work sent this were") + " still corrected.") + missed; }
+    if (card.WorkSince == 0) { return "No work has been sent this yet."; }
+    return "Sent to " + TeachingWords.Plural(card.WorkSince, "piece of work", "pieces of work") + ". " + corrected + missed;
+  }
+
+  internal static InstructionCard OfInstruction(AgentInstruction i, bool counts, bool allWork) {
+    var scope = i.Skill == "" ? "Everything it does" : "Its work on " + TeachingWords.Skill(i.Skill);
+    if (i.For != null) { scope = scope + ", for " + TeachingWords.Named(i.For); }
+    if (i.OnScope != "") { scope = scope + ", charged to " + i.OnScope; }
+    var drawn = i.DrawnFrom == 0 ? "" : " from " + TeachingWords.Plural(i.DrawnFrom, "correction", "corrections");
+    var from = i.ProposedByAgent != "" ? "Suggested by " + Agents.ShortName(i.ProposedByAgent) + " itself"
+             : i.DraftedBy != "" ? "Worded by " + i.DraftedBy + drawn + ", put forward by " + TeachingWords.Named(i.ProposedBy)
+             : "Proposed by " + TeachingWords.Named(i.ProposedBy) + drawn;
+    var decided = "";
+    var why = "";
+    if (i.State == InstructionState.Active && i.ActiveSince != null) { decided = "Made active by " + TeachingWords.Named(i.ReviewedBy) + " on " + TeachingWords.Dated(i.ActiveSince!.Value); }
+    if (i.State == InstructionState.Rejected && i.ReviewedAt != null) { decided = "Rejected by " + TeachingWords.Named(i.ReviewedBy) + " on " + TeachingWords.Dated(i.ReviewedAt!.Value); why = i.RetiredWhy; }
+    if (i.State == InstructionState.Retired && i.RetiredAt != null) {
+      decided = (i.RetiredBy == null ? "Taken out of use" : "Retired by " + TeachingWords.Named(i.RetiredBy)) + " on " + TeachingWords.Dated(i.RetiredAt!.Value);
+      why = i.RetiredWhy;
+    }
+    var card = new InstructionCard {
+      Id = i.Id, Guidance = i.Guidance, Why = i.Why, State = i.State, Scope = scope, From = from, Decided = decided, DecidedWhy = why,
+      Erased = i.ErasedAt != null, CountsAllWork = allWork,
+    };
+    if (counts) {
+      var effect = EffectOf(i);
+      card.WorkSince = effect.WorkSince;
+      card.CorrectedSince = effect.CorrectedSince;
+      card.NotFollowed = effect.NotFollowed;
+    }
+    foreach (var c in SourcesOf(i)) { card.Sources.Add(CorrectionCard.OfCorrection(c)); }
+    return card;
+  }
+}

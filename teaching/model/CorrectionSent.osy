@@ -1,0 +1,10 @@
+namespace Osysharp.Agents.Teaching;
+
+using Osysharp.Agents;
+
+/// What came of it, to tell the person.
+public class CorrectionSent {
+  public Guid Correction;
+  public Guid? Instruction;
+  public string Said = "";
+}
