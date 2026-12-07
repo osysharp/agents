@@ -152,7 +152,7 @@ partial entity AgentTask {
     var receipt = AgentTask.FirstOrDefault(t => t.Id == task);
     if (receipt == null) { throw new ValidationException("There is no such piece of work, or it is not yours to read."); }
     if (receipt!.Cause != AgentTaskCause.Recorded) {
-      throw new AgentRefused("This piece of work was done by the kit, and the kit closes it. Only work recorded with `BeginAgentWork` is closed here.");
+      throw new AgentRefused("This piece of work was done by the kit, and the kit closes it. Only work recorded with `RecordedWork.Begin` is closed here.");
     }
     if (receipt!.Status != AgentTaskStatus.Working) { throw new AgentRefused($"This piece of work has ended: {receipt!.Status.Label.ToLower()}."); }
     var me = Security.CurrentUserId;
