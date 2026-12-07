@@ -1,0 +1,12 @@
+namespace Osysharp.Agents.Inspector;
+
+// The inspector — one piece of an agent's work, laid out to be read from the top by somebody who was not there:
+// what it was and how it ended, who asked and as whom it ran, what it handed back, what people decided, every step
+// in order, what it cost, and whether its record still checks.
+
+/// ⭐ MORE ABOUT A PIECE OF WORK, under its record — a section each from whoever adds one. The page that corrects an
+/// agent's work is three lines in the app that has `Osysharp.Agents.Teaching`:
+///
+///     [Contribution("Teaching")]
+///     component TeachHere(Guid task) : AgentWorkPanel { render { WorkTeaching(task, beside: true); } }
+[Slot] public abstract component AgentWorkPanel(Guid task);

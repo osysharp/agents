@@ -1,0 +1,16 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One tool of the skill, with what the agent may do with it.
+public class InspectedTool {
+  public string Label = "";
+  /// "only reads", "changes the app's data", "sends something", "spends".
+  public string Does = "";
+  public Leave Leave = Leave.Alone;
+
+  internal static Tone ToneOf(Osysharp.Agents.Leave leave) {
+    return leave == Osysharp.Agents.Leave.Alone ? Tone.Success : leave == Osysharp.Agents.Leave.Never ? Tone.Danger : Tone.Warning;
+  }
+}

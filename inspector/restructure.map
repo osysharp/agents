@@ -1,0 +1,25 @@
+# restructure.map — written by `osy restructure --apply`: old key -> new key, one line per moved declaration.
+# Read by the deploy and by repository checks that key by name. Keep it until the deployed move has passed them.
+Osysharp.Agents.Inspector.AddUnder -> Osysharp.Agents.Inspector.WorkInspection.AddUnder
+Osysharp.Agents.Inspector.At -> Osysharp.Agents.Inspector.InspectorWords.At
+Osysharp.Agents.Inspector.Capital -> Osysharp.Agents.Inspector.InspectorWords.Capital
+Osysharp.Agents.Inspector.Counted -> Osysharp.Agents.Inspector.InspectorWords.Counted
+Osysharp.Agents.Inspector.DoesWords -> Osysharp.Agents.Inspector.InspectorWords.Does
+Osysharp.Agents.Inspector.GroupOf -> Osysharp.Agents.Inspector.InspectorWords.GroupOf
+Osysharp.Agents.Inspector.HelpOf -> Osysharp.Agents.Inspector.InspectedHelp.OfHelp
+Osysharp.Agents.Inspector.InTreeOrder -> Osysharp.Agents.Inspector.WorkInspection.InTreeOrder
+Osysharp.Agents.Inspector.InspectAgentWork -> Osysharp.Agents.Inspector.WorkInspection.OfTask
+Osysharp.Agents.Inspector.Lasting -> Osysharp.Agents.Inspector.InspectorWords.Lasting
+Osysharp.Agents.Inspector.Named -> Osysharp.Agents.Inspector.InspectorWords.Named
+Osysharp.Agents.Inspector.ProposalOf -> Osysharp.Agents.Inspector.InspectedProposal.OfProposal
+Osysharp.Agents.Inspector.Readable -> Osysharp.Agents.Inspector.InspectorWords.Readable
+Osysharp.Agents.Inspector.RecordInWords -> Osysharp.Agents.Inspector.WorkInspection.RecordInWords
+Osysharp.Agents.Inspector.SaidInWords -> Osysharp.Agents.Inspector.InspectorWords.Said
+Osysharp.Agents.Inspector.ScopeInWords -> Osysharp.Agents.Inspector.InspectorWords.Scope
+Osysharp.Agents.Inspector.StepShown -> Osysharp.Agents.Inspector.InspectedStep.Shown
+Osysharp.Agents.Inspector.ToneOfLeave -> Osysharp.Agents.Inspector.InspectedTool.ToneOf
+Osysharp.Agents.Inspector.ToneOfProposal -> Osysharp.Agents.Inspector.InspectedProposal.ToneOf
+Osysharp.Agents.Inspector.ToneOfWork -> Osysharp.Agents.Inspector.InspectedWork.ToneOf
+Osysharp.Agents.Inspector.Unquoted -> Osysharp.Agents.Inspector.InspectorWords.Unquoted
+Osysharp.Agents.Inspector.Words -> Osysharp.Agents.Inspector.InspectorWords.Words
+Osysharp.Agents.Inspector.WorkPageOf -> Osysharp.Agents.Inspector.WorkInspection.PageOf

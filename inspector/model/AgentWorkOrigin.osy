@@ -1,0 +1,5 @@
+namespace Osysharp.Agents.Inspector;
+
+/// ⭐ WHERE A PIECE OF WORK CAME FROM, beside who asked for it — `Osysharp.Agents.Processes` shows the run of the
+/// process the work is a step of, with the way to it.
+[Slot] public abstract component AgentWorkOrigin(Guid task);

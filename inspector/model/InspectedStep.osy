@@ -1,0 +1,49 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+
+/// One step of the record, as a person reads it.
+public class InspectedStep {
+  /// Its place in the record, from 1 — what a link to the step names.
+  public int Seq = 0;
+  /// The piece of work it belongs to, the agent that did it, and how deep in the tree that work is.
+  public Guid Task;
+  public string By = "";
+  public int Depth = 0;
+  public TraceKind Kind = TraceKind.Started;
+  /// What kind of step it is, for the filter: "model", "tool", "person" or "other".
+  public string Group = "other";
+  /// The step in a sentence, and when.
+  public string Said = "";
+  public string When = "";
+  /// Something went wrong at it: a tool that did not run, a result sent back, a guard, a failed end.
+  public bool Problem = false;
+  /// A model call: the model, the rule of the router that chose it, how many were tried.
+  public string Model = "";
+  public string Why = "";
+  public int Attempts = 0;
+  /// What the step cost — "$0.0002" — or "".
+  public string Cost = "";
+  /// A tool: what it is called, the arguments it was asked with as a person reads them, and what it answered.
+  public string Tool = "";
+  public List<ProposalLine> Given = [];
+  /// What the step said in full: a model's words, a tool's answer, a question and its answer.
+  public string Content = "";
+  /// How long it was until the next step, when that is worth saying: "2 days 3 hours".
+  public string Took = "";
+  /// It was the last step, and the work is still waiting there.
+  public bool StillWaiting = false;
+  /// What it said is kept from whoever is looking: they may see that it happened, not what it said.
+  public bool Kept = false;
+  /// What it said was erased.
+  public bool Erased = false;
+  /// The step's own address.
+  public string Href = "";
+
+  /// Whether a step is among those the reader asked for.
+  internal static bool Shown(InspectedStep step, string only, bool whole, Guid task) {
+    if (!whole && step.Task != task) { return false; }
+    if (only == "problem") { return step.Problem; }
+    return only == "" || step.Group == only;
+  }
+}

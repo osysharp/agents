@@ -1,0 +1,39 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Llm;
+
+/// Help the agent asked for — of a model, or of a person.
+public class InspectedHelp {
+  public Guid Id;
+  /// Who was asked — "Mara Oyelaran", "Strong (a model)" — and why.
+  public string Of = "";
+  public bool OfAPerson = false;
+  public string Why = "";
+  public string Question = "";
+  public HelpStatus Status = HelpStatus.Waiting;
+  public string Answer = "";
+  /// "Answered by Mara Oyelaran after 2 days 3 hours", "Advice that cost $0.0031".
+  public string Came = "";
+  public bool Kept = false;
+  public bool Erased = false;
+
+  internal static InspectedHelp OfHelp(AgentHelp h) {
+    var person = h.From == HelpFrom.Person;
+    var why = h.Why == HelpReason.Stuck ? "It was stuck." : h.Why == HelpReason.LowConfidence ? "It was not sure enough." : "It chose to ask.";
+    var view = new InspectedHelp {
+      Id = h.Id, OfAPerson = person, Of = person ? (h.AskedPerson == null ? "A person" : InspectorWords.Named(h.AskedPerson)) : h.AskedModel + " (a model)",
+      Why = why, Question = h.Question, Status = h.Status, Answer = h.Answer, Erased = h.ErasedAt != null,
+    };
+    // What was asked is content: there, erased, or kept from this reader.
+    if (!view.Erased && h.Question == "" && h.Answer == "") { view.Kept = true; }
+    if (h.Status == HelpStatus.Waiting) { view.Came = "No answer yet, since " + InspectorWords.At(h.At) + "."; }
+    else if (person && h.Status == HelpStatus.Answered) {
+      view.Came = "Answered by " + (h.AnsweredBy == null ? view.Of : InspectorWords.Named(h.AnsweredBy)) + (h.AnsweredAt == null ? "" : " after " + InspectorWords.Lasting(h.AnsweredAt! - h.At)) + ".";
+    }
+    else if (h.Status == HelpStatus.Answered) { view.Came = h.CostMicros > 0 ? "Advice that cost $" + Dollars(h.CostMicros) + "." : "It answered."; }
+    else if (h.Status == HelpStatus.Refused) { view.Came = "It was not asked: there was no leave or no room for it."; }
+    else { view.Came = "No answer came."; }
+    return view;
+  }
+}

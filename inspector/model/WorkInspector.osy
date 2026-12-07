@@ -1,171 +1,7 @@
-// The inspector — one piece of an agent's work, laid out to be read from the top by somebody who was not there:
-// what it was and how it ended, who asked and as whom it ran, what it handed back, what people decided, every step
-// in order, what it cost, and whether its record still checks.
 namespace Osysharp.Agents.Inspector;
 
-using Osysharp.Identity;
 using Osysharp.Agents;
 using Osysharp.Ui;
-
-/// ⭐ MORE ABOUT A PIECE OF WORK, under its record — a section each from whoever adds one. The page that corrects an
-/// agent's work is three lines in the app that has `Osysharp.Agents.Teaching`:
-///
-///     [Contribution("Teaching")]
-///     component TeachHere(Guid task) : AgentWorkPanel { render { WorkTeaching(task, beside: true); } }
-[Slot] public abstract component AgentWorkPanel(Guid task);
-
-/// ⭐ WHAT CAN BE DONE ABOUT A PIECE OF WORK, at the head of the page — straight under what it is and how it stands,
-/// so that nobody scrolls past a long record to stop it. `Osysharp.Agents.Management` puts calling it off, trying it
-/// again and handing it to a person here.
-///
-///     [Contribution("In charge")]
-///     component StopHere(Guid task) : AgentWorkActions { render { WorkInCharge(task); } }
-[Slot] public abstract component AgentWorkActions(Guid task);
-
-/// ⭐ WHERE A PIECE OF WORK CAME FROM, beside who asked for it — `Osysharp.Agents.Processes` shows the run of the
-/// process the work is a step of, with the way to it.
-[Slot] public abstract component AgentWorkOrigin(Guid task);
-
-Tone ToneOfWork(AgentTaskStatus status) {
-  return status == AgentTaskStatus.Done ? Tone.Success : status == AgentTaskStatus.Failed ? Tone.Danger
-       : status == AgentTaskStatus.Waiting ? Tone.Warning : status == AgentTaskStatus.Working ? Tone.Primary : Tone.Ghost;
-}
-
-Tone ToneOfLeave(Leave leave) {
-  return leave == Leave.Alone ? Tone.Success : leave == Leave.Never ? Tone.Danger : Tone.Warning;
-}
-
-Tone ToneOfProposal(ProposalStatus status) {
-  return status == ProposalStatus.Done ? Tone.Success : status == ProposalStatus.Waiting ? Tone.Warning
-       : status == ProposalStatus.Rejected || status == ProposalStatus.Failed ? Tone.Danger : Tone.Ghost;
-}
-
-/// A fact with its caption above it.
-[Composable]
-internal component Fact(string caption, string value, bool mono = false) {
-  render {
-    Stack(gap: 1, minW: "9rem") {
-      Text(caption, fontSize: FontSize.Caption, color: Colors.TextMuted);
-      if (mono) { Text(value, fontSize: FontSize.Body, fontWeight: FontWeight.Medium, fontFamily: Font.Mono); }
-      if (!mono) { Text(value, fontSize: FontSize.Body, fontWeight: FontWeight.Medium); }
-    }
-  }
-}
-
-/// Words that were said — a brief, a result, an answer — set apart from what the page says about them.
-[Composable]
-component Quoted(string text, string name) {
-  render {
-    Stack(gap: 0, px: 4, py: 3, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Md, label: name) {
-      Text(text, fontSize: FontSize.Body, lineHeight: "1.55", maxW: "68ch", whiteSpace: WhiteSpace.PreLine);
-    }
-  }
-}
-
-/// One step of the record. Its number is its link; what it said in full opens under it.
-[Composable]
-public component InspectedStepLine(InspectedStep step, bool marked = false, bool showWho = false) {
-  bool open = false;
-  action Toggle() { open = !open; }
-  render {
-    Stack(gap: 2, py: 3, pl: marked ? 3 : 0, borderLW: marked ? 3 : 0, border: Colors.Primary.Default, label: "Step " + step.Seq.ToString()) {
-      Row(gap: 3, align: Align.Start) {
-        Stack(gap: 0, minW: "2rem", pt: "0.1rem") {
-          if (step.Href != "") { TextLink(step.Seq.ToString(), to: step.Href, tone: Tone.Ghost); }
-          if (step.Href == "") { Text(step.Seq.ToString(), fontSize: FontSize.Label, color: Colors.TextMuted, fontFamily: Font.Mono); }
-        }
-        Stack(gap: 1, grow: 1, minW: "0", pl: step.Depth > 0 ? 4 : 0) {
-          if (step.Erased && step.Said == "Erased.") { Text("What this step said has been erased.", fontSize: FontSize.Body, color: Colors.TextMuted, lineHeight: "1.5"); }
-          if (!(step.Erased && step.Said == "Erased.")) {
-            if (step.Problem) { Text(step.Said, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "68ch", color: Colors.Danger.Text); }
-            if (!step.Problem) { Text(step.Said, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "68ch"); }
-          }
-          Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
-            Text(step.Kind.Label + (showWho && step.By != "" ? " · " + step.By : ""), fontSize: FontSize.Caption, color: Colors.TextMuted);
-            Text(step.When, fontSize: FontSize.Caption, color: Colors.TextMuted);
-            if (step.Cost != "") { Text(step.Cost, fontSize: FontSize.Caption, color: Colors.TextSecondary, fontFamily: Font.Mono); }
-            if (step.Took != "") { Badge((step.StillWaiting ? "waiting " : "then ") + step.Took + (step.StillWaiting ? " so far" : ""), tone: step.StillWaiting ? Tone.Warning : Tone.Ghost); }
-            if (step.Erased) { Badge("Erased", tone: Tone.Ghost); }
-            if (step.Model != "" || step.Tool != "" || step.Content != "" || step.Given.Count > 0 || step.Kept) {
-              Button(open ? "Hide" : "More", onPress: Toggle, size: Size.Sm, tone: Tone.Ghost, announceAs: (open ? "Hide step " : "More of step ") + step.Seq.ToString());
-            }
-          }
-          if (open) {
-            Stack(gap: 2, pt: 1, label: "More of step " + step.Seq.ToString()) {
-              if (step.Model != "") {
-                Text(step.Model + (step.Why == "" ? "" : " — chosen by the rule " + step.Why) + (step.Attempts > 1 ? ", the " + step.Attempts.ToString() + " model tried" : ""),
-                     fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5");
-              }
-              if (step.Tool != "") { Text(step.Tool, fontSize: FontSize.Label, fontWeight: FontWeight.Medium); }
-              if (step.Given.Count > 0) {
-                Stack(gap: 1, label: "What it was given") {
-                  foreach (var g in step.Given) {
-                    Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
-                      Text(g.Name, fontSize: FontSize.Label, color: Colors.TextMuted, minW: "7rem");
-                      Text(g.Value, fontSize: FontSize.Label, fontWeight: FontWeight.Medium, maxW: "56ch");
-                    }
-                  }
-                }
-              }
-              if (step.Content != "") { Quoted(step.Content, "What it said"); }
-              if (step.Kept) {
-                Text("What it said is kept from you: you may see that this happened, not what was said.", fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.5", maxW: "62ch");
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-/// One proposal, and what a person decided.
-[Composable]
-public component InspectedProposalCard(InspectedProposal p) {
-  render {
-    Stack(gap: 2, px: 4, py: 3, label: "Proposal: " + p.Label) {
-      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
-        Text(p.Label, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
-        Badge(p.Status.Label, tone: ToneOfProposal(p.Status));
-      }
-      if (p.Shown.Count > 0) {
-        Stack(gap: 1) {
-          foreach (var line in p.Shown) {
-            Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
-              Text(line.Name, fontSize: FontSize.Label, color: Colors.TextMuted, minW: "7rem");
-              Text(line.Value, fontSize: FontSize.Label, fontWeight: FontWeight.Medium, maxW: "56ch");
-            }
-          }
-        }
-      }
-      if (p.Why != "") { Text("Because: " + p.Why, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch"); }
-      Text(p.Decided, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "66ch");
-      if (p.Reason != "") { Text("Their reason: " + p.Reason, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch"); }
-      if (p.Outcome != "") { Text(p.Outcome, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch"); }
-    }
-  }
-}
-
-/// One request for help, and what came of it.
-[Composable]
-public component InspectedHelpCard(InspectedHelp h) {
-  render {
-    Stack(gap: 2, px: 4, py: 3, label: "Asked " + h.Of) {
-      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
-        Text("Asked " + h.Of, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
-        Badge(h.Status.Label, tone: h.Status == HelpStatus.Answered ? Tone.Success : h.Status == HelpStatus.Waiting ? Tone.Warning : Tone.Ghost);
-        Text(h.Why, fontSize: FontSize.Caption, color: Colors.TextMuted);
-      }
-      if (h.Erased) { Text("What was asked and answered has been erased.", fontSize: FontSize.Body, color: Colors.TextMuted); }
-      if (h.Kept) { Text("What was asked and answered is kept from you.", fontSize: FontSize.Body, color: Colors.TextMuted); }
-      if (!h.Erased && !h.Kept) {
-        if (h.Question != "") { Text(h.Question, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "66ch"); }
-        if (h.Answer != "") { Quoted(h.Answer, "The answer"); }
-      }
-      Text(h.Came, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5");
-    }
-  }
-}
 
 /// ⭐ THE INSPECTOR: one piece of an agent's work, readable by a person who was not there.
 ///
@@ -187,7 +23,7 @@ public component WorkInspector(Guid task, int step = 0, bool embedded = false) {
   bool whole = true;
 
   action Load() {
-    try { view = InspectAgentWork(task); problem = ""; } catch (Exception ex) { problem = ex.Message; }
+    try { view = WorkInspection.OfTask(task); problem = ""; } catch (Exception ex) { problem = ex.Message; }
     loaded = true;
   }
   on mount { Load(); }
@@ -216,7 +52,7 @@ public component WorkInspector(Guid task, int step = 0, bool embedded = false) {
         Stack(gap: 3, label: "The work") {
           Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
             Text(view.Name + (view.Skill == "" ? "" : ", " + view.Skill) + (view.Attempt > 1 ? " · attempt " + view.Attempt.ToString() : ""), fontSize: FontSize.Label, color: Colors.TextMuted);
-            Badge(view.Status.Label, tone: ToneOfWork(view.Status));
+            Badge(view.Status.Label, tone: InspectedWork.ToneOf(view.Status));
           }
           if (!embedded && view.About != "") { Text(view.About, fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2"); }
           if (embedded && view.About != "") { Text(view.About, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold); }
@@ -283,7 +119,7 @@ public component WorkInspector(Guid task, int step = 0, bool embedded = false) {
                   if (piece.Depth > 0) { Text("↳", fontSize: FontSize.Body, color: Colors.TextMuted); }
                   if (piece.This || piece.Href == "") { Text(piece.Name + (piece.Skill == "" ? "" : ", " + piece.Skill), fontSize: FontSize.Body, fontWeight: piece.This ? FontWeight.Semibold : FontWeight.Regular); }
                   if (!piece.This && piece.Href != "") { TextLink(piece.Name + (piece.Skill == "" ? "" : ", " + piece.Skill), to: piece.Href); }
-                  Badge(piece.Status.Label, tone: ToneOfWork(piece.Status));
+                  Badge(piece.Status.Label, tone: InspectedWork.ToneOf(piece.Status));
                   Text(piece.Cost, fontSize: FontSize.Caption, fontFamily: Font.Mono, color: Colors.TextMuted);
                   if (piece.This) { Badge("This one", tone: Tone.Primary); }
                 }
@@ -309,9 +145,9 @@ public component WorkInspector(Guid task, int step = 0, bool embedded = false) {
           }
           Stack(gap: 0) {
             foreach (var s in view.Steps) {
-              if (StepShown(s, only, whole, view.Task)) { InspectedStepLine(s, marked: step > 0 && s.Seq == step, showWho: view.Tree.Count > 1); }
+              if (InspectedStep.Shown(s, only, whole, view.Task)) { InspectedStepLine(s, marked: step > 0 && s.Seq == step, showWho: view.Tree.Count > 1); }
             }
-            if (view.Steps.Count(s => StepShown(s, only, whole, view.Task)) == 0) {
+            if (view.Steps.Count(s => InspectedStep.Shown(s, only, whole, view.Task)) == 0) {
               Text(only == "problem" ? "Nothing went wrong in it." : "No step of that kind.", fontSize: FontSize.Body, color: Colors.TextMuted, py: 2);
             }
           }
@@ -338,7 +174,7 @@ public component WorkInspector(Guid task, int step = 0, bool embedded = false) {
               foreach (var tool in view.Tools) {
                 Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
                   Text(tool.Label, fontSize: FontSize.Body, minW: "min(100%, 16rem)");
-                  Badge(tool.Leave.Label, tone: ToneOfLeave(tool.Leave));
+                  Badge(tool.Leave.Label, tone: InspectedTool.ToneOf(tool.Leave));
                   Text(tool.Does, fontSize: FontSize.Caption, color: Colors.TextMuted);
                 }
               }
@@ -359,11 +195,4 @@ public component WorkInspector(Guid task, int step = 0, bool embedded = false) {
       }
     }
   }
-}
-
-/// Whether a step is among those the reader asked for.
-bool StepShown(InspectedStep step, string only, bool whole, Guid task) {
-  if (!whole && step.Task != task) { return false; }
-  if (only == "problem") { return step.Problem; }
-  return only == "" || step.Group == only;
 }

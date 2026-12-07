@@ -1,0 +1,15 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Ui;
+
+/// A fact with its caption above it.
+[Composable]
+internal component Fact(string caption, string value, bool mono = false) {
+  render {
+    Stack(gap: 1, minW: "9rem") {
+      Text(caption, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      if (mono) { Text(value, fontSize: FontSize.Body, fontWeight: FontWeight.Medium, fontFamily: Font.Mono); }
+      if (!mono) { Text(value, fontSize: FontSize.Body, fontWeight: FontWeight.Medium); }
+    }
+  }
+}

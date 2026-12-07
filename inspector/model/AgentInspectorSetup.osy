@@ -1,0 +1,14 @@
+namespace Osysharp.Agents.Inspector;
+
+// What the inspector reads: one piece of an agent's work, as whoever is looking may see it — every fact of it turned
+// into words a person who was not there can follow.
+
+/// How this app shows its agents' work —
+/// `app.AgentInspector = new AgentInspectorSetup { WorkPage = "/work/{task}" };`.
+[AppSetting("AgentInspector")]
+public class AgentInspectorSetup {
+  /// Where the app shows one piece of work — the route it draws `WorkInspector` on, with `{task}` where the
+  /// receipt's id goes, and `{step}` where a step's number goes when the route takes one: "/work/{task}/{step}".
+  /// "": the inspector links nowhere.
+  public string WorkPage = "";
+}

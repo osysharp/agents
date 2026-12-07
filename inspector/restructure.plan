@@ -1,0 +1,199 @@
+# restructure.plan — Osysharp.Agents.Inspector
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 40 declarations: 23 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 17 stay.
+# names: 11 renamed, 0 need a name, 12 keep theirs.
+
+## dependents — 7 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../agents-management               package
+../agents-management/tests         app
+../agents-processes                package
+../agents-processes/tests          app
+../assignments-allocations/tests   app
+../assignments-work-queues/tests   app
+../human-requests-processes/tests  app
+
+## docs — 6 pages read, 22 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/guide-process.md
+../../Docs/reference/agent/guide-work-end-to-end.md
+../../Docs/reference/agent/inspector.md
+../../Docs/reference/agent/management.md
+../../Docs/reference/agent/processes.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:26
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:36
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/inspector.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:29
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:62
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/processes.md:60
+# left untouched, does not parse as Osy#: README.md:6
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Docs/reference/agent/guide-process.md:22: At
+# ../../Docs/reference/agent/inspector.md:15: InspectAgentWork
+# ../../Docs/reference/agent/inspector.md:15: WorkPageOf
+# ../agents-management/model/Agents.osy:87: Counted
+# ../agents-management/model/Roles.osy:102: At
+# ../agents-management/model/Work.osy:44: Words
+# ../agents-management/model/Work.osy:48: Words
+# ../agents-management/model/Work.osy:50: Words
+# model/Work.osy:55: Words
+
+## homes — name, kind, home, as; why; how many references name it
+AddUnder                function  -> WorkInspection      static              # pinned · 1 reference in 1 file
+At                      function  -> InspectorWords      static              # pinned · 8 references in 1 file
+Capital                 function  -> InspectorWords      static              # pinned · 4 references in 1 file
+Counted                 function  -> InspectorWords      static              # pinned · 8 references in 1 file
+DoesWords               function  -> InspectorWords      static              # pinned · 1 reference in 1 file
+GroupOf                 function  -> InspectorWords      static              # pinned · 1 reference in 1 file
+HelpOf                  function  -> InspectedHelp       static              # pinned · 1 reference in 1 file
+InTreeOrder             function  -> WorkInspection      static              # pinned · 1 reference in 1 file
+InspectAgentWork        function  -> WorkInspection      static              # pinned · 22 references in 5 files
+Lasting                 function  -> InspectorWords      static              # pinned · 6 references in 1 file
+Named                   function  -> InspectorWords      static              # pinned · 7 references in 1 file
+ProposalOf              function  -> InspectedProposal   static              # pinned · 1 reference in 1 file
+Readable                function  -> InspectorWords      static              # pinned · 4 references in 1 file
+RecordInWords           function  -> WorkInspection      static              # pinned · 4 references in 2 files
+SaidInWords             function  -> InspectorWords      static              # pinned · 1 reference in 1 file
+ScopeInWords            function  -> InspectorWords      static              # pinned · 1 reference in 1 file
+StepShown               function  -> InspectedStep       static              # pinned · 2 references in 1 file
+ToneOfLeave             function  -> InspectedTool       static              # pinned · 1 reference in 1 file
+ToneOfProposal          function  -> InspectedProposal   static              # pinned · 1 reference in 1 file
+ToneOfWork              function  -> InspectedWork       static              # pinned · 2 references in 1 file
+Unquoted                function  -> InspectorWords      static              # pinned · 2 references in 1 file
+Words                   function  -> InspectorWords      static              # pinned · 8 references in 1 file
+WorkPageOf              function  -> WorkInspection      static              # pinned · 5 references in 3 files
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+AgentInspectorSetup     class     -> model/AgentInspectorSetup.osy # from model/Inspect.osy
+InspectedStep           class     -> model/InspectedStep.osy # from model/Inspect.osy
+InspectedProposal       class     -> model/InspectedProposal.osy # from model/Inspect.osy
+InspectedHelp           class     -> model/InspectedHelp.osy # from model/Inspect.osy
+InspectedTool           class     -> model/InspectedTool.osy # from model/Inspect.osy
+InspectedWork           class     -> model/InspectedWork.osy # from model/Inspect.osy
+WorkInspection          class     -> model/WorkInspection.osy # from model/Inspect.osy
+AgentWorkPanel          component -> model/AgentWorkPanel.osy # from model/Work.osy
+AgentWorkActions        component -> model/AgentWorkActions.osy # from model/Work.osy
+AgentWorkOrigin         component -> model/AgentWorkOrigin.osy # from model/Work.osy
+Fact                    component -> model/Fact.osy          # from model/Work.osy
+Quoted                  component -> model/Quoted.osy        # from model/Work.osy
+InspectedStepLine       component -> model/InspectedStepLine.osy # from model/Work.osy
+InspectedProposalCard   component -> model/InspectedProposalCard.osy # from model/Work.osy
+InspectedHelpCard       component -> model/InspectedHelpCard.osy # from model/Work.osy
+WorkInspector           component -> model/WorkInspector.osy # from model/Work.osy
+
+## stays
+AgentInspectorSetup     class     # its full name is a stored key — `Osysharp.Agents.Inspector.AgentInspectorSetup.<Field>` keys the organization's policy rules and their exceptions — and no migration line renames one
+AgentWorkActions        component # a type of its own
+AgentWorkOrigin         component # a type of its own
+AgentWorkPanel          component # a type of its own
+Fact                    component # a type of its own
+InspectedHelp           class     # a class the plan gives members stays its own type
+InspectedHelpCard       component # a type of its own
+InspectedProposal       class     # a class the plan gives members stays its own type
+InspectedProposalCard   component # a type of its own
+InspectedStep           class     # a class the plan gives members stays its own type
+InspectedStepLine       component # a type of its own
+InspectedTool           class     # a class the plan gives members stays its own type
+InspectedWork           class     # a class the plan gives members stays its own type
+InspectorWords          class     # a class with behaviour stays its own type
+Quoted                  component # a type of its own
+WorkInspection          class     # a class the plan gives members stays its own type
+WorkInspector           component # a type of its own
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+AddUnder
+InTreeOrder
+Unquoted
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+Quoted                  # drawn only by InspectedHelpCard, InspectedStepLine, WorkInspector
+
+## pins
+pin AddUnder -> WorkInspection
+pin At -> InspectorWords
+pin Capital -> InspectorWords
+pin Counted -> InspectorWords
+pin DoesWords -> InspectorWords
+pin GroupOf -> InspectorWords
+pin HelpOf -> InspectedHelp
+pin InTreeOrder -> WorkInspection
+pin InspectAgentWork -> WorkInspection
+pin Lasting -> InspectorWords
+pin Named -> InspectorWords
+pin ProposalOf -> InspectedProposal
+pin Readable -> InspectorWords
+pin RecordInWords -> WorkInspection
+pin SaidInWords -> InspectorWords
+pin ScopeInWords -> InspectorWords
+pin StepShown -> InspectedStep
+pin ToneOfLeave -> InspectedTool
+pin ToneOfProposal -> InspectedProposal
+pin ToneOfWork -> InspectedWork
+pin Unquoted -> InspectorWords
+pin Words -> InspectorWords
+pin WorkPageOf -> WorkInspection
+internal AddUnder
+internal At
+internal Capital
+internal Counted
+internal DoesWords
+internal GroupOf
+internal HelpOf
+internal InTreeOrder
+internal Lasting
+internal Named
+internal ProposalOf
+internal Readable
+internal SaidInWords
+internal ScopeInWords
+internal StepShown
+internal ToneOfLeave
+internal ToneOfProposal
+internal ToneOfWork
+internal Unquoted
+internal Words
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AddUnder                WorkInspection.AddUnder           WorkInspection.AddUnder
+At                      InspectorWords.At                 InspectorWords.At
+Capital                 InspectorWords.Capital            InspectorWords.Capital
+Counted                 InspectorWords.Counted            InspectorWords.Counted
+DoesWords               InspectorWords.DoesWords          InspectorWords.Does               # yours
+GroupOf                 InspectorWords.GroupOf            InspectorWords.GroupOf
+HelpOf                  InspectedHelp.HelpOf              InspectedHelp.OfHelp              # needs a name: a lone preposition (`Of`); yours
+InTreeOrder             WorkInspection.InTreeOrder        WorkInspection.InTreeOrder
+InspectAgentWork        WorkInspection.InspectAgentWork   WorkInspection.OfTask             # yours
+Lasting                 InspectorWords.Lasting            InspectorWords.Lasting
+Named                   InspectorWords.Named              InspectorWords.Named
+ProposalOf              InspectedProposal.ProposalOf      InspectedProposal.OfProposal      # needs a name: a lone preposition (`Of`); yours
+Readable                InspectorWords.Readable           InspectorWords.Readable
+RecordInWords           WorkInspection.RecordInWords      WorkInspection.RecordInWords
+SaidInWords             InspectorWords.SaidInWords        InspectorWords.Said               # yours
+ScopeInWords            InspectorWords.ScopeInWords       InspectorWords.Scope              # yours
+StepShown               InspectedStep.StepShown           InspectedStep.Shown               # needs a name: one word (candidate `Shown`); yours
+ToneOfLeave             InspectedTool.ToneOfLeave         InspectedTool.ToneOf              # yours
+ToneOfProposal          InspectedProposal.ToneOfProposal  InspectedProposal.ToneOf          # yours
+ToneOfWork              InspectedWork.ToneOfWork          InspectedWork.ToneOf              # yours
+Unquoted                InspectorWords.Unquoted           InspectorWords.Unquoted
+Words                   InspectorWords.Words              InspectorWords.Words
+WorkPageOf              WorkInspection.PageOf             WorkInspection.PageOf

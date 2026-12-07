@@ -1,0 +1,50 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// Something the agent proposed, and what a person decided.
+public class InspectedProposal {
+  public Guid Id;
+  /// What it wanted to do — "Clear the supplier to trade" — and what that does.
+  public string Label = "";
+  public string Does = "";
+  /// What would run, as whoever decided it read it (`ShownProposal`).
+  public ShownCall Call = new ShownCall();
+  /// Why, in the agent's words, and what it had looked at first.
+  public string Why = "";
+  public List<ProposalEvidence> Evidence = [];
+  /// Who it was put to; where it stands; who decided, when, and after how long; their reason; what came of it.
+  public string PutTo = "";
+  public ProposalStatus Status = ProposalStatus.Waiting;
+  public string Decided = "";
+  public string Reason = "";
+  public string Outcome = "";
+  /// The instruction set the agent was working under as it proposed.
+  public int InstructionSet = 0;
+
+  internal static InspectedProposal OfProposal(AgentProposal p) {
+    var view = new InspectedProposal {
+      Id = p.Id, Label = p.Label, Does = p.Does, Why = p.Why, Status = p.Status, Reason = p.Reason, InstructionSet = p.InstructionSet,
+      PutTo = p.DecideQueue != "" ? "the " + p.DecideQueue + " queue" : p.DecideBy == null ? "" : InspectorWords.Named(p.DecideBy),
+    };
+    view.Call = ShownProposal(p);
+    try { view.Evidence = JsonSerializer.Deserialize<List<ProposalEvidence>>(p.EvidenceJson); } catch (Exception e) { }
+    var who = p.DecidedBy == null ? "" : InspectorWords.Named(p.DecidedBy);
+    var after = p.DecidedAt == null ? "" : " after " + InspectorWords.Lasting(p.DecidedAt! - p.At);
+    var when = p.DecidedAt == null ? "" : " on " + InspectorWords.At(p.DecidedAt!);
+    if (p.Status == ProposalStatus.Waiting) { view.Decided = "Waiting for " + (view.PutTo == "" ? "a person" : view.PutTo) + " since " + InspectorWords.At(p.At) + "."; }
+    else if (p.Status == ProposalStatus.Done) { view.Decided = "Approved by " + who + when + after + ", and it ran as them."; }
+    else if (p.Status == ProposalStatus.Rejected) { view.Decided = "Rejected by " + who + when + after + "."; }
+    else if (p.Status == ProposalStatus.Withdrawn) { view.Decided = "Withdrawn: " + (p.Problem == "" ? "the work ended first." : p.Problem); }
+    else if (p.Status == ProposalStatus.Stale) { view.Decided = "Not run: things had changed since it was proposed."; }
+    else { view.Decided = (who == "" ? "Approved" : "Approved by " + who) + when + ", and it could not be done."; }
+    view.Outcome = p.Status == ProposalStatus.Done ? InspectorWords.Readable(p.ResultJson) : p.Status == ProposalStatus.Waiting || p.Status == ProposalStatus.Rejected ? "" : p.Problem;
+    return view;
+  }
+
+  internal static Tone ToneOf(ProposalStatus status) {
+    return status == ProposalStatus.Done ? Tone.Success : status == ProposalStatus.Waiting ? Tone.Warning
+         : status == ProposalStatus.Rejected || status == ProposalStatus.Failed ? Tone.Danger : Tone.Ghost;
+  }
+}

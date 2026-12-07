@@ -67,6 +67,8 @@ public class DraftBulletin : Skill<string, Bulletin> {
   public override string Description => "Draft the day's bulletin for the harbour.";
   public override string Instructions => "Read the wind and the barometer first. Above 20 metres a second, post a warning.";
   public override List<ActionInfo> Tools => [Actions.Of(ReadGauge), Actions.Of(PostWarning)];
+  // A person reads which gauge it is, beside the name the tool is run with.
+  public override string Names(string action, string argument, string value) => argument == "gauge" ? "The " + value.ToLower() + " gauge" : value;
 }
 
 /// Drafts the bulletin. It reads the gauges alone; a warning is proposed to a person; and what the harbour master

@@ -1,0 +1,114 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Agents;
+
+/// How the inspector says things to a person who was not there: names, times, spans, scopes, arguments and the record's
+/// check, in plain words. Pure: none of these reads the data store.
+public static class InspectorWords {
+  // ── words ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  internal static string Named(Principal? p) { return p == null ? "somebody no longer here" : (p!.DisplayName != "" ? p!.DisplayName : p!.Email); }
+
+  /// A moment as a person reads it: "3 Mar 2031, 09:12".
+  internal static string At(DateTime at) { return at.ToString("d MMM yyyy, HH:mm"); }
+
+  /// A length of time in its two largest parts: "2 days 3 hours", "4 minutes", "under a minute".
+  internal static string Lasting(TimeSpan span) {
+    var minutes = (long)span.TotalMinutes;
+    if (minutes < 1) { return "under a minute"; }
+    var days = minutes / 1440;
+    var hours = (minutes % 1440) / 60;
+    var mins = minutes % 60;
+    if (days > 0) { return Counted(days, "day") + (hours > 0 ? " " + Counted(hours, "hour") : ""); }
+    if (hours > 0) { return Counted(hours, "hour") + (mins > 0 ? " " + Counted(mins, "minute") : ""); }
+    return Counted(mins, "minute");
+  }
+
+  internal static string Counted(long n, string unit) { return n.ToString() + " " + unit + (n == 1 ? "" : "s"); }
+
+  /// "VetSupplier" → "vet supplier".
+  internal static string Words(string name) {
+    var bare = AgentLoop.BareName(name);
+    var words = "";
+    foreach (var c in bare) {
+      if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }
+      else { words = words + char.ToLower(c); }
+    }
+    return words;
+  }
+
+  /// A scope of the meter — `assignment:<id>`, `lot:A1` — as a person reads it: "its assignment", "lot A1".
+  internal static string Scope(string scope) {
+    var colon = scope.IndexOf(":");
+    if (colon < 0) { return scope; }
+    var kind = scope.Substring(0, colon);
+    var subject = scope.Substring(colon + 1);
+    var isId = Guid.TryParse(subject, out var id);
+    return isId ? "its " + Words(kind) : Words(kind) + " " + subject;
+  }
+
+  internal static string Capital(string text) { return text == "" ? "" : char.ToUpper(text[0]).ToString() + text.Substring(1); }
+
+  /// A JSON value as a person reads it: the text of a string; each member of an object on a line of its own.
+  internal static string Readable(string? json) {
+    if (json == null || json == "") { return ""; }
+    var text = json!;
+    if (text.StartsWith("\"") && text.EndsWith("\"") && text.Length >= 2) { return Unquoted(text); }
+    if (!text.StartsWith("{")) { return text; }
+    try {
+      var parts = JsonSerializer.Deserialize<Dictionary<string, Json>>(text);
+      List<string> lines = [];
+      foreach (var key in parts.Keys) {
+        var value = parts[key].ToString();
+        if (value.StartsWith("\"") && value.EndsWith("\"") && value.Length >= 2) { value = Unquoted(value); }
+        lines.Add(parts.Keys.Count == 1 ? value : key + ": " + value);
+      }
+      return string.Join("\n", lines);
+    } catch (Exception e) {
+      return text;
+    }
+  }
+
+  internal static string Unquoted(string text) {
+    // A JSON text is read as JSON — every escape it may carry (a dash, a quote, a letter outside ASCII), not the few
+    // that were thought of. What is not one after all is shown with the common escapes undone.
+    var inner = "";
+    try {
+      inner = JsonSerializer.Deserialize<string>(text);
+    } catch (Exception e) {
+      inner = text.Substring(1, text.Length - 2).Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\u0022", "\"").Replace("\\u0027", "'");
+    }
+    // A text handed on as JSON of a text — a skill whose input is a plain string — is that text.
+    if (inner.StartsWith("\"") && inner.EndsWith("\"") && inner.Length >= 2) { return inner.Substring(1, inner.Length - 2); }
+    return inner;
+  }
+
+  /// What a model said in words, from the content it answered with.
+  internal static string Said(string json) {
+    try {
+      var blocks = JsonSerializer.Deserialize<List<LlmContentBlock>>(json);
+      List<string> said = [];
+      foreach (var b in blocks) { if (b.Kind == LlmBlockKind.Text && b.Text != null && b.Text!.Trim() != "") { said.Add(b.Text!.Trim()); } }
+      return string.Join("\n", said);
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  internal static string Does(SkillToolInfo tool) {
+    List<string> does = [];
+    if (tool.Changes) { does.Add("changes the app's data"); }
+    if (tool.Sends) { does.Add("sends something"); }
+    if (tool.Spends) { does.Add("spends"); }
+    return does.Count == 0 ? "only reads" : string.Join(", ", does);
+  }
+
+  internal static string GroupOf(TraceKind kind) {
+    if (kind == TraceKind.ModelCall) { return "model"; }
+    if (kind == TraceKind.ToolCall || kind == TraceKind.ToolResult) { return "tool"; }
+    if (kind == TraceKind.AskedForHelp || kind == TraceKind.Waiting || kind == TraceKind.Decided) { return "person"; }
+    return "other";
+  }
+}

@@ -1,0 +1,23 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One piece of work in the tree this work belongs to.
+public class InspectedWork {
+  public Guid Task;
+  public string Name = "";
+  public string Skill = "";
+  public string About = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public int Depth = 0;
+  public string Cost = "";
+  /// It is the piece the page is about.
+  public bool This = false;
+  public string Href = "";
+
+  internal static Tone ToneOf(AgentTaskStatus status) {
+    return status == AgentTaskStatus.Done ? Tone.Success : status == AgentTaskStatus.Failed ? Tone.Danger
+         : status == AgentTaskStatus.Waiting ? Tone.Warning : status == AgentTaskStatus.Working ? Tone.Primary : Tone.Ghost;
+  }
+}

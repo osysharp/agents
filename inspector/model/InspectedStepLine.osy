@@ -1,0 +1,68 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One step of the record. Its number is its link; what it said in full opens under it.
+[Composable]
+public component InspectedStepLine(InspectedStep step, bool marked = false, bool showWho = false) {
+  bool open = false;
+  action Toggle() { open = !open; }
+  render {
+    Stack(gap: 2, py: 3, pl: marked ? 3 : 0, borderLW: marked ? 3 : 0, border: Colors.Primary.Default, label: "Step " + step.Seq.ToString()) {
+      Row(gap: 3, align: Align.Start) {
+        Stack(gap: 0, minW: "2rem", pt: "0.1rem") {
+          if (step.Href != "") { TextLink(step.Seq.ToString(), to: step.Href, tone: Tone.Ghost); }
+          if (step.Href == "") { Text(step.Seq.ToString(), fontSize: FontSize.Label, color: Colors.TextMuted, fontFamily: Font.Mono); }
+        }
+        Stack(gap: 1, grow: 1, minW: "0", pl: step.Depth > 0 ? 4 : 0) {
+          if (step.Erased && step.Said == "Erased.") { Text("What this step said has been erased.", fontSize: FontSize.Body, color: Colors.TextMuted, lineHeight: "1.5"); }
+          if (!(step.Erased && step.Said == "Erased.")) {
+            if (step.Problem) { Text(step.Said, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "68ch", color: Colors.Danger.Text); }
+            if (!step.Problem) { Text(step.Said, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "68ch"); }
+          }
+          Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+            Text(step.Kind.Label + (showWho && step.By != "" ? " · " + step.By : ""), fontSize: FontSize.Caption, color: Colors.TextMuted);
+            Text(step.When, fontSize: FontSize.Caption, color: Colors.TextMuted);
+            if (step.Cost != "") { Text(step.Cost, fontSize: FontSize.Caption, color: Colors.TextSecondary, fontFamily: Font.Mono); }
+            if (step.Took != "") { Badge((step.StillWaiting ? "waiting " : "then ") + step.Took + (step.StillWaiting ? " so far" : ""), tone: step.StillWaiting ? Tone.Warning : Tone.Ghost); }
+            if (step.Erased) { Badge("Erased", tone: Tone.Ghost); }
+            if (step.Model != "" || step.Tool != "" || step.Content != "" || step.Given.Count > 0 || step.Kept) {
+              Button(open ? "Hide" : "More", onPress: Toggle, size: Size.Sm, tone: Tone.Ghost, announceAs: (open ? "Hide step " : "More of step ") + step.Seq.ToString());
+            }
+          }
+          if (open) {
+            Stack(gap: 2, pt: 1, label: "More of step " + step.Seq.ToString()) {
+              if (step.Model != "") {
+                Text(step.Model + (step.Why == "" ? "" : " — chosen by the rule " + step.Why) + (step.Attempts > 1 ? ", the " + step.Attempts.ToString() + " model tried" : ""),
+                     fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5");
+              }
+              if (step.Tool != "") { Text(step.Tool, fontSize: FontSize.Label, fontWeight: FontWeight.Medium); }
+              if (step.Given.Count > 0) {
+                Stack(gap: 1, label: "What it was given") {
+                  foreach (var g in step.Given) {
+                    Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+                      Text(g.Name, fontSize: FontSize.Label, color: Colors.TextMuted, minW: "7rem");
+                      if (g.LeftOut) {
+                        Text(g.LeftOutSaid, fontSize: FontSize.Label, color: g.Required ? Colors.DangerInk : Colors.TextSecondary, label: "Value of " + g.Name);
+                      }
+                      if (!g.LeftOut) {
+                        if (g.Named != "") { Text(g.Named, fontSize: FontSize.Label, fontWeight: FontWeight.Medium); }
+                        Text(g.Value, fontSize: FontSize.Label, fontWeight: g.Named != "" ? FontWeight.Regular : FontWeight.Medium,
+                             fontFamily: g.Named != "" ? Font.Mono : Font.Sans, whiteSpace: WhiteSpace.PreWrap, wordBreak: WordBreak.BreakWord);
+                      }
+                    }
+                  }
+                }
+              }
+              if (step.Content != "") { Quoted(step.Content, "What it said"); }
+              if (step.Kept) {
+                Text("What it said is kept from you: you may see that this happened, not what was said.", fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.5", maxW: "62ch");
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

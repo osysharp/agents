@@ -1,0 +1,11 @@
+namespace Osysharp.Agents.Inspector;
+
+/// Words that were said — a brief, a result, an answer — set apart from what the page says about them.
+[Composable]
+internal component Quoted(string text, string name) {
+  render {
+    Stack(gap: 0, px: 4, py: 3, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Md, label: name) {
+      Text(text, fontSize: FontSize.Body, lineHeight: "1.55", maxW: "68ch", whiteSpace: WhiteSpace.PreLine);
+    }
+  }
+}

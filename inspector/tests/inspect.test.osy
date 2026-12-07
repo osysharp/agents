@@ -67,7 +67,7 @@ Guid TheBulletinOfTheNinth() {
 void work_done_for_a_person_is_told_with_its_question_its_proposal_and_every_step() {
   var task = TheBulletinOfTheNinth();
   runas (Ilse) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.Equal("Forecaster", seen.Name);
     Assert.Equal("draft bulletin", seen.Skill);
     Assert.Equal("Bulletin for 9 November", seen.About);
@@ -130,7 +130,7 @@ void work_that_waits_says_on_whom_and_since_when() {
   runas (Ilse) { task = Draft("9 November").Task; }
   TestClock.Advance(TimeSpan.FromHours(26));
   runas (Ilse) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.Equal(AgentTaskStatus.Waiting, seen.Status);
     Assert.False(seen.Ended);
     Assert.Equal("Waiting on an answer from Ilse Varga, for 1 day 2 hours so far.", seen.Waiting);
@@ -145,18 +145,18 @@ void work_that_waits_says_on_whom_and_since_when() {
 void each_reader_is_shown_what_the_agents_kit_lets_them_read_and_no_more() {
   var task = TheBulletinOfTheNinth();
   // Another meteorologist uses the agents, and this work was not his.
-  runas (Bram) { Assert.Null(InspectAgentWork(task)); }
+  runas (Bram) { Assert.Null(WorkInspection.OfTask(task)); }
   // An observer has no part in the agents at all.
-  runas (Odd) { Assert.Null(InspectAgentWork(task)); }
+  runas (Odd) { Assert.Null(WorkInspection.OfTask(task)); }
   // The chief supervises and audits: all of it, with what it said.
   runas (Anouk) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.False(seen.Steps.Any(s => s.Kept));
     Assert.Equal("24 m/s", seen.Steps.Single(s => s.Kind == TraceKind.ToolResult).Content);
     Assert.Equal("Has the harbour master closed the north quay?", seen.Help.Single().Question);
   }
   // Nobody signed in reads nothing.
-  Assert.Throws<NotAuthorized>(() => InspectAgentWork(task));
+  Assert.Throws<NotAuthorized>(() => WorkInspection.OfTask(task));
 }
 
 [Test(Skerry)]
@@ -165,7 +165,7 @@ void something_the_agent_was_only_asked_is_inspected_like_any_work() {
   Guid task = Guid.Empty;
   runas (Ilse) { task = AskForecaster("What does the afternoon look like?").Task; }
   runas (Ilse) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.Equal("", seen.Skill);
     Assert.Equal("What does the afternoon look like?", seen.Brief);
     Assert.Equal("A gale from the north-west by noon.", seen.Result);
@@ -239,12 +239,85 @@ void a_record_that_does_not_check_is_said_so_and_where() {
   var task = TheBulletinOfTheNinth();
   runas (Ilse) {
     var receipt = AgentTask.Single(t => t.Id == task);
-    Assert.Equal("All 14 lines of its record are as they were written.", RecordInWords(VerifyTrace(receipt)));
-    var lines = TraceOf(receipt);
+    Assert.Equal("All 14 lines of its record are as they were written.", WorkInspection.RecordInWords(receipt.VerifyTrace()));
+    var lines = TraceEvent.ChainOf(receipt);
     lines[3].Summary = "Nobody was asked anything.";
-    Assert.Equal("Its record does not check. Line 4 is not as it was written.", RecordInWords(CheckChain(lines)));
-    lines = TraceOf(receipt);
+    Assert.Equal("Its record does not check. Line 4 is not as it was written.", WorkInspection.RecordInWords(AgentTask.CheckChain(lines)));
+    lines = TraceEvent.ChainOf(receipt);
     lines.RemoveAt(5);
-    Assert.Equal("Its record does not check. Line 6 is missing.", RecordInWords(CheckChain(lines)));
+    Assert.Equal("Its record does not check. Line 6 is missing.", WorkInspection.RecordInWords(AgentTask.CheckChain(lines)));
+  }
+}
+
+/// ⭐ A LONG WARNING, READ WHOLE ON THE WORK'S PAGE: the proposal shows the text it would post in full, and each step
+/// a tool had a part in shows what the skill calls a value beside the value it ran with — wide and on a phone, light and
+/// dark (photographed in a window tall enough to hold the page).
+[Test(Skerry)]
+void a_long_proposal_is_read_whole_on_the_works_page() {
+  TestClock.Set(new DateTime(2031, 11, 9, 6, 0, 0, DateTimeKind.Utc));
+  var warning = "";
+  while (warning.Length < 1950) { warning = warning + "Gale from the north-west, 24 metres a second, rising through the morning. "; }
+  warning = warning + "Every small craft stays in harbour.";
+  var script = AgentScript.Of(
+    Says.Tool(Actions.Of(ReadGauge), "{\"gauge\":\"Wind\"}", 300, 20),
+    Says.Tool("The wind is 24 metres a second.", Actions.Of(PostWarning), "{\"text\":" + JsonSerializer.Serialize(warning) + "}", 500, 40),
+    Says.HandBack(new Bulletin { Headline = "Gale.", Warned = true }, 600, 40));
+  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  Guid task = Guid.Empty;
+  runas (Ilse) {
+    var outcome = Draft("9 November");
+    Assert.True(outcome.Waiting);
+    task = outcome.Task;
+  }
+  Ui.SignInAs(Ilse);
+  foreach (var width in new List<int> { 1440, 390 }) {
+    Ui.Viewport(width, width == 1440 ? 2400 : 4200);
+    Ui.Visit("/work/" + task.ToString());
+    Assert.Visible("Post a warning to the harbour", within: "Proposal: Post a warning to the harbour");
+    Assert.TextIs(warning);
+    // The tool call's step, opened: the gauge as a person reads it, beside the name the tool ran with.
+    Ui.Click("More of step 3");
+    Assert.Visible("The wind gauge", within: "More of step 3");
+    Assert.Visible("Wind", within: "More of step 3");
+    Assert.NoOverflow();
+    foreach (var theme in new List<string> { "light", "dark" }) {
+      Ui.Theme(theme);
+      Ui.Shot("PLATFORM-1033-inspector-" + width.ToString() + "-" + theme);
+    }
+    Ui.Theme("light");
+  }
+}
+
+/// ⭐ A VALUE LEFT OUT IS SHOWN LEFT OUT IN THE STEPS. The forecaster reads a gauge without saying which: the step,
+/// opened, says the gauge was left out and that the call fails without it — never an empty value — wide and on a
+/// phone, light and dark.
+[Test(Skerry)]
+void a_value_left_out_reads_left_out_in_the_steps() {
+  TestClock.Set(new DateTime(2031, 11, 9, 6, 0, 0, DateTimeKind.Utc));
+  var script = AgentScript.Of(
+    Says.Tool(Actions.Of(ReadGauge), "{}", 300, 20),
+    Says.HandBack(new Bulletin { Headline = "No reading.", Warned = false }, 600, 40));
+  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  Guid task = Guid.Empty;
+  runas (Ilse) {
+    task = Draft("9 November").Task;
+    Background.Settle();
+    var given = WorkInspection.OfTask(task)!.Steps.First(s => s.Kind == TraceKind.ToolCall).Given.Single();
+    Assert.True(given.LeftOut);
+    Assert.Equal("Left out: the call will fail without it.", given.LeftOutSaid);
+  }
+  Ui.SignInAs(Ilse);
+  foreach (var width in new List<int> { 1440, 390 }) {
+    Ui.Viewport(width, 1400);
+    Ui.Visit("/work/" + task.ToString());
+    Ui.Click("More of step 3");
+    Assert.Visible("Left out: the call will fail without it.", within: "More of step 3");
+    Assert.TextIs("Left out: the call will fail without it.");
+    Assert.NoOverflow();
+    foreach (var theme in new List<string> { "light", "dark" }) {
+      Ui.Theme(theme);
+      Ui.Shot("PLATFORM-1097-step-left-out-" + width.ToString() + "-" + theme);
+    }
+    Ui.Theme("light");
   }
 }

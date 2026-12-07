@@ -3,8 +3,8 @@
 One piece of an AI agent's work, on one page, readable by a person who was not there.
 
 ```osy
-use Osysharp.Agents@2;
-use Osysharp.Agents.Inspector@3;
+use Osysharp.Agents@4;
+use Osysharp.Agents.Inspector@5;
 
 app.AgentInspector = new AgentInspectorSetup { WorkPage = "/work/{task}/{step}" };
 
@@ -50,8 +50,8 @@ work that is not the reader's says so.
 |---|---|
 | `WorkInspector(task, step:, embedded:)` | The whole page. `step` marks the step a link named; `embedded` leaves out the headline, for the work shown inside another page. |
 | `InspectedStepLine(step)` · `InspectedProposalCard(p)` · `InspectedHelpCard(h)` | The pieces, for a page of your own. |
-| `InspectAgentWork(task)` → `WorkInspection?` | Everything the page shows, as values — null when the work is not the reader's. |
-| `WorkPageOf(task, step)` | The address of a piece of work, and of one step, on the app's own page. |
+| `WorkInspection.OfTask(task)` → `WorkInspection?` | Everything the page shows, as values — null when the work is not the reader's. |
+| `WorkInspection.PageOf(task, step)` | The address of a piece of work, and of one step, on the app's own page. |
 | `AgentWorkPanel(task)` | A slot under the record. "Correct this" from [`Osysharp.Agents.Teaching`](../agents-teaching) goes there in three lines: `[Contribution("Teaching")] component TeachHere(Guid task) : AgentWorkPanel { render { WorkTeaching(task, beside: true); } }` |
 | `AgentWorkOrigin(task)` | A slot beside who asked. [`Osysharp.Agents.Processes`](../agents-processes) fills it with the process run the work is a step of. |
 
@@ -81,8 +81,8 @@ osy test kits/agents-inspector/tests --pixels   # the same in a real browser, ph
 
 ## Source and package
 
-- Package: `Osysharp.Agents.Inspector` — `use Osysharp.Agents.Inspector@3;`
-- Source: [`kits/agents-inspector`](.) — `model/Inspect.osy` (what the page reads), `model/ui/Work.osy` (the page)
+- Package: `Osysharp.Agents.Inspector` — `use Osysharp.Agents.Inspector@5;`
+- Source: [`kits/agents-inspector`](.) — `model/AgentInspectorSetup.osy`, `model/InspectedStep.osy`, `model/InspectedProposal.osy`, `model/InspectedHelp.osy`, `model/InspectedTool.osy`, `model/InspectedWork.osy`, `model/WorkInspection.osy`, `model/InspectorWords.osy` (what the page reads), `model/ui/Work.osy` (the page)
 - Uses [`Osysharp.Agents`](../agents) (receipts, records, proposals, help, instructions), [`Osysharp.Llm`](../llm)
   and `Osysharp.Ui`.
 
@@ -113,7 +113,7 @@ void work_that_waits_says_on_whom_and_since_when() {
   runas (Ilse) { task = Draft("9 November").Task; }
   TestClock.Advance(TimeSpan.FromHours(26));
   runas (Ilse) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.Equal(AgentTaskStatus.Waiting, seen.Status);
     Assert.False(seen.Ended);
     Assert.Equal("Waiting on an answer from Ilse Varga, for 1 day 2 hours so far.", seen.Waiting);
@@ -140,18 +140,18 @@ using Station;
 void each_reader_is_shown_what_the_agents_kit_lets_them_read_and_no_more() {
   var task = TheBulletinOfTheNinth();
   // Another meteorologist uses the agents, and this work was not his.
-  runas (Bram) { Assert.Null(InspectAgentWork(task)); }
+  runas (Bram) { Assert.Null(WorkInspection.OfTask(task)); }
   // An observer has no part in the agents at all.
-  runas (Odd) { Assert.Null(InspectAgentWork(task)); }
+  runas (Odd) { Assert.Null(WorkInspection.OfTask(task)); }
   // The chief supervises and audits: all of it, with what it said.
   runas (Anouk) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.False(seen.Steps.Any(s => s.Kept));
     Assert.Equal("24 m/s", seen.Steps.Single(s => s.Kind == TraceKind.ToolResult).Content);
     Assert.Equal("Has the harbour master closed the north quay?", seen.Help.Single().Question);
   }
   // Nobody signed in reads nothing.
-  Assert.Throws<NotAuthorized>(() => InspectAgentWork(task));
+  Assert.Throws<NotAuthorized>(() => WorkInspection.OfTask(task));
 }
 ```
 
@@ -172,7 +172,7 @@ void something_the_agent_was_only_asked_is_inspected_like_any_work() {
   Guid task = Guid.Empty;
   runas (Ilse) { task = AskForecaster("What does the afternoon look like?").Task; }
   runas (Ilse) {
-    var seen = InspectAgentWork(task)!;
+    var seen = WorkInspection.OfTask(task)!;
     Assert.Equal("", seen.Skill);
     Assert.Equal("What does the afternoon look like?", seen.Brief);
     Assert.Equal("A gale from the north-west by noon.", seen.Result);

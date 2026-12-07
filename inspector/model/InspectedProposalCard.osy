@@ -1,0 +1,22 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One proposal, and what a person decided.
+[Composable]
+public component InspectedProposalCard(InspectedProposal p) {
+  render {
+    Stack(gap: 2, px: 4, py: 3, label: "Proposal: " + p.Label) {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        Text(p.Label, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
+        Badge(p.Status.Label, tone: InspectedProposal.ToneOf(p.Status));
+      }
+      ShownCallBlock(p.Call);
+      if (p.Why != "") { Text("Because: " + p.Why, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch"); }
+      Text(p.Decided, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "66ch");
+      if (p.Reason != "") { Text("Their reason: " + p.Reason, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch"); }
+      if (p.Outcome != "") { Text(p.Outcome, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch"); }
+    }
+  }
+}

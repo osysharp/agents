@@ -1,0 +1,9 @@
+namespace Osysharp.Agents.Inspector;
+
+/// ⭐ WHAT CAN BE DONE ABOUT A PIECE OF WORK, at the head of the page — straight under what it is and how it stands,
+/// so that nobody scrolls past a long record to stop it. `Osysharp.Agents.Management` puts calling it off, trying it
+/// again and handing it to a person here.
+///
+///     [Contribution("In charge")]
+///     component StopHere(Guid task) : AgentWorkActions { render { WorkInCharge(task); } }
+[Slot] public abstract component AgentWorkActions(Guid task);

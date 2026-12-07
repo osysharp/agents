@@ -1,0 +1,25 @@
+namespace Osysharp.Agents.Inspector;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One request for help, and what came of it.
+[Composable]
+public component InspectedHelpCard(InspectedHelp h) {
+  render {
+    Stack(gap: 2, px: 4, py: 3, label: "Asked " + h.Of) {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        Text("Asked " + h.Of, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
+        Badge(h.Status.Label, tone: h.Status == HelpStatus.Answered ? Tone.Success : h.Status == HelpStatus.Waiting ? Tone.Warning : Tone.Ghost);
+        Text(h.Why, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+      if (h.Erased) { Text("What was asked and answered has been erased.", fontSize: FontSize.Body, color: Colors.TextMuted); }
+      if (h.Kept) { Text("What was asked and answered is kept from you.", fontSize: FontSize.Body, color: Colors.TextMuted); }
+      if (!h.Erased && !h.Kept) {
+        if (h.Question != "") { Text(h.Question, fontSize: FontSize.Body, lineHeight: "1.5", maxW: "66ch"); }
+        if (h.Answer != "") { Quoted(h.Answer, "The answer"); }
+      }
+      Text(h.Came, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5");
+    }
+  }
+}
