@@ -92,11 +92,13 @@ void a_supplier_is_taken_on_from_its_application_to_trading() {
     Assert.Equal("Vetter proposes: Clear the supplier to trade", approval.Title);
     Assert.Equal("The register is clean and the lead accepted 45 days.", approval.Context);
     Assert.Equal(AgentProposal.Single().Fingerprint.Substring(0, 12), approval.SubjectVersion);
-    var card = ProposalCardOf(AgentProposal.Single().Id)!;
+    var card = ProposalCard.OfProposal(AgentProposal.Single().Id)!;
     Assert.Equal("Clear the supplier to trade", card.Label);
-    Assert.Equal(["Supplier", "Payment days"], card.Lines.Select(l => l.Label).ToList());
-    Assert.Equal("Hollin Mill", card.Lines[0].Value);
-    Assert.Equal("45", card.Lines[1].Value);
+    Assert.Equal(["Supplier", "Payment days"], card.Call.Lines.Select(l => l.Label).ToList());
+    // The supplier by its name, beside the id the tool runs with; the term as it runs.
+    Assert.Equal("Hollin Mill", card.Call.Lines[0].Named);
+    Assert.Equal(Mill().Id.ToString(), card.Call.Lines[0].Value);
+    Assert.Equal("45", card.Call.Lines[1].Value);
     Assert.Equal("Look the company up", card.Looked[0].Tool);
     Assert.Contains("registered 1987", card.Looked[0].Said);
 
@@ -116,7 +118,7 @@ void a_supplier_is_taken_on_from_its_application_to_trading() {
     Assert.Contains("It asked Tariq Aziz a question because it chose to.", said);
     Assert.Contains("Tariq Aziz answered after 7 days.", said);
     Assert.Contains("Tariq Aziz approved ClearSupplier, and it ran as them.", said);
-    Assert.True(VerifyTrace(AgentTask.Single()).Intact);
+    Assert.True(AgentTask.Single().VerifyTrace().Intact);
   }
   runas (Noor) {
     // 6. The process went on with the finished work: the mill trades.
@@ -143,13 +145,13 @@ void approving_in_the_inbox_runs_it_as_whoever_approved() {
     Background.Settle();
     var approval = MyRequest();
     // She cannot be shown "do this alone from now on": that is the lead's to say.
-    Assert.False(ProposalCardOf(AgentProposal.Single().Id)!.MayAllowAlone);
+    Assert.False(ProposalCard.OfProposal(AgentProposal.Single().Id)!.MayAllowAlone);
     AnswerRequest(approval, RequestAnswer.Approve());
     GoOn(task);
     // Her yes ran it as her — and she may not. Nothing was cleared; the proposal says so, and so was the agent told.
     Assert.False(Dairy().Cleared);
     Assert.Equal(ProposalStatus.Failed, AgentProposal.Single().Status);
-    Assert.StartsWith("It was approved, and could not be done:", ProposalCardOf(AgentProposal.Single().Id)!.Outcome);
+    Assert.StartsWith("It was approved, and could not be done:", ProposalCard.OfProposal(AgentProposal.Single().Id)!.Outcome);
     Assert.Equal(1, Heard.Count(h => h.What == "result" && h.About.StartsWith("error: ")));
   }
 }
@@ -278,9 +280,9 @@ void the_lead_approves_and_lets_it_clear_suppliers_alone_from_now_on() {
     Background.Settle();
     var request = MyRequest();
     var proposal = AgentProposal.Single();
-    Assert.True(ProposalCardOf(proposal.Id)!.MayAllowAlone);
+    Assert.True(ProposalCard.OfProposal(proposal.Id)!.MayAllowAlone);
 
-    ApproveAndAllowAlone(proposal.Id, request.Id);
+    ProposalCard.ApproveAndAllowAlone(proposal.Id, request.Id);
     GoOn(task);
 
     Assert.True(Dairy().Cleared);
@@ -306,7 +308,7 @@ void the_lead_approves_and_lets_it_clear_suppliers_alone_from_now_on() {
     Vet(mill);
     Background.Settle();
     var proposal = AgentProposal.Single(p => p.Status == ProposalStatus.Waiting);
-    Assert.Denied(() => ApproveAndAllowAlone(proposal.Id, MyRequest().Id));
+    Assert.Denied(() => ProposalCard.ApproveAndAllowAlone(proposal.Id, MyRequest().Id));
     Assert.False(Mill().AgreedPaymentDays == 60);
   }
 }
@@ -438,8 +440,8 @@ void a_person_is_taken_off_the_items_they_handed_to_an_agent_once_each_has_come_
   }
   // Still with the agent: it is not hers to be taken off yet.
   runas (Tariq) {
-    Assert.Equal(1, HandoversWaitingOn(Noor));
-    var refused = Assert.Throws<AgentRefused>(() => ForgetWhoHandedWorkToAgents(Noor));
+    Assert.Equal(1, AgentHandover.WaitingOn(Noor));
+    var refused = Assert.Throws<AgentRefused>(() => AgentHandover.ForgetWhoHandedWorkToAgents(Noor));
     Assert.Equal("An agent still holds an item they handed over: take it back, or let it come back, first.", refused.Message);
   }
   runas (Noor) {
@@ -448,13 +450,13 @@ void a_person_is_taken_off_the_items_they_handed_to_an_agent_once_each_has_come_
     UnitOfWork.Commit();
   }
   runas (Tariq) {
-    Assert.Equal(1, HandoversBy(Noor).Count);
-    Assert.Equal(1, ForgetWhoHandedWorkToAgents(Noor));
+    Assert.Equal(1, AgentHandover.HandedBy(Noor).Count);
+    Assert.Equal(1, AgentHandover.ForgetWhoHandedWorkToAgents(Noor));
     UnitOfWork.Commit();
     var trail = AgentDesk.TrailOf(Review.Single(x => x.Id == review)).Single();
     Assert.Null(trail.By);
     Assert.Equal(AgentHandoverState.TakenBack, trail.State);
     Assert.Equal("I will call them myself.", trail.Note);
-    Assert.Equal(0, HandoversBy(Noor).Count);
+    Assert.Equal(0, AgentHandover.HandedBy(Noor).Count);
   }
 }

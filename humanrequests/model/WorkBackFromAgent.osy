@@ -1,0 +1,7 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+
+/// An item came back from an agent — handed back when its work ended, or taken back by a person.
+[Event("Item back from an agent")]
+public sealed class WorkBackFromAgent { public AgentHandover Handover; }

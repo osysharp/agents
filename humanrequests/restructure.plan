@@ -1,0 +1,247 @@
+# restructure.plan — Osysharp.Agents.HumanRequests
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 55 declarations: 38 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 17 stay.
+# names: 6 renamed, 0 need a name, 32 keep theirs.
+
+## dependents — 7 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../agents-management                    package
+../agents-management/tests              app
+../assignments-allocations/tests        app
+../assignments-work-queues/tests        app
+../human-requests-processes/tests       app
+../privacy-agents-human-requests        package
+../privacy-agents-human-requests/tests  app
+
+## docs — 5 pages read, 16 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/guide-approvals.md
+../../Docs/reference/agent/guide-work-end-to-end.md
+../../Docs/reference/agent/management.md
+../../Docs/reference/agent/requests.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:29
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:62
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:58
+# left untouched, does not parse as Osy#: README.md:11
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Docs/reference/agent/requests.md:12: ApproveAndAllowAlone
+# ../../Docs/reference/agent/requests.md:12: ProposalCardOf
+
+## homes — name, kind, home, as; why; how many references name it
+AgentWords                   function  -> RequestBridge       static              # pinned · 8 references in 3 files
+AnswerWords                  function  -> RequestBridge       static              # pinned · 1 reference in 1 file
+ApproveAndAllowAlone         function  -> ProposalCard        static              # pinned · 4 references in 3 files
+AskerWords                   function  -> RequestBridge       static              # pinned · 3 references in 1 file
+CarryAnswer                  function  -> RequestBridge       static              # pinned · used by [On] HumanRequestAnswered
+CloseAgentHandover           function  -> AgentHandover       static              # named in AgentHandover's security · 3 references in 1 file
+CloseRequestsAbout           function  -> RequestBridge       static              # pinned · 2 references in 1 file
+EndedWords                   function  -> WorkTreeCard        static              # pinned · 1 reference in 1 file
+FactsOfProposal              function  -> RequestBridge       static              # pinned · 1 reference in 1 file
+FailureSubject               const     -> RequestBridge       const               # pinned · 1 reference in 1 file
+ForgetWhoHandedWorkToAgents  function  -> AgentHandover       static              # named in AgentHandover's security · 4 references in 3 files
+HandBack                     function  -> AgentDesk           static              # pinned · 3 references in 1 file
+HandBackWhenDone             function  -> AgentDesk           static              # pinned · used by [On] AgentTaskFinished
+HandBackWhenFailed           function  -> AgentDesk           static              # pinned · used by [On] AgentTaskFailed
+HandBackWhenStopped          function  -> AgentDesk           static              # pinned · used by [On] AgentTaskStopped
+HandoversBy                  function  -> AgentDesk           static              # pinned · 4 references in 2 files
+HandoversWaitingOn           function  -> AgentDesk           static              # pinned · 3 references in 3 files
+HolderOf                     function  -> AgentDesk           static              # pinned · 3 references in 1 file
+HoursOf                      function  -> RequestBridge       static              # pinned · 2 references in 1 file
+NameIn                       function  -> RequestBridge       static              # pinned · 2 references in 2 files
+NobodyAnswered               function  -> RequestBridge       static              # pinned · used by [On] HumanRequestExpired
+NoteAgentHandover            function  -> AgentHandover       static              # named in AgentHandover's security · 2 references in 1 file
+ProposalCardOf               function  -> ProposalCard        static              # pinned · 14 references in 6 files
+ProposalDecidedElsewhere     function  -> RequestBridge       static              # pinned · used by [On] AgentProposalDecided
+ProposalSubject              const     -> RequestBridge       const               # pinned · 7 references in 2 files
+PutProposal                  function  -> RequestBridge       static              # pinned · used by [On] AgentProposed
+PutQuestion                  function  -> RequestBridge       static              # pinned · used by [On] AgentAskedForHelp
+PutToAQueue                  function  -> ProposalCard        static              # pinned · 1 reference in 1 file
+QuestionClosedElsewhere      function  -> RequestBridge       static              # pinned · used by [On] AgentQuestionClosed
+QuestionSubject              const     -> RequestBridge       const               # pinned · 4 references in 1 file
+RequestCalledOff             function  -> RequestBridge       static              # pinned · used by [On] HumanRequestCancelled
+RequestsBehindWork           function  -> WorkTreeCard        static              # pinned · 2 references in 2 files
+StandsWords                  function  -> WorkTreeCard        static              # pinned · 2 references in 1 file
+TellTheSponsor               function  -> RequestBridge       static              # pinned · used by [On] AgentWorkGaveUp
+WentUnanswered               function  -> RequestBridge       static              # pinned · 2 references in 1 file
+WorkLabel                    function  -> RequestBridge       static              # pinned · 4 references in 1 file
+WorkSubject                  const     -> RequestBridge       const               # pinned · 4 references in 3 files
+WorkTreeCardOf               function  -> WorkTreeCard        static              # pinned · 2 references in 2 files
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+AgentRequestsSetup           class     -> model/AgentRequestsSetup.osy # from model/Bridge.osy
+AgentHandoverState           enum      -> model/AgentHandoverState.osy # from model/Desk.osy
+AgentHandover                entity    -> model/AgentHandover.osy # from model/Desk.osy
+WorkHandedToAgent            class     -> model/WorkHandedToAgent.osy # from model/Desk.osy
+WorkBackFromAgent            class     -> model/WorkBackFromAgent.osy # from model/Desk.osy
+AgentDesk                    class     -> model/AgentDesk.osy     # from model/Desk.osy
+ProposalCard                 class     -> model/ProposalCard.osy  # from model/Proposal.osy
+ProposalOnARequest           component -> model/ProposalOnARequest.osy # from model/Proposal.osy
+ProposalBlock                component -> model/ProposalBlock.osy # from model/Proposal.osy
+AgentWaitingOnPeople         component -> model/AgentWaitingOnPeople.osy # from model/Proposal.osy
+WorkWaitingOnPeople          component -> model/WorkWaitingOnPeople.osy # from model/Proposal.osy
+WorkTreeLine                 class     -> model/WorkTreeLine.osy  # from model/Tree.osy
+WorkTreeCard                 class     -> model/WorkTreeCard.osy  # from model/Tree.osy
+AgentWorkTree                component -> model/AgentWorkTree.osy # from model/Tree.osy
+WorkTreeBlock                component -> model/WorkTreeBlock.osy # from model/Tree.osy
+WorkTreeRow                  component -> model/WorkTreeRow.osy   # from model/Tree.osy
+
+## stays
+AgentDesk                    class     # a class with behaviour stays its own type
+AgentHandover                entity    # a type of its own
+AgentHandoverState           enum      # an enum keeps its name and place (it may type a stored field)
+AgentRequestsSetup           class     # its full name is a stored key — `Osysharp.Agents.HumanRequests.AgentRequestsSetup.<Field>` keys the organization's policy rules and their exceptions — and no migration line renames one
+AgentWaitingOnPeople         component # a type of its own
+AgentWorkTree                component # a type of its own
+ProposalBlock                component # a type of its own
+ProposalCard                 class     # a class the plan gives members stays its own type
+ProposalOnARequest           component # a type of its own
+RequestBridge                class     # a class with behaviour stays its own type
+WorkBackFromAgent            class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.HumanRequests.WorkBackFromAgent`, and its webhook name is made from it — and no migration line renames one
+WorkHandedToAgent            class     # its full name is a stored key — every event raised keeps `Osysharp.Agents.HumanRequests.WorkHandedToAgent`, and its webhook name is made from it — and no migration line renames one
+WorkTreeBlock                component # a type of its own
+WorkTreeCard                 class     # a class the plan gives members stays its own type
+WorkTreeLine                 class     # kept a type of its own: your `keep` line
+WorkTreeRow                  component # a type of its own
+WorkWaitingOnPeople          component # a type of its own
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+AnswerWords
+AskerWords
+CloseRequestsAbout
+EndedWords
+FactsOfProposal
+FailureSubject
+HandBack
+HolderOf
+HoursOf
+QuestionSubject
+StandsWords
+WentUnanswered
+WorkLabel
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+ProposalBlock                # drawn only by ProposalOnARequest
+WorkTreeRow                  # drawn only by WorkTreeBlock
+
+## pins
+pin AgentWords -> RequestBridge
+pin AnswerWords -> RequestBridge
+pin ApproveAndAllowAlone -> ProposalCard
+pin AskerWords -> RequestBridge
+pin CarryAnswer -> RequestBridge
+pin CloseRequestsAbout -> RequestBridge
+pin EndedWords -> WorkTreeCard
+pin FactsOfProposal -> RequestBridge
+pin FailureSubject -> RequestBridge
+pin HandBack -> AgentDesk
+pin HandBackWhenDone -> AgentDesk
+pin HandBackWhenFailed -> AgentDesk
+pin HandBackWhenStopped -> AgentDesk
+pin HandoversBy -> AgentDesk
+pin HandoversWaitingOn -> AgentDesk
+pin HolderOf -> AgentDesk
+pin HoursOf -> RequestBridge
+pin NameIn -> RequestBridge
+pin NobodyAnswered -> RequestBridge
+pin ProposalCardOf -> ProposalCard
+pin ProposalDecidedElsewhere -> RequestBridge
+pin ProposalSubject -> RequestBridge
+pin PutProposal -> RequestBridge
+pin PutQuestion -> RequestBridge
+pin PutToAQueue -> ProposalCard
+pin QuestionClosedElsewhere -> RequestBridge
+pin QuestionSubject -> RequestBridge
+pin RequestCalledOff -> RequestBridge
+pin RequestsBehindWork -> WorkTreeCard
+pin StandsWords -> WorkTreeCard
+pin TellTheSponsor -> RequestBridge
+pin WentUnanswered -> RequestBridge
+pin WorkLabel -> RequestBridge
+pin WorkSubject -> RequestBridge
+pin WorkTreeCardOf -> WorkTreeCard
+keep WorkTreeLine
+internal AnswerWords
+internal AskerWords
+internal CarryAnswer
+internal CloseRequestsAbout
+internal EndedWords
+internal FactsOfProposal
+internal FailureSubject
+internal HandBack
+internal HandBackWhenDone
+internal HandBackWhenFailed
+internal HandBackWhenStopped
+internal HolderOf
+internal HoursOf
+internal NameIn
+internal NobodyAnswered
+internal ProposalDecidedElsewhere
+internal ProposalSubject
+internal PutProposal
+internal PutQuestion
+internal QuestionClosedElsewhere
+internal QuestionSubject
+internal RequestCalledOff
+internal StandsWords
+internal TellTheSponsor
+internal WentUnanswered
+internal WorkLabel
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AgentWords                   RequestBridge.AgentWords                   RequestBridge.AgentWords
+AnswerWords                  RequestBridge.AnswerWords                  RequestBridge.AnswerWords
+ApproveAndAllowAlone         ProposalCard.ApproveAndAllowAlone          ProposalCard.ApproveAndAllowAlone
+AskerWords                   RequestBridge.AskerWords                   RequestBridge.AskerWords
+CarryAnswer                  RequestBridge.CarryAnswer                  RequestBridge.CarryAnswer
+CloseAgentHandover           AgentHandover.CloseAgentHandover           AgentHandover.Close                        # needs a name: one word (candidate `Close`); yours
+CloseRequestsAbout           RequestBridge.CloseRequestsAbout           RequestBridge.CloseRequestsAbout
+EndedWords                   WorkTreeCard.EndedWords                    WorkTreeCard.EndedWords
+FactsOfProposal              RequestBridge.FactsOfProposal              RequestBridge.FactsOfProposal
+FailureSubject               RequestBridge.FailureSubject               RequestBridge.FailureSubject
+ForgetWhoHandedWorkToAgents  AgentHandover.ForgetWhoHandedWorkToAgents  AgentHandover.ForgetWhoHandedWorkToAgents
+HandBack                     AgentDesk.HandBack                         AgentDesk.HandBack
+HandBackWhenDone             AgentDesk.HandBackWhenDone                 AgentDesk.HandBackWhenDone
+HandBackWhenFailed           AgentDesk.HandBackWhenFailed               AgentDesk.HandBackWhenFailed
+HandBackWhenStopped          AgentDesk.HandBackWhenStopped              AgentDesk.HandBackWhenStopped
+HandoversBy                  AgentDesk.HandoversBy                      AgentDesk.HandoversBy
+HandoversWaitingOn           AgentDesk.HandoversWaitingOn               AgentDesk.HandoversWaitingOn
+HolderOf                     AgentDesk.HolderOf                         AgentDesk.HolderOf
+HoursOf                      RequestBridge.HoursOf                      RequestBridge.HoursOf
+NameIn                       RequestBridge.NameIn                       RequestBridge.NameIn
+NobodyAnswered               RequestBridge.NobodyAnswered               RequestBridge.NobodyAnswered
+NoteAgentHandover            AgentHandover.NoteAgentHandover            AgentHandover.Record                       # needs a name: the name of a field of its home (`Note`); yours
+ProposalCardOf               ProposalCard.ProposalCardOf                ProposalCard.OfProposal                    # needs a name: a lone preposition (`Of`); yours
+ProposalDecidedElsewhere     RequestBridge.ProposalDecidedElsewhere     RequestBridge.ProposalDecidedElsewhere
+ProposalSubject              RequestBridge.ProposalSubject              RequestBridge.ProposalSubject
+PutProposal                  RequestBridge.PutProposal                  RequestBridge.PutProposal
+PutQuestion                  RequestBridge.PutQuestion                  RequestBridge.PutQuestion
+PutToAQueue                  ProposalCard.PutToAQueue                   ProposalCard.PutToAQueue
+QuestionClosedElsewhere      RequestBridge.QuestionClosedElsewhere      RequestBridge.QuestionClosedElsewhere
+QuestionSubject              RequestBridge.QuestionSubject              RequestBridge.QuestionSubject
+RequestCalledOff             RequestBridge.CalledOff                    RequestBridge.CalledOff
+RequestsBehindWork           WorkTreeCard.RequestsBehindWork            WorkTreeCard.RequestsBehind                # yours
+StandsWords                  WorkTreeCard.StandsWords                   WorkTreeCard.StandsWords
+TellTheSponsor               RequestBridge.TellTheSponsor               RequestBridge.TellTheSponsor
+WentUnanswered               RequestBridge.WentUnanswered               RequestBridge.WentUnanswered
+WorkLabel                    RequestBridge.WorkLabel                    RequestBridge.WorkLabel
+WorkSubject                  RequestBridge.WorkSubject                  RequestBridge.WorkSubject
+WorkTreeCardOf               WorkTreeCard.WorkTreeCardOf                WorkTreeCard.OfTask                        # needs a name: a lone preposition (`Of`); yours

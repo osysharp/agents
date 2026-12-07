@@ -1,0 +1,68 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// The proposal itself: what will happen, to what, what the agent had looked at — and how to let it do this alone.
+[Composable]
+internal component ProposalBlock(ProposalCard card, bool confirming = false, string problem = "", Action? ask = null, Action? back = null, Action? always = null) {
+  live var does = card.Spends ? "Spends money" : card.Sends ? "Sends something to somebody" : card.Changes ? "Changes data" : "Reads only";
+  render {
+    Stack(gap: 4, label: "Proposal") {
+      // What will happen — the one thing on the block that is big.
+      Stack(gap: 0, borderW: 1, border: Colors.Border, rounded: Radius.Lg, bg: Colors.Surface, label: "What will happen") {
+        Row(gap: 3, px: 4, py: 3, align: Align.Center, justify: Justify.Between, wrap: Wrapping.Wrap) {
+          Stack(gap: 1) {
+            Text("What will happen", fontSize: FontSize.Caption, fontWeight: FontWeight.Medium, color: Colors.TextMuted, letterSpacing: "0.04em", textTransform: TextTransform.Uppercase);
+            Text(card.Label, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold, letterSpacing: "-0.01em");
+          }
+          Badge(does, tone: card.Spends || card.Sends ? Tone.Warning : Tone.Ghost);
+        }
+        ShownCallBlock(card.Call);
+      }
+
+      if (card.Looked.Count > 0) {
+        Stack(gap: 2, label: "What it looked at") {
+          SectionLabel("What " + card.Agent + " looked at first");
+          Stack(gap: 0, borderW: 1, border: Colors.Border, rounded: Radius.Lg, bg: Colors.Surface) {
+            foreach (var seen in card.Looked) {
+              Stack(gap: 1, px: 4, py: 3) {
+                Text(seen.Tool, fontSize: FontSize.Label, color: Colors.TextMuted);
+                Text(seen.Said, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "62ch");
+              }
+            }
+          }
+        }
+      }
+
+      if (card.Status == ProposalStatus.Waiting && card.Call.Whole) {
+        Text("If you approve, it is done at once, as you: " + card.Agent + " can do it only if you may.",
+             fontSize: FontSize.Label, color: Colors.TextSecondary, maxW: "62ch", lineHeight: "1.5", label: "How it runs");
+        if (card.MayAllowAlone && !confirming) {
+          Row(gap: 2, align: Align.Center) {
+            Button("Approve, and let " + card.Agent + " do this alone from now on", onPress: () => { if (ask != null) { ask(); } }, tone: Tone.Ghost, size: Size.Sm);
+          }
+        }
+        if (confirming) {
+          Stack(gap: 3, px: 4, py: 4, bg: Colors.Sunken, rounded: Radius.Lg, label: "From now on, alone") {
+            Text("From now on " + card.Agent + " will “" + card.Label + "” without asking — in the work it does for you. You can take this back at any time.",
+                 fontSize: FontSize.Body, maxW: "62ch", lineHeight: "1.5");
+            if (problem != "") { Alert(problem, tone: Tone.Danger); }
+            Row(gap: 2, justify: Justify.End) {
+              Button("Back", onPress: () => { if (back != null) { back(); } }, tone: Tone.Ghost);
+              Button("Approve, from now on", onPress: () => { if (always != null) { always(); } }, tone: Tone.Primary);
+            }
+          }
+        }
+      }
+      if (card.Outcome != "") {
+        Row(gap: 2, align: Align.Start, px: 4, py: 3, bg: Colors.Sunken, rounded: Radius.Lg, label: "What came of it") {
+          if (card.Status == ProposalStatus.Done) { Icon(Icons.Check, size: 14, color: Colors.Success.Text); }
+          if (card.Status != ProposalStatus.Done) { Icon(Icons.Info, size: 14, color: Colors.TextMuted); }
+          Text(card.Outcome, fontSize: FontSize.Body, color: Colors.TextSecondary, maxW: "62ch", lineHeight: "1.5");
+        }
+      }
+    }
+  }
+}

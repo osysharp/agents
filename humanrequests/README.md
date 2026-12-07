@@ -8,9 +8,9 @@ An agent that may not do something alone proposes it. An agent that needs a pers
 bridge between them: nothing to wire.
 
 ```osy
-use Osysharp.Agents@2;
+use Osysharp.Agents@4;
 use Osysharp.HumanRequests@1;
-use Osysharp.Agents.HumanRequests@2;
+use Osysharp.Agents.HumanRequests@5;
 
 [Actor(Roles = [OfficeRole.Vetting])]
 public class Vetter : Agent {
@@ -51,10 +51,10 @@ record it will touch, with the agent's reason and what it had looked at; and the
 
 | | |
 |---|---|
-| **Proposals** | Each `AgentProposal` becomes an approval request to the person it is put to: title "*Agent* proposes: *action*", the agent's reason as its context, the piece of work as what waits on it. The sheet draws the call (`ProposalCardOf`). Approve / Reject are the request's own; a no asks why. |
+| **Proposals** | Each `AgentProposal` becomes an approval request to the person it is put to: title "*Agent* proposes: *action*", the agent's reason as its context, the piece of work as what waits on it. The sheet draws the call (`ProposalCard.OfProposal`). Approve / Reject are the request's own; a no asks why. |
 | **Questions** | Each question an agent puts to a person becomes a question request, with its options. The answer — the option chosen and what was written beside it — is what the agent's `ask_person` answered. |
 | **The answer goes back** | `HumanRequestAnswered` → `ApproveAgentProposal`'s own checks, as whoever answered. A request called off or out of time is a no with that as its reason; a proposal decided elsewhere calls its request off. |
-| **From now on, alone** | `ApproveAndAllowAlone(proposal, request)` — the button on the sheet, for whoever `WidensAgentAutonomy` admits. |
+| **From now on, alone** | `ProposalCard.ApproveAndAllowAlone(proposal, request)` — the button on the sheet, for whoever `WidensAgentAutonomy` admits. |
 | **Handing over** | `AgentDesk.Hand(item, agent, skill, input)` · `AgentDesk.TakeBack(item, why)` · `AgentDesk.Of(item)` · `AgentDesk.TrailOf(item)` — `AgentHandover` rows; events `WorkHandedToAgent`, `WorkBackFromAgent`. |
 | **Given up** | `AgentWorkGaveUp` → a question to the agent's sponsor (`TellSponsorOfFailures`). |
 | **Who is waited on** | `AgentWaitingOnPeople(agent)` · `WorkWaitingOnPeople(task)`. |
@@ -113,6 +113,41 @@ using Osysharp.Workflow;
 using Purchasing;
 
 [Test(Office)]
+void a_long_value_is_shown_whole_before_the_yes() {
+  var letter = LongLetter();
+  Assert.True(letter.Length > 790);
+  runas (Noor) {
+    var task = ProposeLetter("Your samples", letter);
+    var proposal = AgentProposal.Single();
+    Assert.Equal(letter, ShownProposal(proposal).Lines.Single(l => l.Name == "letter").Value);
+    var card = ProposalCard.OfProposal(proposal.Id)!;
+    Assert.Equal(letter, card.Call.Lines.Single(l => l.Name == "letter").Value);
+    Assert.EndsWith("From Monday we stop every order with you.", card.Call.Lines.Single(l => l.Name == "letter").Value);
+    // …and so did the record of what was proposed, when it was proposed.
+    Assert.Contains("From Monday we stop every order with you.", proposal.ShownJson);
+
+    AnswerRequest(MyRequest(), RequestAnswer.Approve());
+    GoOn(task);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Status);
+    Assert.Equal(letter, SupplierLetter.Single().Text);
+  }
+}
+```
+
+From [`tests/approval.test.osy`](tests/approval.test.osy).
+
+```osy
+using Osysharp.Identity;
+using Osysharp.WorkQueues;
+using Osysharp.HumanRequests;
+using Osysharp.Llm;
+using Osysharp.Agents;
+using Osysharp.Agents.Testing;
+using Osysharp.Agents.HumanRequests;
+using Osysharp.Workflow;
+using Purchasing;
+
+[Test(Office)]
 void approving_in_the_inbox_runs_it_as_whoever_approved() {
   // Noor is a buyer: she may not clear a supplier. She has the vetter vet the dairy; its proposal comes to her.
   Guid task;
@@ -126,13 +161,13 @@ void approving_in_the_inbox_runs_it_as_whoever_approved() {
     Background.Settle();
     var approval = MyRequest();
     // She cannot be shown "do this alone from now on": that is the lead's to say.
-    Assert.False(ProposalCardOf(AgentProposal.Single().Id)!.MayAllowAlone);
+    Assert.False(ProposalCard.OfProposal(AgentProposal.Single().Id)!.MayAllowAlone);
     AnswerRequest(approval, RequestAnswer.Approve());
     GoOn(task);
     // Her yes ran it as her — and she may not. Nothing was cleared; the proposal says so, and so was the agent told.
     Assert.False(Dairy().Cleared);
     Assert.Equal(ProposalStatus.Failed, AgentProposal.Single().Status);
-    Assert.StartsWith("It was approved, and could not be done:", ProposalCardOf(AgentProposal.Single().Id)!.Outcome);
+    Assert.StartsWith("It was approved, and could not be done:", ProposalCard.OfProposal(AgentProposal.Single().Id)!.Outcome);
     Assert.Equal(1, Heard.Count(h => h.What == "result" && h.About.StartsWith("error: ")));
   }
 }
@@ -178,27 +213,6 @@ void whoever_the_work_is_for_does_not_decide_it_from_the_queue_she_works() {
 ```
 
 From [`tests/routing.test.osy`](tests/routing.test.osy).
-
-```osy
-using Osysharp.Identity;
-using Osysharp.WorkQueues;
-using Osysharp.HumanRequests;
-using Osysharp.Llm;
-using Osysharp.Agents;
-using Osysharp.Agents.Testing;
-using Osysharp.Agents.HumanRequests;
-using Osysharp.Workflow;
-using Purchasing;
-
-[Test(Office)]
-void signing_in_takes_the_right_code_and_nothing_else() {
-  Assert.NotEqual("", SignInWithCode("noor@crumbandcrust.example", "1111"));
-  Assert.Equal("", SignInWithCode("noor@crumbandcrust.example", "9999"));
-  Assert.Equal("", SignInWithCode("nobody@crumbandcrust.example", "1111"));
-}
-```
-
-From [`tests/ui.test.osy`](tests/ui.test.osy).
 
 ## Learn more
 

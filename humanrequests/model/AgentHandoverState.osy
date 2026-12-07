@@ -1,0 +1,15 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+
+// Handing an inbox item to an agent, and taking it back.
+
+/// Where a handover stands. ⚠ Appended, never inserted: an enum is stored by position.
+public enum AgentHandoverState {
+  /// The agent holds the item and is working on it — or waiting on a person.
+  [Label("With the agent")] WithAgent,
+  /// The agent's work ended, and the item went back to whoever handed it over, with what the agent found.
+  [Label("Handed back")] Back,
+  /// A person took it back before the agent had finished; the work was called off.
+  [Label("Taken back")] TakenBack,
+}

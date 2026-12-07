@@ -1,0 +1,17 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.HumanRequests;
+using Osysharp.Ui;
+
+/// The same for one piece of an agent's work, by its receipt — and for everything that piece handed on: a request
+/// three pieces down is what the piece at the top is waiting on too.
+[Composable]
+public component WorkWaitingOnPeople(Guid task, Func<Guid, string>? open = null) {
+  List<Guid> behind = [];
+  bool loaded = false;
+  on mount { behind = WorkTreeCard.RequestsBehind(task); loaded = true; }
+  render {
+    if (!loaded) { Stack(gap: 2, label: "Loading who it waits on") { Skeleton(); Skeleton(SkeletonShape.HalfLine); } }
+    if (loaded) { WaitingOnPeople(requests: behind, open: open); }
+  }
+}

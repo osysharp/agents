@@ -98,6 +98,6 @@ void a_tree_is_shown_only_to_whoever_may_read_the_work() {
   // The lead supervises the agents: she reads any piece of work, from any piece of its tree.
   runas (Tariq) {
     var piece = AgentTask.Single(t => t.Agent == "Purchasing.TermsReader");
-    Assert.Equal(4, WorkTreeCardOf(piece.Id)!.Lines.Count);
+    Assert.Equal(4, WorkTreeCard.OfTask(piece.Id)!.Lines.Count);
   }
 }

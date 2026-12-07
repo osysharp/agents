@@ -1,0 +1,33 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Ui;
+
+/// ⭐ THE TREE OF A PIECE OF AGENT WORK, on its page: who is doing what, for whom it waits, and what it has cost.
+/// `task` is any piece of the work — the tree drawn is the whole of it. `open` says where a piece's own page is.
+///
+///     AgentWorkTree(task.Id, open: t => "/work/" + t);
+[Composable]
+public component AgentWorkTree(Guid task, Func<Guid, string>? open = null) {
+  WorkTreeCard? card = null;
+  bool loaded = false;
+  string problem = "";
+
+  on mount { Load(); }
+  action Load() {
+    problem = "";
+    try { card = WorkTreeCard.OfTask(task); } catch (Exception ex) { problem = ex.Message; card = null; }
+    loaded = true;
+  }
+
+  render {
+    if (!loaded) { Stack(gap: 2, label: "Loading the work") { Skeleton(SkeletonShape.Block); Skeleton(SkeletonShape.HalfLine); } }
+    if (loaded && card == null) {
+      Row(gap: 2, align: Align.Center, px: 4, py: 3, bg: Colors.Sunken, rounded: Radius.Lg, label: "Work") {
+        Icon(Icons.Info, size: 14, color: Colors.TextMuted);
+        Text(problem != "" ? "The work could not be shown: " + problem : "This piece of work is not yours to see.", fontSize: FontSize.Label, color: Colors.TextMuted);
+      }
+    }
+    if (card != null) { WorkTreeBlock(card, open, Load); }
+  }
+}

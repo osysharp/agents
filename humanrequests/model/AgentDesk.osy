@@ -1,0 +1,72 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+using Osysharp.Identity;
+
+/// ⭐ AN INBOX ITEM IN AN AGENT'S HANDS.
+///
+///     var outcome = await AgentDesk.Hand(ticket, Agents.Of<Tracer>(), new TraceParcel(), ticket.Order);
+///
+/// The item goes to the agent's own account — the inbox shows the agent holding it — and the agent is given the work,
+/// for whoever handed it over: it does nothing that person may not. When the work ends, however it ends, the item
+/// comes back to that person with a sentence of what came of it; the agent's receipt and record say the rest.
+public class AgentDesk {
+  /// Hand `item` to `agent`, with the skill it is to do on it and the skill's input.
+  public static async Task<AgentOutcome<TOut>> Hand<TIn, TOut>(WorkItem item, AgentRef agent, Skill<TIn, TOut> skill, TIn input) {
+    var work = agent.Open(skill, input, item.Title);
+    AgentHandover.Record(item.Id, agent.Name, work.Task);
+    HandWorkTo(item, agent.Actor, HolderOf(item));
+    UnitOfWork.Commit();
+    return await work.Run();
+  }
+
+  /// ⭐ TAKE IT BACK: the agent's work on the item is called off where it stands, and the item is yours. What the
+  /// agent had done is on its record. For whoever handed it over, and whoever leads the inbox.
+  public static void TakeBack(WorkItem item, string why = "") {
+    var handover = AgentHandover.FirstOrDefault(h => h.Item == item && h.State == AgentHandoverState.WithAgent);
+    if (handover == null) { throw new AgentRefused("No agent holds this item."); }
+    var me = Session.CurrentUser;
+    if ((handover!.By == null || handover!.By!.Id != me.Id) && !Security.Authorize(me, LeadsInbox)) {
+      throw new AgentRefused("An item is taken back from an agent by whoever handed it over, or by whoever leads the inbox.");
+    }
+    var reason = why.Trim() == "" ? "A person took the item back." : why.Trim();
+    AgentHandover.Close(handover!.Id, AgentHandoverState.TakenBack, reason);
+    handover!.Task.Stop(reason);
+    HandWorkTo(item, me, HolderOf(item));
+  }
+
+  /// The handover an item is under now, if an agent holds it.
+  public static AgentHandover? Of(WorkItem item) {
+    return AgentHandover.FirstOrDefault(h => h.Item == item && h.State == AgentHandoverState.WithAgent);
+  }
+
+  /// Every handover of an item, the latest first: who gave it to which agent, and how it came back.
+  public static List<AgentHandover> TrailOf(WorkItem item) {
+    return AgentHandover.Where(h => h.Item == item).OrderByDescending(h => h.At).Take(50).ToList();
+  }
+
+  [On] internal static void HandBackWhenDone(AgentTaskFinished e)  { HandBack(e.Task, "It finished: " + (e.Task.Outcome == "" ? "the work is done." : e.Task.Outcome)); }
+
+  [On] internal static void HandBackWhenFailed(AgentTaskFailed e)  { HandBack(e.Task, "It could not finish: " + e.Problem); }
+
+  [On] internal static void HandBackWhenStopped(AgentTaskStopped e) { HandBack(e.Task, "It was stopped: " + e.Why); }
+
+  /// The agent's work on an item ended: the item goes back to whoever handed it over, with what came of it.
+  internal static void HandBack(AgentTask task, string note) {
+    var handover = AgentHandover.FirstOrDefault(h => h.Task == task && h.State == AgentHandoverState.WithAgent);
+    if (handover == null) { return; }
+    AgentHandover.Close(handover!.Id, AgentHandoverState.Back, RequestBridge.AgentWords(task.Agent) + " hands this back. " + note);
+    // The agent's own account holds the item, and hands on what it holds.
+    var item = handover!.Item;
+    // An item still with an agent always says who gave it: taking a person off waits until it has come back.
+    if (handover!.By == null) { return; }
+    var to = handover!.By!;
+    var holder = HolderOf(item);
+    var agent = Principal.Single(p => p.Id == task.Actor.Id);
+    runas (Actor.From(agent)) { HandWorkTo(item, to, holder); }
+  }
+
+  /// Who holds an item now, by their id — what the inbox is told was seen, so a hand-over is not refused as stale.
+  internal static Guid? HolderOf(Osysharp.WorkQueues.WorkItem item) { return item.Assignee == null ? null : item.Assignee!.Id; }
+}

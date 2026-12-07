@@ -1,0 +1,84 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+using Osysharp.HumanRequests;
+using Osysharp.Llm;
+using Osysharp.Ui;
+
+/// A piece of work with everything under it, for whoever is looking.
+public class WorkTreeCard {
+  /// What the work is about, as its receipt says.
+  public string About = "";
+  /// Where the top stands, and what it waits for.
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public string Stands = "";
+  public string Waits = "";
+  /// How many pieces, what the whole has cost and the most it may.
+  public int Pieces = 0;
+  public string Cost = "";
+  public string Limit = "";
+  public List<WorkTreeLine> Lines = [];
+
+  /// Where a piece of work stands, as a person reads it.
+  internal static string StandsWords(AgentTaskStatus status) {
+    return status == AgentTaskStatus.Working ? "Working"
+         : status == AgentTaskStatus.Waiting ? "Waiting"
+         : status == AgentTaskStatus.Done ? "Done"
+         : status == AgentTaskStatus.Failed ? "Could not finish"
+         : status == AgentTaskStatus.Stopped ? "Stopped"
+         : "Called off";
+  }
+
+  /// How a piece that did not finish ended, as a person reads it. Money that ran out is said as money: whose limit it
+  /// was — its own, or a piece of work's above it — not which row of the meter refused.
+  internal static string EndedWords(WorkNode node) {
+    if (!node.Outcome.StartsWith("Its money ran out")) { return node.Outcome; }
+    return node.Outcome.Contains("task:" + node.Task.ToString())
+      ? "Its money ran out: it could spend $" + Dollars(node.LimitMicros) + "."
+      : "Its money ran out: the work above it had no more to spend.";
+  }
+
+  /// The open requests behind a piece of work and behind everything it handed on — what `WorkWaitingOnPeople` lists.
+  [Server, Authorize(IsAuthenticated)]
+  public static List<Guid> RequestsBehind(Guid task) {
+    List<Guid> requests = [];
+    var receipt = AgentTask.FirstOrDefault(t => t.Id == task);
+    if (receipt == null) { return requests; }
+    // The piece itself, then everything under it: the tree lists each piece after the one that handed it on.
+    List<Guid> under = [task];
+    foreach (var node in WorkTree.Of(receipt!)) {
+      if (node.Parent != null && under.Contains(node.Parent!.Value) && !under.Contains(node.Task)) { under.Add(node.Task); }
+    }
+    foreach (var piece in under) {
+      foreach (var r in Requests.WaitedOnBy(RequestBridge.WorkSubject, piece)) { requests.Add(r.Id); }
+    }
+    return requests;
+  }
+
+  /// ⭐ THE TREE of the work `task` is part of — the top first, each piece followed by what it handed on. Null when the
+  /// work is not whoever-is-looking's to read.
+  [Server, Authorize(IsAuthenticated)]
+  public static WorkTreeCard? OfTask(Guid task) {
+    var receipt = AgentTask.FirstOrDefault(t => t.Id == task);
+    if (receipt == null) { return null; }
+    // The whole tree, read once: the card lists every piece of it. `WorkTree.Of` places the top first, always.
+    var nodes = WorkTree.Of(receipt!);
+    var top = nodes[0];
+    var card = new WorkTreeCard {
+      About = top.About != "" ? top.About : Agents.ShortName(top.Agent) + "'s work", Status = top.Status, Stands = StandsWords(top.Status), Waits = top.WaitingOn,
+      Cost = "$" + Dollars(top.TreeMicros), Limit = "$" + Dollars(top.LimitMicros),
+    };
+    foreach (var node in nodes) {
+      var handedOn = node.TreeMicros != node.OwnMicros;
+      card.Lines.Add(new WorkTreeLine {
+        Task = node.Task, Depth = node.Depth, Agent = Agents.ShortName(node.Agent), Skill = node.Skill, Status = node.Status, Stands = StandsWords(node.Status),
+        Waits = node.Status == AgentTaskStatus.Waiting ? node.WaitingOn : "",
+        Ended = node.Status == AgentTaskStatus.Done || node.Status == AgentTaskStatus.Working || node.Status == AgentTaskStatus.Waiting ? "" : EndedWords(node),
+        Own = "$" + Dollars(node.OwnMicros), WithUnder = handedOn ? "$" + Dollars(node.TreeMicros) : "", Attempt = node.Attempt,
+      });
+    }
+    card.Pieces = card.Lines.Count;
+    return card;
+  }
+}

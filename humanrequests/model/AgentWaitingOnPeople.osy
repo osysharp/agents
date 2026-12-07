@@ -1,0 +1,16 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.HumanRequests;
+
+/// ⭐ WHO AN AGENT IS WAITING ON — every open request the agent has put to a person: its proposals to decide and its
+/// questions to answer, of whom, since when, and whether each is late. `open` says where a request's own page is.
+///
+///     AgentWaitingOnPeople(Agents.Of<Clerk>().Name, open: r => "/inbox/open/i/" + r);
+[Composable]
+public component AgentWaitingOnPeople(string agent, Func<Guid, string>? open = null) {
+  // What people call the agent is the app's to say, so it is asked for once, when the component is put on a page.
+  string name = "";
+  bool named = false;
+  on mount { name = RequestBridge.AgentWords(agent); named = true; }
+  render { if (named) { WaitingOnPeople(askedByName: name, open: open); } }
+}

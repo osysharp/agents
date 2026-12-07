@@ -98,9 +98,9 @@ void a_supplier_is_qualified_by_an_agent_in_charge_and_three_specialists() {
     Assert.Equal(AskerKind.Agent, approval.AskedByKind);
     Assert.Equal("Only the cold store was inspected, so only chilled goods are shown to be safe.", approval.Context);
     Assert.Equal("Qualifying Saltmarsh Dairy", approval.WaitingLabel);
-    var card = ProposalCardOf(AgentProposal.Single().Id)!;
-    Assert.Equal(["Supplier", "Restriction"], card.Lines.Select(l => l.Label).ToList());
-    Assert.Equal("Saltmarsh Dairy", card.Lines[0].Value);
+    var card = ProposalCard.OfProposal(AgentProposal.Single().Id)!;
+    Assert.Equal(["Supplier", "Restriction"], card.Call.Lines.Select(l => l.Label).ToList());
+    Assert.Equal("Saltmarsh Dairy", card.Call.Lines[0].Named);
     Assert.Equal("Read the last inspection", card.Looked[0].Tool);
   }
   // 3. Three days. Nothing runs, and no model is asked.
@@ -140,7 +140,7 @@ void a_supplier_is_qualified_by_an_agent_in_charge_and_three_specialists() {
     Assert.Equal(3, said.Count(s => s.StartsWith("It handed ")));
     Assert.True(said.Any(s => s.StartsWith("TermsReader was stopped: Its money ran out:")));
     Assert.Contains("It waits for Safety assessor, which waits for a decision from Noor Haddad.", said);
-    Assert.True(VerifyTrace(receipt).Intact);
+    Assert.True(receipt.VerifyTrace().Intact);
     // The qualifier's two calls (400), the finance assessor's three (600), the safety assessor's three (600), the
     // reader's one (4000): the whole cost what its pieces cost, and the meter counted all of it against the top.
     Assert.Equal(5600, Trajectory.TreeCost(top));

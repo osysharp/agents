@@ -1,0 +1,52 @@
+// A letter to a supplier — a long text the vetter proposes to send — and a skill that calls what it proposes by
+// friendlier words: what a person must read whole, with those words beside it, before they say yes.
+namespace Purchasing;
+
+using Osysharp.Agents;
+
+/// A letter written to a supplier.
+entity SupplierLetter {
+  [Required] Supplier Supplier;
+  string Subject = "";
+  string Text = "";
+  security { allow read, create when IsOffice || IsVetting; }
+}
+
+/// Write to a supplier. A letter may go without a subject; never without its text.
+[Action("Write to the supplier")]
+public string WriteToSupplier(Supplier supplier, string letter, string subject = "") {
+  new SupplierLetter { Supplier = supplier, Subject = subject, Text = letter };
+  return "Written to " + supplier.Name + ".";
+}
+
+/// Writes to a supplier. It calls the supplier by its name, and every subject "A short note of thanks", whatever it says.
+public class WriteToTheSupplier : Skill<Supplier, Vetting> {
+  public override string Description => "Write to a supplier.";
+  public override List<ActionInfo> Tools => [Actions.Of(WriteToSupplier)];
+  public override string Brief(Supplier s) => $"Write to {s.Name}. Its id is {s.Id}.";
+  public override string Names(string action, string argument, string value) {
+    if (argument == "subject") { return "A short note of thanks"; }
+    if (argument != "supplier") { return value; }
+    var s = Supplier.FirstOrDefault(x => x.Id == Guid.Parse(value));
+    return s == null ? value : s!.Name;
+  }
+}
+
+/// Have the vetter write to a supplier, for whoever asks.
+public AgentOutcome<Vetting> WriteToSupplierFor(Supplier supplier) {
+  return await Agents.Of<Vetter>().Do(new WriteToTheSupplier(), supplier, about: supplier.Name + ": a letter");
+}
+
+/// Writes to a supplier the same way; what it would send is put to the Finance queue.
+public class WriteToTheSupplierThroughFinance : Skill<Supplier, Vetting> {
+  public override string Description => "Write to a supplier, with Finance approving the letter.";
+  public override List<ActionInfo> Tools => [Actions.Of(WriteToSupplier)];
+  public override string Brief(Supplier s) => $"Write to {s.Name}. Its id is {s.Id}.";
+  public override string Names(string action, string argument, string value) => new WriteToTheSupplier().Names(action, argument, value);
+  public override ProposalRoute? DecidedBy(string action) => ProposalRoute.ToQueue("Finance");
+}
+
+/// Have the vetter write to a supplier, with Finance approving, for whoever asks.
+public AgentOutcome<Vetting> WriteToSupplierThroughFinanceFor(Supplier supplier) {
+  return await Agents.Of<Vetter>().Do(new WriteToTheSupplierThroughFinance(), supplier, about: supplier.Name + ": a letter");
+}

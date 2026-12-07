@@ -1,0 +1,25 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+
+// The bridge: what an agent proposes and asks becomes a request in a person's inbox, and their answer is carried
+// back to the work that waits for it.
+
+/// How this app puts its agents' proposals and questions to people —
+/// `app.AgentRequests = new AgentRequestsSetup { Queue = "Approvals", DecideWithin = TimeSpan.FromHours(8) };`.
+[AppSetting("AgentRequests")]
+public class AgentRequestsSetup {
+  /// The work queue they wait in. "": the requests kit's own default.
+  public string Queue = "";
+  /// How long a proposal may wait for its decision, and a question for its answer, before it is late — counted in
+  /// `Hours`. Null: the requests kit's own default.
+  public TimeSpan? DecideWithin;
+  public TimeSpan? AnswerWithin;
+  /// How long either may wait at all. When it runs out, a proposal is refused with that as the reason and a question
+  /// is told nobody answered; the agent's work goes on from there. Null: until it is answered.
+  public TimeSpan? GiveUpAfter;
+  /// The hours their time is counted in, by the name of the app's `ServiceHours`. "": around the clock.
+  public string Hours = "";
+  /// Work an agent gave up on is put to its sponsor as a question of what should become of it.
+  public bool TellSponsorOfFailures = true;
+}

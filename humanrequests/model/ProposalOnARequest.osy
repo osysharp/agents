@@ -1,0 +1,50 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.HumanRequests;
+using Osysharp.Ui;
+
+/// What an agent proposes, drawn on the request that asks for its approval.
+[Contribution("Agent proposal")]
+component ProposalOnARequest(string subjectType, Guid subjectId, Guid request, Action changed) : RequestSubject {
+  ProposalCard? card = null;
+  bool loaded = false;
+  string problem = "";
+  bool confirming = false;
+  bool inQueue = false;
+
+  on mount {
+    if (subjectType == RequestBridge.ProposalSubject) {
+      try { card = ProposalCard.OfProposal(subjectId); } catch (Exception ex) { problem = ex.Message; }
+      if (card == null && problem == "") { try { inQueue = ProposalCard.PutToAQueue(request); } catch (Exception ex) { inQueue = false; } }
+      loaded = true;
+    }
+  }
+
+  action Ask() { confirming = true; problem = ""; }
+  action Back() { confirming = false; }
+  action Always() {
+    problem = "";
+    try {
+      ProposalCard.ApproveAndAllowAlone(subjectId, request);
+      confirming = false;
+      card = ProposalCard.OfProposal(subjectId);
+      changed();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    if (subjectType == RequestBridge.ProposalSubject) {
+      if (!loaded) { Stack(gap: 2, label: "Loading the proposal") { Skeleton(SkeletonShape.Block); Skeleton(SkeletonShape.HalfLine); } }
+      // A proposal its skill sent to a queue is read, by whoever works the queue, from the request itself — what it
+      // would do is among the request's facts — so there is nothing to say here.
+      if (loaded && card == null && (problem != "" || !inQueue)) {
+        Row(gap: 2, align: Align.Center, px: 4, py: 3, bg: Colors.Sunken, rounded: Radius.Lg, label: "Proposal") {
+          Icon(Icons.Info, size: 14, color: Colors.TextMuted);
+          Text(problem != "" ? "The proposal could not be shown: " + problem : "The proposal is not yours to see.", fontSize: FontSize.Label, color: Colors.TextMuted);
+        }
+      }
+      if (card != null) { ProposalBlock(card, confirming, problem, Ask, Back, Always); }
+    }
+  }
+}

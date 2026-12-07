@@ -1,0 +1,39 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One piece: indented under the piece that handed it on.
+[Composable]
+internal component WorkTreeRow(WorkTreeLine line, Func<Guid, string>? open = null) {
+  live var tone = line.Status == AgentTaskStatus.Done ? Tone.Success
+                : line.Status == AgentTaskStatus.Waiting ? Tone.Warning
+                : line.Status == AgentTaskStatus.Working ? Tone.Primary
+                : line.Status == AgentTaskStatus.Cancelled ? Tone.Ghost
+                : Tone.Danger;
+  live var indent = (line.Depth * 20).ToString() + "px";
+  live var name = line.Agent + (line.Attempt > 1 ? " (attempt " + line.Attempt.ToString() + ")" : "");
+  render {
+    Row(gap: 3, px: 4, py: 3, align: Align.Start, borderTW: line.Depth == 0 ? 0 : 1, border: Colors.Border, label: line.Agent + " " + line.Skill) {
+      // The guide: one step in for each piece above it.
+      if (line.Depth > 0) {
+        Row(w: indent, shrink: 0, justify: Justify.End) { Text("↳", fontSize: FontSize.Body, color: Colors.TextMuted); }
+      }
+      Stack(gap: 1, grow: 1, minW: "0") {
+        Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+          if (open != null) { Link(href: open(line.Task), label: name) { Text(name, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold); } }
+          if (open == null) { Text(name, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold); }
+          if (line.Skill != "") { Text(line.Skill, fontSize: FontSize.Label, color: Colors.TextMuted); }
+        }
+        // What the top waits for is said once, above the pieces.
+        if (line.Waits != "" && line.Depth > 0) { Text("Waits for " + line.Waits, fontSize: FontSize.Label, color: Colors.Warning.Strong, lineHeight: "1.45"); }
+        if (line.Ended != "") { Text(line.Ended, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.45", maxW: "62ch"); }
+      }
+      Stack(gap: 1, align: Align.End, shrink: 0) {
+        Badge(line.Stands, tone: tone);
+        Text(line.WithUnder != "" ? line.WithUnder + " in all · " + line.Own + " itself" : line.Own, fontSize: FontSize.Caption, color: Colors.TextMuted, textAlign: TextAlign.Right);
+      }
+    }
+  }
+}

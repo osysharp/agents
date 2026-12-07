@@ -1,0 +1,79 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.Identity;
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+
+/// ⭐ ONE HANDOVER of an inbox item to an agent: who handed it over, the agent's piece of work on it — its receipt and
+/// record are the agent's account of what it did — and how it came back.
+public entity AgentHandover {
+  [Required, Immutable, Index] WorkItem Item;
+  /// The agent, by its class's full name, and its work on the item.
+  [Required, Immutable, MaxLength(200)] string Agent;
+  [Required, Immutable] AgentTask Task;
+  /// Who handed it over. Nobody: they have been taken off it (`AgentHandover.ForgetWhoHandedWorkToAgents`), which waits until
+  /// every item they handed over has come back.
+  [Classification(Personal.Identity)] Principal? By;
+  [Immutable] DateTime At = DateTime.UtcNow;
+  AgentHandoverState State = AgentHandoverState.WithAgent;
+  DateTime? EndedAt;
+  /// What came back with the item: how the agent's work ended, in a sentence — or why it was taken back.
+  [MaxLength(700), Classification(Personal.Content)] string Note = "";
+
+  security {
+    allow read, create, update when WorksInbox;
+    deny create except via Record;
+    deny update State, EndedAt, Note except via Close;
+    deny update By except via ForgetWhoHandedWorkToAgents;
+    deny delete;
+  }
+
+  [Server, Authorize(WorksInbox), CommitsAlone]
+  internal static Guid Record(Guid item, string agent, Guid task) {
+    var me = Security.CurrentUserId;
+    if (me == null) { throw new AgentRefused("An item is handed to an agent by a person: nobody is signed in."); }
+    var w = Osysharp.WorkQueues.WorkItem.Single(x => x.Id == item);
+    if (AgentHandover.Any(h => h.Item == w && h.State == AgentHandoverState.WithAgent)) {
+      throw new AgentRefused("An agent already holds this item. Take it back first.");
+    }
+    var handover = new AgentHandover {
+      Item = w, Agent = agent, Task = AgentTask.Single(t => t.Id == task), By = Principal.Single(p => p.Id == me),
+    };
+    Raise(new WorkHandedToAgent { Handover = handover });
+    return handover.Id;
+  }
+
+  [Server, Authorize(IsAuthenticated)]
+  internal static void Close(Guid id, AgentHandoverState state, string note) {
+    var handover = AgentHandover.Single(h => h.Id == id);
+    if (handover.State != AgentHandoverState.WithAgent) { return; }
+    handover.State = state;
+    handover.EndedAt = DateTime.UtcNow;
+    handover.Note = note.Length > 700 ? note.Substring(0, 700) : note;
+    Raise(new WorkBackFromAgent { Handover = handover });
+  }
+
+  // ── the people who handed work over ───────────────────────────────────────────────────────────────────────────────
+
+  /// How many items an agent still holds that `person` handed over.
+  public static int WaitingOn(Principal person) {
+    return AgentHandover.Count(h => h.By == person && h.State == AgentHandoverState.WithAgent);
+  }
+
+  /// Every handover `person` made, oldest first.
+  [SuppressWarning("cost-unbounded-read")]   // one person's handovers
+  public static List<AgentHandover> HandedBy(Principal person) {
+    return AgentHandover.Where(h => h.By == person).OrderBy(h => h.At).ToList();
+  }
+
+  /// ⭐ TAKE A PERSON OFF THE ITEMS THEY HANDED TO AGENTS: each handover no longer says who gave it. That it was handed
+  /// over, to which agent, and how it came back stay. Answers how many. Refused while an agent still holds an item they
+  /// handed over (`AgentHandover.WaitingOn`).
+  [Server, Authorize(ErasesAgentRecords)]
+  public static int ForgetWhoHandedWorkToAgents(Principal person) {
+    var open = WaitingOn(person);
+    if (open > 0) { throw new AgentRefused($"An agent still holds {(open == 1 ? "an item" : open + " items")} they handed over: take it back, or let it come back, first."); }
+    // One update in the database: it reads none of the rows it changes, and answers how many it changed.
+    return AgentHandover.Where(x => x.By == person).Update(x => { x.By = null; });
+  }
+}

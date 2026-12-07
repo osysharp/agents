@@ -1,0 +1,83 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+using Osysharp.HumanRequests;
+using Osysharp.Ui;
+
+// What a person sees of an agent's proposal on the request in their inbox: the exact call, what it does, what the
+// agent had looked at — and, once decided, what came of it.
+
+/// A proposal as whoever is looking reads it.
+public class ProposalCard {
+  public Guid Id;
+  /// The agent, as a person reads it, and what it wants to do — "Flag the crate".
+  public string Agent = "";
+  public string Label = "";
+  /// What running it does, as the compiler proved it.
+  public bool Changes = false;
+  public bool Sends = false;
+  public bool Spends = false;
+  /// What would run, as whoever decides reads it (`ShownProposal`): every value whole, the skill's words beside it.
+  public ShownCall Call = new ShownCall();
+  /// What the agent had looked at first: each tool, and what came back.
+  public List<ProposalEvidence> Looked = [];
+  public ProposalStatus Status = ProposalStatus.Waiting;
+  /// What came of it, in a sentence, once it was decided.
+  public string Outcome = "";
+  /// Whoever is looking may say "from now on, alone" for this tool.
+  public bool MayAllowAlone = false;
+
+  /// A proposal, for the request that is about it. Null when it is not whoever-is-looking's to read.
+  [Server, Authorize(IsAuthenticated)]
+  public static ProposalCard? OfProposal(Guid proposal) {
+    var p = AgentProposal.FirstOrDefault(x => x.Id == proposal);
+    if (p == null) { return null; }
+    var card = new ProposalCard {
+      Id = p!.Id, Agent = RequestBridge.AgentWords(p!.Agent), Label = p!.Label, Changes = p!.Changes, Sends = p!.Sends, Spends = p!.Spends,
+      Status = p!.Status,
+    };
+    card.Call = ShownProposal(p!);
+    card.Label = card.Call.Label;
+    try { card.Looked = JsonSerializer.Deserialize<List<ProposalEvidence>>(p!.EvidenceJson); } catch (Exception e) { }
+    card.Outcome = p!.Status == ProposalStatus.Done ? "It was done, as " + (p!.DecidedBy == null ? "the person who approved" : RequestBridge.NameIn(p!.DecidedBy!)) + "."
+                 : p!.Status == ProposalStatus.Failed ? "It was approved, and could not be done: " + p!.Problem
+                 : p!.Status == ProposalStatus.Rejected ? "It was not done."
+                 : p!.Status == ProposalStatus.Stale ? "It was not done: " + p!.Problem + " " + card.Agent + " is looking again."
+                 : p!.Status == ProposalStatus.Withdrawn ? "It was withdrawn: " + p!.Problem
+                 : "";
+    if (p!.Status == ProposalStatus.Waiting) {
+      var tool = Actions.Find(p!.Action);
+      var skills = Skills.Find(p!.Agent, p!.Skill);
+      var proposedFirst = false;
+      if (skills != null) {
+        foreach (var t in skills!.Tools) { if (t.Action == p!.Action && t.Leave == Leave.Propose) { proposedFirst = true; } }
+      }
+      card.MayAllowAlone = card.Call.Whole && tool != null && proposedFirst && Security.Authorize(Session.CurrentUser, WidensAgentAutonomy);
+    }
+    return card;
+  }
+
+  /// Whether a request is put to nobody by name — to whoever works its queue.
+  [Server, Authorize(IsAuthenticated)]
+  public static bool PutToAQueue(Guid request) {
+    var r = HumanRequest.FirstOrDefault(x => x.Id == request);
+    return r != null && r!.To == null && r!.OutsideEmail == "";
+  }
+
+  /// ⭐ "YES — AND FROM NOW ON, DO THIS ALONE": the standing rule first (`AgentStandingRule.AllowAlone`: for the work the agent does for
+  /// whoever says so), then the request answered with a yes, which approves the proposal as that person.
+  [Server, Authorize(IsAuthenticated)]
+  public static string ApproveAndAllowAlone(Guid proposal, Guid request) {
+    var p = AgentProposal.Single(x => x.Id == proposal);
+    var r = HumanRequest.Single(x => x.Id == request);
+    if (r.SubjectType != RequestBridge.ProposalSubject || r.SubjectId != p.Id) { throw new AgentRefused("That request is not about this proposal."); }
+    // No standing rule is made from a call nobody could read.
+    RequireShownWhole(p);
+    var tool = Actions.Find(p.Action);
+    if (tool == null) { throw new AgentRefused($"There is no action {AgentLoop.BareName(p.Action)} any more."); }
+    AgentStandingRule.AllowAlone(p.Agent, tool!, p.Skill, fromProposal: p.Id);
+    var result = AnswerRequest(r, RequestAnswer.Approve());
+    return result.Said;
+  }
+}

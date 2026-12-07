@@ -73,12 +73,12 @@ void a_proposal_its_skill_sends_to_a_queue_lands_in_that_queues_inbox_and_runs_a
     Assert.Null(waiting.To);
     Assert.Equal("Finance", waiting.Queue!.Name);
     var view = ViewRequest(request)!;
-    Assert.Equal(["What it does: Changes data", "The work is for: Noor Haddad", "Supplier: Saltmarsh Dairy", "Payment days: 30",
+    Assert.Equal(["What it does: Changes data", "The work is for: Noor Haddad", "Supplier: Saltmarsh Dairy", "Supplier, as it runs: " + Dairy().Id.ToString(), "Payment days: 30",
                   "It looked at Look the company up: Saltmarsh Dairy Ltd, registered 2019, active, one charge outstanding."],
       view.Facts.Select(f => f.Label + ": " + f.Value).ToList());
     // The proposal's own record is not his: the request is what he reads.
     Assert.Equal(0, AgentProposal.Count());
-    Assert.Null(ProposalCardOf(Guid.NewGuid()));
+    Assert.Null(ProposalCard.OfProposal(Guid.NewGuid()));
 
     Assert.True(AnswerRequest(waiting, RequestAnswer.Approve()).Applied);
   }

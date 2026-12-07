@@ -1,0 +1,27 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+
+// The tree of a piece of agent work, as a person reads it: who handed what to whom, where each piece stands, what it
+// waits for, and what each piece — and the whole — has cost.
+
+/// One piece of the work, as a line of the tree.
+public class WorkTreeLine {
+  public Guid Task;
+  /// How far under the top it is: 0 for the top.
+  public int Depth = 0;
+  /// The agent and the job — "Checker", "Check papers".
+  public string Agent = "";
+  public string Skill = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  /// Where it stands, in a word or two.
+  public string Stands = "";
+  /// What it waits for, while it waits; how it ended, when it did not finish.
+  public string Waits = "";
+  public string Ended = "";
+  /// What it spent itself and, when it handed work on, what it cost with everything under it — as money.
+  public string Own = "";
+  public string WithUnder = "";
+  public int Attempt = 1;
+}

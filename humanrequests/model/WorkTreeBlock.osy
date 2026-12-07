@@ -1,0 +1,40 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// The tree itself.
+[Composable]
+public component WorkTreeBlock(WorkTreeCard card, Func<Guid, string>? open = null, Action? refresh = null) {
+  live var pieces = card.Pieces == 1 ? "One piece of work" : card.Pieces.ToString() + " pieces of work";
+  render {
+    Stack(gap: 3, label: "Work tree") {
+      // The whole, in one line: what it is about, where it stands, what it has cost of what it may.
+      Row(gap: 3, align: Align.End, justify: Justify.Between, wrap: Wrapping.Wrap, label: "The whole") {
+        Stack(gap: 1, minW: "0") {
+          Text(pieces, fontSize: FontSize.Caption, fontWeight: FontWeight.Medium, color: Colors.TextMuted, letterSpacing: "0.04em", textTransform: TextTransform.Uppercase);
+          Text(card.About, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold, letterSpacing: "-0.01em");
+        }
+        Row(gap: 3, align: Align.Center) {
+          Stack(gap: 0, align: Align.End) {
+            Text(card.Cost, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold, label: "Spent in all");
+            Text("of " + card.Limit, fontSize: FontSize.Caption, color: Colors.TextMuted);
+          }
+          if (refresh != null) { Button("Refresh", onPress: () => { if (refresh != null) { refresh(); } }, tone: Tone.Ghost, size: Size.Sm); }
+        }
+      }
+
+      if (card.Status == AgentTaskStatus.Waiting && card.Waits != "") {
+        Row(gap: 2, align: Align.Start, px: 4, py: 3, bg: Colors.Warning.Subtle, rounded: Radius.Lg, label: "What it waits for") {
+          Icon(Icons.Clock, size: 14, color: Colors.Warning.Strong);
+          Text("It waits for " + card.Waits + ".", fontSize: FontSize.Body, color: Colors.Warning.Strong, lineHeight: "1.5", maxW: "62ch");
+        }
+      }
+
+      Stack(gap: 0, borderW: 1, border: Colors.Border, rounded: Radius.Lg, bg: Colors.Surface, label: "Pieces") {
+        foreach (var line in card.Lines) { WorkTreeRow(line, open); }
+      }
+    }
+  }
+}

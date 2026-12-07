@@ -1,0 +1,7 @@
+namespace Osysharp.Agents.HumanRequests;
+
+using Osysharp.WorkQueues;
+
+/// An item was handed to an agent.
+[Event("Item handed to an agent")]
+public sealed class WorkHandedToAgent { public AgentHandover Handover; }

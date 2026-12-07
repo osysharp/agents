@@ -189,7 +189,7 @@ public class SettleTerms : Skill<Supplier, Vetting> {
 public class Vetter : Agent {
   public static Person Principal => new Person { Email = "vetter@crumbandcrust.example", DisplayName = "Vetter" };
   public override string Purpose => "You vet the companies that apply to supply the bakeries.";
-  public override List<SkillBase> Skills => [new VetSupplier(), new SettleTerms()];
+  public override List<SkillBase> Skills => [new VetSupplier(), new SettleTerms(), new WriteToTheSupplier(), new WriteToTheSupplierThroughFinance()];
   public override Permits May => new Permits { Alone = [Actions.Of(NoteRisk)] };
   public override AsksPeople People => new AsksPeople { MayChoose = true, About = "A payment term over 30 days." };
 }
