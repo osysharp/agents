@@ -32,7 +32,7 @@ public class AgentCast {
   /// The script of the pieces of `T`'s work whose job or brief says `about` — for an agent with several under way:
   /// a few words of the skill's description ("Count a delivery"), or of what the piece was given ("Crate A-2").
   public AgentCast PlaysAbout<T>(string about, AgentScript script) {
-    Agents.Add(BareName(typeof(T).FullName));
+    Agents.Add(AgentLoop.BareName(typeof(T).FullName));
     Abouts.Add(about);
     Scripts.Add(script);
     return this;

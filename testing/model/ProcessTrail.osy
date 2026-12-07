@@ -20,7 +20,7 @@ public class ProcessTrail {
   /// The skill of each step, by its own name — "CheckDocuments". A step tried again is there once for each attempt.
   public static List<string> Skills(Guid item) {
     List<string> skills = [];
-    foreach (var step in Steps(item)) { skills.Add(BareName(step.Skill)); }
+    foreach (var step in Steps(item)) { skills.Add(AgentLoop.BareName(step.Skill)); }
     return skills;
   }
 
@@ -41,7 +41,7 @@ public class ProcessTrail {
   /// The actions the run's agents proposed to a person, in order, by their own names — "ApproveSupplier".
   public static List<string> Proposed(Guid item) {
     List<string> proposed = [];
-    foreach (var p in AgentProposal.Where(p => p.Task.RunItem == item).OrderBy(p => p.At).ToList()) { proposed.Add(BareName(p.Action)); }
+    foreach (var p in AgentProposal.Where(p => p.Task.RunItem == item).OrderBy(p => p.At).ToList()) { proposed.Add(AgentLoop.BareName(p.Action)); }
     return proposed;
   }
 

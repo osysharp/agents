@@ -17,7 +17,7 @@ using Osysharp.Agents;
 public class Says {
   /// It asks for one of the app's actions, with these arguments as JSON.
   public static LlmResponse Tool(ActionInfo action, string argumentsJson, int input = 100, int output = 20) {
-    return Scripted.ToolUse(BareName(action.Name), argumentsJson, "call-" + BareName(action.Name), input, output);
+    return Scripted.ToolUse(AgentLoop.BareName(action.Name), argumentsJson, "call-" + AgentLoop.BareName(action.Name), input, output);
   }
 
   /// It asks for a tool by the name the model would use — for a name that is NOT one of its tools.
@@ -42,7 +42,7 @@ public class Says {
 
   /// It says why, and then asks for one of the app's actions — what a model does before a tool a person must approve.
   public static LlmResponse Tool(string why, ActionInfo action, string argumentsJson, int input = 100, int output = 20) {
-    var said = Scripted.ToolUse(BareName(action.Name), argumentsJson, "call-" + BareName(action.Name), input, output);
+    var said = Scripted.ToolUse(AgentLoop.BareName(action.Name), argumentsJson, "call-" + AgentLoop.BareName(action.Name), input, output);
     said.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.Text, Text = why });
     return said;
   }
@@ -62,7 +62,7 @@ public class Says {
   /// It hands a piece of the work on to the agent `T`, for `skill`, with this input as JSON of what the skill takes
   /// (`{"id":"…"}` for a skill that takes a row). `call` tells two hand-ons to the same agent in one turn apart.
   public static LlmResponse HandTo<T>(SkillBase skill, string inputJson, string call = "", int input = 100, int output = 20) {
-    var name = "hand_to_" + BareName(typeof(T).FullName) + "_" + BareName(skill.GetType().FullName);
+    var name = "hand_to_" + AgentLoop.BareName(typeof(T).FullName) + "_" + AgentLoop.BareName(skill.GetType().FullName);
     return Scripted.ToolUse(name, inputJson, call == "" ? "call-" + name : call, input, output);
   }
 
