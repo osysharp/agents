@@ -170,7 +170,6 @@ Osysharp.Agents.ReceiptStatus -> Osysharp.Agents.AgentTask.ReceiptStatus
 Osysharp.Agents.RecordAgentWork -> Osysharp.Agents.RecordedWork.Record
 Osysharp.Agents.RecordWorkFor -> Osysharp.Agents.AgentWorkFor.Record
 Osysharp.Agents.RecordedCharge -> Osysharp.Agents.RecordedWork.Charge
-Osysharp.Agents.RecordedScopes -> Osysharp.Agents.RecordedWork.Scopes
 Osysharp.Agents.RecordedSkill -> Osysharp.Agents.RecordedWork.SkillOf
 Osysharp.Agents.RecordsWhomWorkIsFor -> Osysharp.Agents.AgentWorkFor.MayRecord
 Osysharp.Agents.RefusalOf -> Osysharp.Agents.AgentLoop.RefusalOf

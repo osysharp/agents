@@ -249,6 +249,13 @@ public class SkillToolInfo {
   /// What the agent's declaration says of it for this skill: it runs it alone, proposes it to a person first (or
   /// every time), or never does.
   public Leave Leave = Leave.Alone;
+  /// Whether a person may say "from now on, alone" for it (`AllowAlone`): the app's own declaration proposes it first,
+  /// the organization's floor does not, and standing rules are allowed. False for a tool the organization's floor
+  /// makes proposed first: nothing overrides the floor.
+  public bool MayStandAlone = false;
+  /// Whether it is the organization's floor that holds it to `Leave` (`AgentsSetup.*AtLeast`): no rule and no
+  /// declaration changes that.
+  public bool SetByOrganization = false;
   /// The work queue its proposals are put to, when the skill sends them to one (`DecidedBy`). "": to the person the
   /// work is for, or to one person the skill names.
   public string DecidedByQueue = "";
@@ -321,7 +328,8 @@ public class Skills {
         Action = tool.Name, Label = tool.Label, Description = tool.Description, ReadsOnly = tool.Query,
         Changes = tool.Effects.Creates.Count > 0 || tool.Effects.Modifies.Count > 0 || tool.Effects.Deletes.Count > 0,
         Sends = tool.Effects.Sends, Spends = tool.Effects.Spends, ParametersSchema = tool.ParametersSchema,
-        Leave = leave,
+        Leave = leave, MayStandAlone = AgentStandingRule.MayCover(tool, leave),
+        SetByOrganization = leave != Leave.Alone && AgentStandingRule.FloorFor(tool).Leave == leave,
         DecidedByQueue = route == null ? "" : route!.Queue, DecidedByOnePerson = named || (route != null && route!.Queue == "" && route!.Person != null),
       });
     }

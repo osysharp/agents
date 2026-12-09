@@ -7,8 +7,9 @@ using Osysharp.Identity;
 public enum Leave {
   /// It runs it, as the agent and never past the person it works for.
   [Label("Alone")] Alone,
-  /// It proposes it: a person sees exactly what would be done and says yes or no. A person the app trusts with that
-  /// may say "from now on, do this alone" for work done for them (`AgentStandingRule.AllowAlone`).
+  /// It proposes it: a person sees exactly what would be done and says yes or no. Where the app's own declaration says
+  /// so, a person the app trusts with that may say "from now on, do this alone" for work done for them
+  /// (`AgentStandingRule.AllowAlone`); where the organization's floor says so, nobody may.
   [Label("Proposes first")] Propose,
   /// It proposes it, every time. Nobody's "from now on" covers it.
   [Label("Proposes every time")] ProposeEveryTime,
@@ -80,8 +81,10 @@ virtual policy WidensAgentAutonomy => false;
 /// ⭐ A STANDING RULE: one tool an agent may run alone from now on, where its declaration says "propose" — said by a
 /// person after seeing what it proposes ("approve all like this"), and theirs to take back.
 ///
-/// ⚑ IT WIDENS NOTHING PAST THE DECLARATION. A tool the agent never runs, or proposes every time, takes no standing
-///   rule; and the tool still runs as the agent and never past the person the work is for.
+/// ⚑ IT WIDENS NOTHING PAST THE DECLARATION, AND NOTHING PAST THE ORGANIZATION'S FLOOR. A tool the agent never runs,
+///   or proposes every time, takes no standing rule; nor does a tool the organization's floor makes proposed first
+///   (`AgentsSetup.*AtLeast`) — a rule given before the floor was raised is not read while it stands. The tool still
+///   runs as the agent and never past the person the work is for.
 public entity AgentStandingRule {
   /// The agent and the tool, each by its full name; and the skill it holds for ("" for every skill of the agent).
   [Required, Immutable, MaxLength(200), Index] string Agent;
@@ -142,14 +145,18 @@ public entity AgentStandingRule {
   /// ⚑ "FROM NOW ON, ALONE" SAID FOR AN AGENT ABOVE COVERS WHAT IT HANDS ON, as it covers what it does itself: a
   ///   standing rule a person gave that agent for this tool — for the work it does for the person this work is for, or
   ///   for everybody — takes that agent's "propose" out of the gate here. It lifts nothing else: not "never", not
-  ///   "propose every time", not another person's work, and not the specialist's OWN declaration, which still needs a
-  ///   rule of its own. Such a rule can only be given for a tool the agent above holds itself (`AllowAlone`). Each
-  ///   rule that lifted a level is answered in `lifted`, and counted when the tool runs.
+  ///   "propose every time", not a "propose" the organization's floor set, not another person's work, and not the
+  ///   specialist's OWN declaration, which still needs a rule of its own. Such a rule can only be given for a tool the
+  ///   agent above holds itself (`AllowAlone`). Each rule that lifted a level is answered in `lifted`, and counted when
+  ///   the tool runs.
   internal static GateVerdict? GateAbove(AgentRun run, ActionInfo tool, List<Guid> lifted) {
     GateVerdict? strictest = null;
+    var floor = FloorFor(tool);
     foreach (var level in WorkAbove.LevelsAbove(run.Task)) {
       var leave = WorkAbove.LeaveAt(level, tool);
-      if (leave == Leave.Propose && level.Agent != "" && Allowed()) {
+      // A floor of "proposes first" holds here too: no rule given for the agent above lifts it
+      // (agents-no-standing-rule-waives-the-organizations-floor).
+      if (leave == Leave.Propose && level.Agent != "" && Allowed() && FloorWaivable(floor)) {
         var rule = Matching(level.Agent, level.Skill, tool.Name, run.Person);
         if (rule != null) { leave = Leave.Alone; lifted.Add(rule!.Value); }
       }
@@ -157,12 +164,12 @@ public entity AgentStandingRule {
       if (strictest != null && Rank(leave) <= Rank(strictest!.Leave)) { continue; }
       var who = level.Agent == "" ? "the work above it" : AgentLoop.BareName(level.Agent) + ", which handed this work on,";
       // Where it was the organization's floor, not that agent's own declaration, the words say so.
-      var floor = WorkAbove.FloorHeldAt(level, tool, leave) ? " under your organization's policy" : "";
+      var policy = WorkAbove.FloorHeldAt(level, tool, leave) || (leave == Leave.Propose && floor.Leave == Leave.Propose) ? " under your organization's policy" : "";
       strictest = new GateVerdict {
         Leave = leave,
-        Why = leave == Leave.Never ? $"{who} never does that{floor}"
-            : leave == Leave.ProposeEveryTime ? $"{who} proposes that every time{floor}"
-            : $"{who} may not do that alone{floor}",
+        Why = leave == Leave.Never ? $"{who} never does that{policy}"
+            : leave == Leave.ProposeEveryTime ? $"{who} proposes that every time{policy}"
+            : $"{who} may not do that alone{policy}",
       };
     }
     return strictest;
@@ -177,8 +184,9 @@ public entity AgentStandingRule {
   ///
   ///     AgentStandingRule.AllowAlone(Agents.Of<Clerk>().Name, Actions.Of(FileReceipt));
   ///
-  /// Refused for a tool the agent's declaration says it never runs or proposes every time, and for a tool none of its
-  /// skills holds.
+  /// Refused for a tool the agent's declaration says it never runs or proposes every time, for a tool the
+  /// organization's floor makes proposed first or stricter (under the floor's key), and for a tool none of its skills
+  /// holds.
   [Server, Authorize(WidensAgentAutonomy)]
   public static AgentStandingRule AllowAlone(string agent, ActionInfo tool, string skill = "", bool forEverybody = false, Guid? fromProposal = null) {
     var definition = Definition(agent);
@@ -199,11 +207,18 @@ public entity AgentStandingRule {
     var declared = DeclaredLeave(definition, skill, tool);
     var bare = AgentLoop.BareName(tool.Name);
     if (declared == null) { throw new AgentRefused($"{AgentLoop.BareName(agent)} has no tool {bare}" + (skill == "" ? "." : $" in {AgentLoop.BareName(skill)}.")); }
-    // Never, or proposed every time, because of the organization's floor rather than the declaration: refused under the
-    // floor's key, as every refusal the organization's policy causes is.
+    // SECURITY-INVARIANT(agents-no-standing-rule-waives-the-organizations-floor): a standing rule waives only the app's
+    // own "propose first". Where the organization's floor makes a tool proposed first — or stricter — nobody says "from
+    // now on, alone" for it: this refuses under the floor's key, as every refusal the organization's policy causes is,
+    // and the gate reads no rule given for it before the floor was raised (`FloorWaivable`, read by `GateFor` and
+    // `GateAbove`). Only an agent whose own declaration is already stricter than the floor is refused in its own words.
+    // Failure mode: an organization locks `SendsAtLeast = Propose`, and a trusted person's "approve all like this" — or
+    // a rule they gave last week — lets an agent send unasked. Guarded by tests/floor.test.osy
+    // `no_standing_rule_for_a_tool_the_organizations_floor_proposes`, `an_old_standing_rule_does_not_waive_a_raised_floor`.
     var own = AgentsOwnLeave(definition, skill, tool, true);
-    if ((declared == Leave.Never || declared == Leave.ProposeEveryTime) && own != null && Rank(own!.Value) < Rank(declared!.Value)) {
-      RefuseUnderFloor(FloorFor(tool).Key, $"a standing rule for {AgentLoop.BareName(agent)} to run {bare} alone");
+    var floor = FloorFor(tool);
+    if (!FloorWaivable(floor) && own != null && Rank(floor.Leave) >= Rank(own!.Value)) {
+      RefuseUnderFloor(floor.Key, $"a standing rule for {AgentLoop.BareName(agent)} to run {bare} alone");
     }
     if (declared == Leave.Never) { throw new AgentRefused($"{AgentLoop.BareName(agent)} never runs {bare}: its declaration says so, and no rule changes that."); }
     if (declared == Leave.ProposeEveryTime) { throw new AgentRefused($"{AgentLoop.BareName(agent)} proposes {bare} every time: its declaration says so, and no rule changes that."); }
@@ -273,6 +288,17 @@ public entity AgentStandingRule {
   /// Whether standing rules count: the app's `AgentsSetup.StandingRules`, which an organization may lock off.
   internal static bool Allowed() { return App.Setting<AgentsSetup>().StandingRules; }
 
+  /// Whether a standing rule may lift what the organization's floor says of a tool: only when the floor adds nothing.
+  /// A floor of "proposes first" or stricter is never waived — whatever the agent's own declaration says, and whoever
+  /// gave the rule.
+  internal static bool FloorWaivable(FloorVerdict floor) { return floor.Leave == Leave.Alone; }
+
+  /// Whether a person may say "from now on, alone" for a tool the declaration (`DeclaredLeave`) says is proposed first:
+  /// standing rules are allowed, and it is the app's own "propose first", not the organization's floor.
+  internal static bool MayCover(ActionInfo tool, Leave declared) {
+    return declared == Leave.Propose && Allowed() && FloorWaivable(FloorFor(tool));
+  }
+
   /// ⭐ WHAT AN AGENT'S DECLARATION SAYS ABOUT ONE TOOL, UNDER THE ORGANIZATION'S FLOOR: the stricter of the agent's
   /// own and — for work on a skill — the skill's, and never looser than the floor for what the tool does
   /// (`AgentsSetup.*AtLeast`). Null: no skill of the agent holds the tool (for `skill`, when one is named).
@@ -326,9 +352,12 @@ public entity AgentStandingRule {
   internal static GateVerdict GateFor(AgentRun run, Osysharp.Agents.Agent definition, ActionInfo tool) {
     var declared = DeclaredLeave(definition, run.Skill, tool);
     if (declared == null) { return new GateVerdict { Leave = Leave.Never, Why = "it is not one of this work's tools" }; }
-    // Who said it: the agent's declaration, or — where that was looser — the organization's floor.
+    // Who said it: the agent's declaration, or — where that was looser, or where the floor makes it proposed first —
+    // the organization's floor.
     var own = AgentsOwnLeave(definition, run.Skill, tool, true);
-    var whose = own != null && Rank(own!.Value) < Rank(declared!.Value) ? "your organization's policy" : "its declaration";
+    var floor = FloorFor(tool);
+    var floorSaysPropose = declared == Leave.Propose && floor.Leave == Leave.Propose;
+    var whose = floorSaysPropose || (own != null && Rank(own!.Value) < Rank(declared!.Value)) ? "your organization's policy" : "its declaration";
     if (declared == Leave.Never) { return new GateVerdict { Leave = Leave.Never, Why = whose == "its declaration" ? "the agent's declaration says it never does" : whose + " says it is never done" }; }
     // Work that was handed on: the gate of every piece of work above it holds here too — see `GateAbove`.
     List<Guid> lifted = [];
@@ -342,8 +371,10 @@ public entity AgentStandingRule {
       if (lifted.Count > 0) { why = why + ", and a person said the work above it may, from now on"; }
       return new GateVerdict { Leave = Leave.Alone, RulesAbove = lifted, Why = why };
     }
-    // Standing rules switched off (`AgentsSetup.StandingRules`): the rules that stand are not read.
-    var rule = Allowed() ? Matching(run.Agent, run.Skill, tool.Name, run.Person) : null;
+    // Standing rules switched off (`AgentsSetup.StandingRules`), or a tool the organization's floor makes proposed first
+    // (agents-no-standing-rule-waives-the-organizations-floor): the rules that stand are not read. They are kept, and
+    // count again once the floor is lowered.
+    var rule = Allowed() && FloorWaivable(floor) ? Matching(run.Agent, run.Skill, tool.Name, run.Person) : null;
     if (rule != null) { return new GateVerdict { Leave = Leave.Alone, Rule = rule, RulesAbove = lifted, Why = "a person said it may, from now on" }; }
     return new GateVerdict { Leave = Leave.Propose, Why = whose + " says it is proposed first" };
   }

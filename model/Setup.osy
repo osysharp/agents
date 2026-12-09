@@ -39,11 +39,13 @@ public class AgentsSetup {
   /// ⭐ YOUR ORGANIZATION'S FLOOR, BY WHAT A TOOL DOES (ORGPOL OP-FP3). The least an agent must do before a tool that
   /// changes the app's data, sends, spends or reaches outside in another way than sending or spending
   /// (`ReachesOutAtLeast` covers neither a send nor a spend: those have their own) runs. `Alone` (the kit's default)
-  /// adds nothing; `Propose` makes such a tool proposed first, whatever an agent's `May` says — unless a person gives
-  /// a standing rule for it (`AgentStandingRule.AllowAlone`); to stop that, lock `StandingRules` off or use `ProposeEveryTime`;
-  /// `ProposeEveryTime` and `Never` as their names say. A tool whose effects the compiler could not all see meets the
-  /// strictest of the four. An agent's own `May` can be stricter than the floor, never looser. Locked by an
-  /// organization, the value read is the organization's, whatever the app assigns.
+  /// adds nothing; `Propose` makes every such tool proposed first; `ProposeEveryTime` and `Never` as their names say.
+  /// ⛔ NOTHING OVERRIDES THE FLOOR: not an agent's or a skill's `May`, not the work above a handed-on piece, not the
+  /// app's own settings, and not a standing rule (`AgentStandingRule.AllowAlone`) — which is refused for a tool the
+  /// floor makes proposed first, and, given before the floor was raised, is not read while it stands. A standing rule
+  /// waives only the app's own "propose first". A tool whose effects the compiler could not all see meets the strictest
+  /// of the four. An agent's own `May` can be stricter than the floor, never looser. Locked by an organization, the
+  /// value read is the organization's, whatever the app assigns.
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Oversight before an agent changes data", Area = OrgPolicyArea.Agents)] public Leave ChangesAtLeast = Leave.Alone;
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Oversight before an agent sends", Area = OrgPolicyArea.Agents)] public Leave SendsAtLeast = Leave.Alone;
   [OrgPolicy(OrgPolicyMode.Lock, Name = "Oversight before an agent spends", Area = OrgPolicyArea.Agents)] public Leave SpendsAtLeast = Leave.Alone;

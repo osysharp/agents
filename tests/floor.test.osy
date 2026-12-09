@@ -17,6 +17,10 @@ void FloorYard() {
   var dana = Person.Single(p => p.Email == "dana@packhouse.example");
   new AgentSeat { Agent = "Packhouse.Courier", Sponsor = dana };
   new AgentSeat { Agent = "Packhouse.Dispatcher", Sponsor = dana };
+  // Two more of Ada's crates, for a rule that counts, stops counting and counts again.
+  var ada = Person.Single(p => p.Email == "ada@packhouse.example");
+  new Crate { Code = "A-3", Grower = ada, Kilos = 9m };
+  new Crate { Code = "A-4", Grower = ada, Kilos = 7m };
 }
 
 string LetterArgs(Crate crate, string text) { return "{\"crate\":\"" + crate.Id.ToString() + "\",\"text\":\"" + text + "\"}"; }
@@ -236,25 +240,168 @@ void no_standing_rule_under_standing_rules_off_and_old_ones_are_ignored() {
   }
 }
 
+// ── nothing overrides the organization's floor (PLATFORM-1048) ──────────────────────────────────────────────────────
+
+/// What a refusal under one of the organization's floors says, as a test's `catch` reads it.
+string FloorRefusal(string key) {
+  return "PolicyRefused|This app tried to use the setting `Osysharp.Agents.AgentsSetup." + key + "` in a way "
+    + "your organization's policy does not allow.";
+}
+
+/// What "yes — and from now on, alone" answered: the decision, or the refusal's type and sentence.
+[SuppressWarning("observability-catch-without-log")]
+string ApprovedFromNowOn(AgentProposal proposal) {
+  try { return ApproveAgentProposal(proposal, alwaysLikeThis: true).Status.Name; }
+  catch (Exception e) { return e.Type + "|" + e.Message; }
+}
+
+/// The clerk's script: one flag on `crate`, then its grade handed back.
+void ScriptOneFlag(Crate crate, string flag) {
+  var script = AgentScript.Of(
+    Says.Tool("It weighs 8 kg.", Actions.Of(FlagCrate), FlagArgs(crate, flag)),
+    Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }));
+  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+}
+
+/// The steward hands the inspector `crate`, and the inspector flags it.
+void ScriptStewardFlags(Crate crate, string flag) {
+  var cast = AgentCast.Of()
+    .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(crate.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
+    .Plays<Inspector>(AgentScript.Of(Says.Tool("It is bruised.", Actions.Of(FlagCrate), FlagArgs(crate, flag)), Says.HandBack(new Grade { Score = 5 })));
+  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+}
+
+/// Whether the catalogue offers "from now on, alone" for one tool of one skill.
+bool OffersFromNowOn(string agent, string skill, string action) {
+  return Skills.Find(agent, skill)!.Tools.Single(t => t.Action == action).MayStandAlone;
+}
+
+/// ⭐ A1. Where the organization's floor makes a tool proposed first, nobody says "from now on, alone" for it — by
+/// `AgentStandingRule.AllowAlone`, or by a yes "and from now on" on a proposal — and the refusal is under the floor's
+/// key. That holds whether the agent's own declaration says alone (the courier's letter) or proposes first as well
+/// (the clerk's flag): the floor says it too, and the floor is never waived.
+[Test(FloorYard)]
+void no_standing_rule_for_a_tool_the_organizations_floor_proposes() {
+  runas (Ada) {
+    SetFloor(Leave.Alone, Leave.Propose, Leave.Alone, Leave.Alone);
+    Assert.Equal(FloorRefusal("SendsAtLeast"), RuleAsked("Packhouse.Courier", Actions.Of(WriteToGrower), "Packhouse.TellGrower"));
+    Assert.Equal(FloorRefusal("SendsAtLeast"), RuleAsked("Packhouse.Courier", UnseenSend(), "Packhouse.MindTheFloor"));
+    Assert.False(OffersFromNowOn("Packhouse.Courier", "Packhouse.TellGrower", "Packhouse.WriteToGrower"));
+
+    SetFloor(Leave.Propose, Leave.Alone, Leave.Alone, Leave.Alone);
+    Assert.Equal(FloorRefusal("ChangesAtLeast"), RuleAsked("Packhouse.Clerk", Actions.Of(FlagCrate)));
+    Assert.False(OffersFromNowOn("Packhouse.Clerk", "Packhouse.SettleCrate", "Packhouse.FlagCrate"));
+    Assert.True(Skills.Find("Packhouse.Clerk", "Packhouse.SettleCrate")!.Tools.Single(t => t.Action == "Packhouse.FlagCrate").SetByOrganization);
+
+    // "Yes — and from now on" on the clerk's proposal: refused under the same key, the yes is not recorded, nothing ran.
+    var a2 = CrateBy("A-2");
+    ScriptOneFlag(a2, "short");
+    var held = Settle(a2);
+    Assert.True(held.Waiting);
+    Assert.True(RecordSays(held.Task, "your organization's policy says it is proposed first, so it was put to Ada"));
+    Assert.Equal(FloorRefusal("ChangesAtLeast"), ApprovedFromNowOn(AgentProposal.Single()));
+    Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
+    Assert.Equal("", CrateBy("A-2").Flag);
+    Assert.Equal(0, AgentStandingRule.Count());
+  }
+}
+
+/// ⭐ A2. Rules given before the floor was raised — the clerk's for its own work, the steward's for what it hands on —
+/// stop counting the moment the floor is raised: the flag is proposed, and neither rule is used. They are kept, not
+/// taken back, and count again once the floor is lowered.
+[Test(FloorYard)]
+void an_old_standing_rule_does_not_waive_a_raised_floor() {
+  runas (Ada) {
+    var clerkRule = AgentStandingRule.AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate)).Id;
+    var stewardRule = AgentStandingRule.AllowAlone("Packhouse.Steward", Actions.Of(FlagCrate)).Id;
+    UnitOfWork.Commit();
+
+    // Before: the clerk's rule lets it flag alone.
+    var a1 = CrateBy("A-1");
+    ScriptOneFlag(a1, "short");
+    Assert.True(Settle(a1).Done);
+    Assert.Equal("short", CrateBy("A-1").Flag);
+    Assert.Equal(1, AgentStandingRule.Single(r => r.Id == clerkRule).Used);
+
+    // Raised: the same rule does not count — the flag is proposed, on the organization's word.
+    SetFloor(Leave.Propose, Leave.Alone, Leave.Alone, Leave.Alone);
+    var a2 = CrateBy("A-2");
+    ScriptOneFlag(a2, "short");
+    var held = Settle(a2);
+    Assert.True(held.Waiting);
+    Assert.Equal("", CrateBy("A-2").Flag);
+    Assert.True(RecordSays(held.Task, "your organization's policy says it is proposed first, so it was put to Ada"));
+    Assert.Equal(1, AgentStandingRule.Single(r => r.Id == clerkRule).Used);
+
+    // …nor the steward's, for the work it hands on.
+    var a3 = CrateBy("A-3");
+    ScriptStewardFlags(a3, "bruised");
+    var walked = WalkThrough("ada@packhouse.example");
+    Assert.True(walked.Waiting);
+    Assert.Equal("", CrateBy("A-3").Flag);
+    var piece = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == walked.Task))[0];
+    Assert.True(RecordSays(piece.Id, "Steward, which handed this work on, may not do that alone under your organization's policy, so it was put to Ada"));
+    Assert.Equal(0, AgentStandingRule.Single(r => r.Id == stewardRule).Used);
+    Assert.Equal(0, AgentStandingRule.Count(r => r.RevokedAt != null));
+
+    // Lowered: the clerk's rule counts again.
+    SetFloor(Leave.Alone, Leave.Alone, Leave.Alone, Leave.Alone);
+    var a4 = CrateBy("A-4");
+    ScriptOneFlag(a4, "short");
+    Assert.True(Settle(a4).Done);
+    Assert.Equal("short", CrateBy("A-4").Flag);
+    Assert.Equal(2, AgentStandingRule.Single(r => r.Id == clerkRule).Used);
+  }
+}
+
+/// ⭐ A3. A floor the organization raised for OTHER tools leaves the app's own "propose first" to the app: the clerk
+/// proposes a flag by its own declaration, and a standing rule — its own, and the steward's for what it hands on —
+/// still lets that run alone.
+[Test(FloorYard)]
+void a_standing_rule_waives_the_apps_own_proposes_first() {
+  runas (Ada) {
+    SetFloor(Leave.Alone, Leave.Propose, Leave.Propose, Leave.Propose);
+    Assert.True(OffersFromNowOn("Packhouse.Clerk", "Packhouse.SettleCrate", "Packhouse.FlagCrate"));
+    Assert.False(Skills.Find("Packhouse.Clerk", "Packhouse.SettleCrate")!.Tools.Single(t => t.Action == "Packhouse.FlagCrate").SetByOrganization);
+    var clerkRule = AgentStandingRule.AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate)).Id;
+    var stewardRule = AgentStandingRule.AllowAlone("Packhouse.Steward", Actions.Of(FlagCrate)).Id;
+    UnitOfWork.Commit();
+
+    var a1 = CrateBy("A-1");
+    ScriptOneFlag(a1, "short");
+    var own = Settle(a1);
+    Assert.True(own.Done);
+    Assert.Equal("short", CrateBy("A-1").Flag);
+    Assert.True(RecordSays(own.Task, "a person said it may, from now on"));
+    Assert.Equal(1, AgentStandingRule.Single(r => r.Id == clerkRule).Used);
+
+    var a2 = CrateBy("A-2");
+    ScriptStewardFlags(a2, "bruised");
+    Assert.True(WalkThrough("ada@packhouse.example").Done);
+    Assert.Equal("bruised", CrateBy("A-2").Flag);
+    Assert.Equal(1, AgentStandingRule.Single(r => r.Id == stewardRule).Used);
+  }
+}
+
 // ── handed-on work ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/// ⭐ The floor holds at every level of handed-on work. Under `SendsAtLeast = Propose`, Ada tells the courier it may
-/// write alone for her work, and in its own work it does. Under the dispatcher — which declares everything alone too —
-/// the floor holds the dispatcher's level as well, and nobody lifted that: the letter is proposed.
+/// ⭐ The floor holds at every level of handed-on work. Under `SendsAtLeast = Propose` the courier — which declares it
+/// writes alone — proposes the letter in its own work. Under the dispatcher, which declares everything alone too, the
+/// floor holds the dispatcher's level as well: the letter is proposed on the dispatcher's account.
 [Test(FloorYard)]
 void handed_on_work_meets_the_floor_too() {
   runas (Ada) {
     TheFloor().Sends = Leave.Propose;
     UnitOfWork.Commit();
-    var rule = AgentStandingRule.AllowAlone("Packhouse.Courier", Actions.Of(WriteToGrower), "Packhouse.TellGrower").Id;
-    UnitOfWork.Commit();
 
     var a1 = CrateBy("A-1");
     ScriptOneLetter(a1, "Your crate is in.");
     var own = WriteAbout(a1);
-    Assert.True(own.Done);
-    Assert.Equal(1, Letter.Count());
-    Assert.True(RecordSays(own.Task, "a person said it may, from now on"));
+    Assert.True(own.Waiting);
+    Assert.Equal(0, Letter.Count());
+    Assert.True(RecordSays(own.Task, "your organization's policy says it is proposed first"));
+    AgentTask.Single(t => t.Id == own.Task).Stop("Enough.");
+    UnitOfWork.Commit();
 
     var cast = AgentCast.Of()
       .Plays<Dispatcher>(AgentScript.Of(Says.HandTo<Courier>(new TellGrower(), Says.Row(a1.Id)), Says.HandBack(new Grade { Score = 5 })))
@@ -263,10 +410,9 @@ void handed_on_work_meets_the_floor_too() {
     ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
     var handed = SendWordOf(a1);
     Assert.True(handed.Waiting);
-    Assert.Equal(1, Letter.Count());
+    Assert.Equal(0, Letter.Count());
     var piece = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == handed.Task))[0];
     Assert.True(RecordSays(piece.Id, "Dispatcher, which handed this work on, may not do that alone under your organization's policy, so it was put to Ada"));
-    Assert.Equal(1, AgentStandingRule.Single(r => r.Id == rule).Used);
   }
 }
 
