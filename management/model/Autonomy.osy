@@ -29,6 +29,9 @@ public class RuleLine {
   public string TakenBackWhy = "";
   /// Whoever is looking may take it back: they gave it, or they supervise the agents.
   public bool MayTakeBack = false;
+  /// The organization's floor now holds its tool for a person's decision: the gate does not read it while the floor
+  /// stands, and reads it again if the floor is lowered.
+  public bool HeldByOrganization = false;
 }
 
 /// One tool an agent proposes first — what a standing rule could let it run alone.
@@ -52,6 +55,8 @@ public class RulesBoard {
   public List<WidenLine> CouldWiden = [];
   /// How many tools the agents' declarations say are proposed every time, or never run — which no rule changes.
   public int Fixed = 0;
+  /// How many tools the organization's floor holds to a person's decision, or never lets run — which no rule changes.
+  public int HeldByOrganization = 0;
   /// Whoever is looking may say "from now on, alone" for their own work; and for the work an agent does for anybody.
   public bool MayWiden = false;
   public bool MayWidenForAll = false;
@@ -81,11 +86,20 @@ public RulesBoard RulesBoardOf() {
   var board = new RulesBoard { MayWiden = Security.Authorize(me, WidensAgentAutonomy) };
   board.MayWidenForAll = board.MayWiden && supervises;
   var rules = AgentStandingRule.OrderByDescending(r => r.At).Take(300).Include(r => r.For).Include(r => r.GrantedBy).Include(r => r.RevokedBy).ToList();
-  foreach (var r in rules) {
-    if (r.RevokedAt == null) { board.Standing.Add(RuleLineOf(r, me, supervises)); } else { board.TakenBack.Add(RuleLineOf(r, me, supervises)); }
+  // The tools the organization's floor holds, by agent: a rule for one of them is not read while the floor stands.
+  var catalog = Skills.Catalog();
+  List<string> held = [];
+  foreach (var s in catalog) {
+    foreach (var t in s.Tools) { if (t.SetByOrganization) { held.Add(s.Agent + "|" + t.Action); } }
   }
-  foreach (var s in Skills.Catalog()) {
+  foreach (var r in rules) {
+    var line = RuleLineOf(r, me, supervises);
+    line.HeldByOrganization = held.Contains(r.Agent + "|" + r.Action);
+    if (r.RevokedAt == null) { board.Standing.Add(line); } else { board.TakenBack.Add(line); }
+  }
+  foreach (var s in catalog) {
     foreach (var t in s.Tools) {
+      if (t.SetByOrganization) { board.HeldByOrganization = board.HeldByOrganization + 1; continue; }
       if (t.Leave == Leave.ProposeEveryTime || t.Leave == Leave.Never) { board.Fixed = board.Fixed + 1; }
       if (t.Leave != Leave.Propose) { continue; }
       var line = new WidenLine {
@@ -112,7 +126,8 @@ public void TakeBackRule(Guid rule, string why) {
 }
 
 /// Say "from now on, alone" from the screen: for the work the agent does for whoever says it, or — `forEverybody` —
-/// for anybody. `AgentStandingRule.AllowAlone` says who may, and refuses what an agent's declaration fixes.
+/// for anybody. `AgentStandingRule.AllowAlone` says who may, and refuses what an agent's declaration or the
+/// organization's floor fixes.
 [Server, Authorize(IsAuthenticated)]
 public void AllowAloneFromManagement(string agent, string action, string skill, bool forEverybody) {
   var tool = Actions.Find(action);

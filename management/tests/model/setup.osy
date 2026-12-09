@@ -18,6 +18,8 @@ app.Llm = new LlmSetup {
 app.Agents = new AgentsSetup {
   Agents = [new Registrar(), new ConditionChecker(), new RightsClerk(), new Describer(), new Transcriber()],
   TaskBudget = 0.05m,
+  // The pretend organization's floor (model/floor.osy).
+  ChangesAtLeast = FloorChanges(), SendsAtLeast = FloorSends(), SpendsAtLeast = FloorSpends(), ReachesOutAtLeast = FloorReachesOut(),
 };
 app.AgentRequests = new AgentRequestsSetup { Queue = "Collections", DecideWithin = TimeSpan.FromHours(8) };
 app.Inbox = new InboxSetup { DefaultQueue = "Collections" };

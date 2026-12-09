@@ -396,3 +396,83 @@ void each_person_sees_what_is_theirs_and_an_archivist_tries_her_own_work_again()
   Assert.Clickable("Propose an instruction");
   Ui.Shot("agent-instructions-wide-light");
 }
+
+/// ⭐ UNDER THE ORGANIZATION'S FLOOR (PLATFORM-1048). Maeve lets the condition checker quarantine alone, for anybody's
+/// work; then the organization's policy holds every tool that changes data for a person's decision. The rule stays,
+/// marked as not applying while the policy says so; the quarantine is no longer offered for a new rule, and the screen
+/// says which tools the policy holds. Wide and on a phone, light and dark.
+[Test(Vaults)]
+void the_autonomy_screen_under_the_organizations_floor() {
+  AMorningAtTheArchive();
+  Ui.Viewport(1440, 900);
+  Ui.SignInAs(Maeve);
+  Ui.Visit("/agents/autonomy");
+  Ui.Click("Alone, for everybody");
+  Assert.Visible("One standing rule", within: "In all");
+  Assert.Hidden("This rule does not apply while your organization's policy has a person decide on this every time.");
+
+  runas (Maeve) { RaiseTheFloorOnChanges(); UnitOfWork.Commit(); }
+  Ui.Visit("/agents/autonomy");
+  Assert.Visible("One standing rule", within: "In all");
+  Assert.Visible("This rule does not apply while your organization's policy has a person decide on this every time. It applies again if the policy no longer requires that.",
+    within: "Held by your organization");
+  Assert.Hidden("Could change: Condition checker Quarantine the reel");
+  Assert.Visible("3 tools are always proposed to a person or never run, because your organization's policy says so. No rule changes that. It can only be changed where the policy is set.",
+    within: "What a rule can change");
+  runas (Maeve) {
+    Assert.Null(AgentStandingRule.Single().RevokedAt);
+    Assert.False(RulesBoardOf().CouldWiden.Any(w => w.Tool == "Quarantine the reel"));
+  }
+  Assert.NoOverflow();
+  Ui.Shot("PLATFORM-1048-autonomy-floor-1440-light");
+  Ui.Theme("dark");
+  Ui.Shot("PLATFORM-1048-autonomy-floor-1440-dark");
+  Ui.Viewport(390, 844);
+  Ui.Visit("/agents/autonomy");
+  Assert.Visible("This rule does not apply while your organization's policy has a person decide on this every time.", within: "Held by your organization");
+  Assert.NoOverflow();
+  Ui.Shot("PLATFORM-1048-autonomy-floor-390-dark");
+  Ui.Theme("light");
+  Ui.Shot("PLATFORM-1048-autonomy-floor-390-light");
+}
+
+/// ⭐ THE PROFILE'S COUNT UNDER THE FLOOR (PLATFORM-1048). Maeve lets the condition checker quarantine alone; its profile
+/// says one standing rule lets it do more alone. The organization's policy then holds every tool that changes data for
+/// a person's decision: the rule is kept but does not apply, so the profile no longer counts it — and counts it again
+/// once the policy is lowered.
+[Test(Vaults)]
+void the_profile_counts_only_the_standing_rules_that_apply() {
+  AMorningAtTheArchive();
+  Ui.Viewport(1440, 900);
+  Ui.SignInAs(Maeve);
+  Ui.Visit("/agents/autonomy");
+  Ui.Click("Alone, for everybody");
+  runas (Maeve) { Assert.Equal(1, AgentProfileOf(TheChecker).StandingRules); }
+
+  runas (Maeve) { RaiseTheFloorOnChanges(); UnitOfWork.Commit(); }
+  runas (Maeve) {
+    Assert.Equal(0, AgentProfileOf(TheChecker).StandingRules);
+    Assert.Equal(1, AgentStandingRule.Count(r => r.RevokedAt == null));
+  }
+  Ui.Visit("/agents/agent/" + TheChecker);
+  Assert.Hidden("One standing rule lets it do more alone.");
+  Assert.Visible("unless your organization's policy covers the tool.", within: "Proposes first");
+  Assert.NoOverflow();
+  Ui.Shot("PLATFORM-1048-profile-floor-1440-light");
+  Ui.Theme("dark");
+  Ui.Shot("PLATFORM-1048-profile-floor-1440-dark");
+  Ui.Viewport(390, 844);
+  Ui.Visit("/agents/agent/" + TheChecker);
+  Assert.Visible("unless your organization's policy covers the tool.", within: "Proposes first");
+  Assert.NoOverflow();
+  Ui.Focus("Open its instructions");
+  Ui.Shot("PLATFORM-1048-profile-floor-390-dark");
+  Ui.Theme("light");
+  Ui.Shot("PLATFORM-1048-profile-floor-390-light");
+  Ui.Viewport(1440, 900);
+
+  runas (Maeve) { PretendFloor.Single().Changes = Leave.Alone; UnitOfWork.Commit(); }
+  runas (Maeve) { Assert.Equal(1, AgentProfileOf(TheChecker).StandingRules); }
+  Ui.Visit("/agents/agent/" + TheChecker);
+  Assert.Visible("One standing rule lets it do more alone.");
+}

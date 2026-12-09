@@ -296,7 +296,7 @@ public component AgentProfilePage(string agent, string at = "/agents", Func<Guid
                                            : profile.Name + " runs no tools: it answers from what it is given.", fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "62ch");
           }
           ToolGroup("Alone", "It runs these by itself, as its own account.", profile.Alone);
-          ToolGroup("Proposes first", "A person sees exactly what would be done, and says yes or no. Somebody the app trusts with it may say \"from now on, alone\".", profile.Proposes);
+          ToolGroup("Proposes first", "A person sees exactly what would be done, and says yes or no. Somebody the app trusts with it may say \"from now on, alone\", unless your organization's policy covers the tool.", profile.Proposes);
           ToolGroup("Proposes every time", "Nobody's \"from now on\" covers these.", profile.ProposesEveryTime);
           ToolGroup("Never", "It does not, whoever approves.", profile.Never);
           if (profile.StandingRules > 0) {

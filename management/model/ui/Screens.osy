@@ -122,7 +122,7 @@ public component AgentStandingRules(string at = "/agents") {
         Stack(gap: 2, label: "In all") {
           Text(board.Standing.Count == 0 ? "No standing rules" : board.Standing.Count == 1 ? "One standing rule" : board.Standing.Count.ToString() + " standing rules",
                fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2");
-          Text("A standing rule is a person saying \"from now on, do this alone\" about something an agent would otherwise propose first. It widens nothing past what the agent's declaration allows, and whoever gave it can take it back.",
+          Text("A standing rule is a person saying \"from now on, do this alone\" about something an agent would otherwise propose first. It widens nothing past what the agent's declaration allows, and whoever gave it can take it back. Where your organization's policy has a person decide every time, no rule applies and no new one can be given.",
                fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
         }
         if (notice != "") { Alert(notice, tone: Tone.Success); }
@@ -154,11 +154,15 @@ public component AgentStandingRules(string at = "/agents") {
                                 : "Giving a rule is for whoever the app trusts with it. You read what could be changed.",
                  fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
           }
-          if (board.CouldWiden.Count == 0) { Text("No agent proposes anything first, so there is nothing for a rule to change.", fontSize: FontSize.Body, color: Colors.TextSecondary); }
+          if (board.CouldWiden.Count == 0 && board.HeldByOrganization == 0) { Text("No agent proposes anything first, so there is nothing for a rule to change.", fontSize: FontSize.Body, color: Colors.TextSecondary); }
           if (board.CouldWiden.Count > 0) {
             Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg) {
               foreach (var w in board.CouldWiden) { WidenRow(w, at, board.MayWiden, board.MayWidenForAll, w.Agent + w.Action + w.Skill == board.CouldWiden[0].Agent + board.CouldWiden[0].Action + board.CouldWiden[0].Skill, Changed); }
             }
+          }
+          if (board.HeldByOrganization > 0) {
+            Text((board.HeldByOrganization == 1 ? "One tool is" : board.HeldByOrganization.ToString() + " tools are") + " always proposed to a person or never run" + (board.HeldByOrganization == 1 ? "s" : "") + ", because your organization's policy says so. No rule changes that. It can only be changed where the policy is set.",
+                 fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.5", maxW: "66ch");
           }
           if (board.Fixed > 0) {
             Text((board.Fixed == 1 ? "One tool is" : board.Fixed.ToString() + " tools are") + " proposed every time or never run, because an agent's declaration says so. No rule changes that: it is changed where the agent is written.",
@@ -196,6 +200,10 @@ component RuleCard(RuleLine rule, string at, Action<string> changed) {
         Text("Given by " + rule.GivenBy + " on " + rule.When + (rule.FromProposal ? ", on a proposal." : "."), fontSize: FontSize.Label, color: Colors.TextMuted);
         Text(rule.Used == 0 ? "It has not been used yet." : (rule.Used == 1 ? "Used once" : "Used " + rule.Used.ToString() + " times") + ", last on " + rule.LastUsed + ".",
              fontSize: FontSize.Label, color: Colors.TextMuted, label: "How often");
+        if (rule.HeldByOrganization && !rule.TakenBack) {
+          Text("This rule does not apply while your organization's policy has a person decide on this every time. It applies again if the policy no longer requires that.",
+               fontSize: FontSize.Label, color: Colors.Warning.Text, lineHeight: "1.45", maxW: "66ch", label: "Held by your organization");
+        }
         if (rule.TakenBack) {
           Text("Taken back by " + rule.TakenBackBy + " on " + rule.TakenBackWhen + (rule.TakenBackWhy == "" ? "." : ": " + rule.TakenBackWhy), fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.45", maxW: "66ch");
         }

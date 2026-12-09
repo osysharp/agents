@@ -69,9 +69,12 @@ public component ManagementStrip(string section, string at = "/agents") {
 [Composable]
 component StripLink(string label, string to, bool here) {
   render {
-    Link(href: to, label: label) {
-      Box(px: 3, py: 2, borderBW: 2, border: here ? Colors.Primary : Colors.Transparent, whiteSpace: WhiteSpace.Nowrap) {
-        Text(label, fontSize: FontSize.Body, fontWeight: here ? FontWeight.Semibold : FontWeight.Regular, color: here ? Colors.OnSurface : Colors.TextSecondary);
+    // Never narrower than its words: on a phone the strip scrolls sideways rather than laying one link over the next.
+    Box(shrink: 0) {
+      Link(href: to, label: label) {
+        Box(px: 3, py: 2, borderBW: 2, border: here ? Colors.Primary : Colors.Transparent, whiteSpace: WhiteSpace.Nowrap) {
+          Text(label, fontSize: FontSize.Body, fontWeight: here ? FontWeight.Semibold : FontWeight.Regular, color: here ? Colors.OnSurface : Colors.TextSecondary);
+        }
       }
     }
   }

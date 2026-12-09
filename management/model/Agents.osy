@@ -208,7 +208,8 @@ public class AgentProfile {
   public string State = "";
 
   /// What it may do with its tools, by what its declaration says: alone, proposed to a person first, proposed every
-  /// time, never. And how many standing rules people have given it.
+  /// time, never. And how many standing rules people have given it that apply now — not one for a tool your
+  /// organization's floor holds.
   public List<ToolWords> Alone = [];
   public List<ToolWords> Proposes = [];
   public List<ToolWords> ProposesEveryTime = [];
@@ -288,11 +289,14 @@ public AgentProfile AgentProfileOf(string agent) {
 
   // What it may do, tool by tool — the catalogue's own answer, which is the declaration's.
   var skills = Skills.Of(agent);
+  // The tools the organization's floor holds: a standing rule for one of them does not apply while it stands.
+  List<string> held = [];
   foreach (var s in skills) {
     profile.Skills.Add(new SkillWords { Skill = s.Skill, Label = s.Label, Description = s.Description, Version = s.Version, Tools = s.Tools.Count });
     foreach (var t in s.Tools) {
       var words = new ToolWords { Label = t.Label, Does = DoesWords(t), Skill = skills.Count > 1 ? s.Label : "",
         PutTo = t.DecidedByQueue != "" ? "the " + t.DecidedByQueue + " queue" : t.DecidedByOnePerson ? "one person the skill names" : "" };
+      if (t.SetByOrganization && !held.Contains(t.Action)) { held.Add(t.Action); }
       if (t.Leave == Leave.Alone) { profile.Alone.Add(words); }
       else if (t.Leave == Leave.Propose) { profile.Proposes.Add(words); }
       else if (t.Leave == Leave.ProposeEveryTime) { profile.ProposesEveryTime.Add(words); }
@@ -313,7 +317,9 @@ public AgentProfile AgentProfileOf(string agent) {
   profile.HandsOnDepth = Delegations.DepthOf(agent);
   profile.Consults = declared!.Consults;
   profile.AsksPeople = declared!.People.MayChoose || declared!.People.WhenStuck;
-  profile.StandingRules = AgentStandingRule.Count(r => r.Agent == agent && r.RevokedAt == null);
+  // Only the rules that apply now: one for a tool the organization's floor holds is kept, and counts again once the
+  // floor is lowered.
+  profile.StandingRules = AgentStandingRule.Count(r => r.Agent == agent && r.RevokedAt == null && !held.Contains(r.Action));
 
   profile.InstructionSet = InstructionSetOf(agent);
   foreach (var i in InstructionsOfAgent(agent)) {
