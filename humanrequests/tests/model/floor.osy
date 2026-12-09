@@ -1,0 +1,27 @@
+// What an organization's policy would lock under the office's agents: the least an agent must do before a tool that
+// changes, sends, spends or reaches out (`AgentsSetup.*AtLeast`). With no organization in a test, the app's own value
+// is what the kit reads, so a test writes it here (`PretendFloor`) and the setup reads it — the platform gives an
+// organization's value in its place whatever the app assigns.
+namespace Purchasing;
+
+using Osysharp.Agents;
+
+/// What a pretend organization sets: one row, written by a test. None: the kit's defaults.
+public entity PretendFloor {
+  Leave Changes = Leave.Alone;
+  Leave Sends = Leave.Alone;
+  Leave Spends = Leave.Alone;
+  Leave ReachesOut = Leave.Alone;
+  security { allow read, create, update when IsAnonymous || IsAuthenticated; }
+}
+
+public Leave FloorChanges() { var f = PretendFloor.FirstOrDefault(); return f == null ? Leave.Alone : f!.Changes; }
+public Leave FloorSends() { var f = PretendFloor.FirstOrDefault(); return f == null ? Leave.Alone : f!.Sends; }
+public Leave FloorSpends() { var f = PretendFloor.FirstOrDefault(); return f == null ? Leave.Alone : f!.Spends; }
+public Leave FloorReachesOut() { var f = PretendFloor.FirstOrDefault(); return f == null ? Leave.Alone : f!.ReachesOut; }
+
+/// Raise the pretend organization's floor for tools that change data.
+public void RaiseTheFloorOnChanges() {
+  var f = PretendFloor.FirstOrDefault();
+  if (f == null) { new PretendFloor { Changes = Leave.Propose }; } else { f!.Changes = Leave.Propose; }
+}

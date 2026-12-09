@@ -44,6 +44,10 @@ internal component ProposalBlock(ProposalCard card, bool confirming = false, str
             Button("Approve, and let " + card.Agent + " do this alone from now on", onPress: () => { if (ask != null) { ask(); } }, tone: Tone.Ghost, size: Size.Sm);
           }
         }
+        if (card.HeldByOrganization) {
+          Text("Your organization's policy has a person decide on this every time, so you cannot let " + card.Agent + " do it alone from now on. You can still approve it this once.",
+               fontSize: FontSize.Label, color: Colors.TextSecondary, maxW: "62ch", lineHeight: "1.5", label: "Why not from now on");
+        }
         if (confirming) {
           Stack(gap: 3, px: 4, py: 4, bg: Colors.Sunken, rounded: Radius.Lg, label: "From now on, alone") {
             Text("From now on " + card.Agent + " will “" + card.Label + "” without asking — in the work it does for you. You can take this back at any time.",

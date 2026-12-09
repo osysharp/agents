@@ -218,3 +218,34 @@ void signing_in_takes_the_right_code_and_nothing_else() {
   Assert.Equal("", SignInWithCode("noor@crumbandcrust.example", "9999"));
   Assert.Equal("", SignInWithCode("nobody@crumbandcrust.example", "1111"));
 }
+
+/// ⭐ UNDER THE ORGANIZATION'S FLOOR (PLATFORM-1048). The organization's policy holds every tool that changes data for a
+/// person's decision. The lead — who may otherwise say "from now on" — opens the vetter's proposal: it is not offered,
+/// and the card says why; she can still approve it this once. Wide and on a phone, light and dark.
+[Test(Office)]
+void the_card_says_why_from_now_on_is_not_offered_under_the_organizations_floor() {
+  runas (Tariq) { RaiseTheFloorOnChanges(); UnitOfWork.Commit(); }
+  var id = AProposalForTariq();
+  runas (Tariq) { Assert.False(ProposalCard.OfProposal(AgentProposal.Single().Id)!.MayAllowAlone); }
+  Ui.Viewport(1440, 900);
+  Ui.SignInAs(Tariq);
+  Ui.Visit("/inbox/mine/i/" + id);
+  Assert.Visible("Clear the supplier to trade", within: "What will happen");
+  Assert.Hidden("Approve, and let Vetter do this alone from now on");
+  Assert.Visible("Your organization's policy has a person decide on this every time, so you cannot let Vetter do it alone from now on. You can still approve it this once.",
+    within: "Why not from now on");
+  Assert.Clickable("Approve");
+  Assert.NoOverflow();
+  Ui.Shot("PLATFORM-1048-proposal-floor-1440-light");
+  Ui.Theme("dark");
+  Ui.Shot("PLATFORM-1048-proposal-floor-1440-dark");
+  Ui.Viewport(390, 844);
+  Ui.Visit("/inbox/mine/i/" + id);
+  Assert.Visible("you cannot let Vetter do it alone from now on", within: "Why not from now on");
+  Assert.NoOverflow();
+  // Down the sheet, to where the answer is given: the sentence sits just above it.
+  Ui.Focus("Approve");
+  Ui.Shot("PLATFORM-1048-proposal-floor-390-dark");
+  Ui.Theme("light");
+  Ui.Shot("PLATFORM-1048-proposal-floor-390-light");
+}

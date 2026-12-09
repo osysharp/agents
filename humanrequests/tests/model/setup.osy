@@ -17,6 +17,8 @@ app.Llm = new LlmSetup {
 app.Agents = new AgentsSetup {
   Agents = [new Vetter(), new Qualifier(), new FinanceAssessor(), new SafetyAssessor(), new TermsReader()],
   TaskBudget = 0.05m,
+  // The pretend organization's floor (model/floor.osy).
+  ChangesAtLeast = FloorChanges(), SendsAtLeast = FloorSends(), SpendsAtLeast = FloorSpends(), ReachesOutAtLeast = FloorReachesOut(),
 };
 app.AgentRequests = new AgentRequestsSetup { Queue = "Purchasing", DecideWithin = TimeSpan.FromHours(8) };
 app.Inbox = new InboxSetup { DefaultQueue = "Purchasing" };

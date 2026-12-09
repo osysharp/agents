@@ -15,8 +15,8 @@ Osysharp.Agents.HumanRequests.HandBack -> Osysharp.Agents.HumanRequests.AgentDes
 Osysharp.Agents.HumanRequests.HandBackWhenDone -> Osysharp.Agents.HumanRequests.AgentDesk.HandBackWhenDone
 Osysharp.Agents.HumanRequests.HandBackWhenFailed -> Osysharp.Agents.HumanRequests.AgentDesk.HandBackWhenFailed
 Osysharp.Agents.HumanRequests.HandBackWhenStopped -> Osysharp.Agents.HumanRequests.AgentDesk.HandBackWhenStopped
-Osysharp.Agents.HumanRequests.HandoversBy -> Osysharp.Agents.HumanRequests.AgentDesk.HandoversBy
-Osysharp.Agents.HumanRequests.HandoversWaitingOn -> Osysharp.Agents.HumanRequests.AgentDesk.HandoversWaitingOn
+Osysharp.Agents.HumanRequests.HandoversBy -> Osysharp.Agents.HumanRequests.AgentHandover.HandedBy
+Osysharp.Agents.HumanRequests.HandoversWaitingOn -> Osysharp.Agents.HumanRequests.AgentHandover.WaitingOn
 Osysharp.Agents.HumanRequests.HolderOf -> Osysharp.Agents.HumanRequests.AgentDesk.HolderOf
 Osysharp.Agents.HumanRequests.HoursOf -> Osysharp.Agents.HumanRequests.RequestBridge.HoursOf
 Osysharp.Agents.HumanRequests.NameIn -> Osysharp.Agents.HumanRequests.RequestBridge.NameIn

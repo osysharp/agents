@@ -27,6 +27,9 @@ public class ProposalCard {
   public string Outcome = "";
   /// Whoever is looking may say "from now on, alone" for this tool.
   public bool MayAllowAlone = false;
+  /// Whoever is looking could otherwise say "from now on, alone", and the organization's floor holds this tool for a
+  /// person's decision: the card says why it is not offered.
+  public bool HeldByOrganization = false;
 
   /// A proposal, for the request that is about it. Null when it is not whoever-is-looking's to read.
   [Server, Authorize(IsAuthenticated)]
@@ -49,11 +52,19 @@ public class ProposalCard {
     if (p!.Status == ProposalStatus.Waiting) {
       var tool = Actions.Find(p!.Action);
       var skills = Skills.Find(p!.Agent, p!.Skill);
-      var proposedFirst = false;
+      // Offered only where a rule may be given: the app's own "propose first", never the organization's floor.
+      var mayStandAlone = false;
+      var heldByOrganization = false;
       if (skills != null) {
-        foreach (var t in skills!.Tools) { if (t.Action == p!.Action && t.Leave == Leave.Propose) { proposedFirst = true; } }
+        foreach (var t in skills!.Tools) {
+          if (t.Action != p!.Action) { continue; }
+          if (t.MayStandAlone) { mayStandAlone = true; }
+          if (t.SetByOrganization) { heldByOrganization = true; }
+        }
       }
-      card.MayAllowAlone = card.Call.Whole && tool != null && proposedFirst && Security.Authorize(Session.CurrentUser, WidensAgentAutonomy);
+      var widens = card.Call.Whole && tool != null && Security.Authorize(Session.CurrentUser, WidensAgentAutonomy);
+      card.MayAllowAlone = widens && mayStandAlone;
+      card.HeldByOrganization = widens && heldByOrganization;
     }
     return card;
   }
