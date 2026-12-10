@@ -32,7 +32,7 @@ public class AgentStepsOfRun {
         if (other.Root != null && other.Root!.Id == task.Id) { cost = cost + other.SpentMicros; handedOn = handedOn + 1; }
       }
       answer.Steps.Add(new AgentStepCard {
-        Task = task.Id, Name = Agents.ShortName(task.Agent), Skill = AgentWorkOnRuns.Doing(task), About = task.About, State = StateLabelOf(task.RunWorkflow, task.RunState),
+        Task = task.Id, Name = Agents.ShortName(task.Agent), Skill = AgentWorkOnRuns.Doing(task), About = task.About, State = ProcessWords.StateLabel(task.RunWorkflow, task.RunState),
         Status = task.Status, Cost = "$" + Dollars(cost), CostMicros = cost, HandedOn = handedOn, Href = WorkInspection.PageOf(task.Id),
       });
     }

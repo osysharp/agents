@@ -24,7 +24,7 @@ public class RunOfWork {
     if (me == null || !Security.Authorize(me, FollowsProcesses)) { return null; }
     var run = ProcessRun.FirstOrDefault(r => r.Run == t!.Run);
     if (run == null) { return null; }
-    var view = ProcessRunOf(run!.Id);
+    var view = ProcessRunView.Read(run!.Id);
     if (view == null) { return null; }
     return new RunOfWork {
       Run = run!.Id, Href = view!.Card.Href, Process = view!.Card.Process, Title = view!.Card.Title,

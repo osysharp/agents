@@ -86,7 +86,7 @@ Guid BrightwaterIsAskedFor(bool withInsurance = true) {
 }
 
 /// The kit's row for a supplier's qualification.
-ProcessRun RunOf(Guid supplier) { return ProcessRunAbout("Qualification", supplier)!; }
+ProcessRun RunOf(Guid supplier) { return ProcessRun.ForItem("Qualification", supplier)!; }
 
 /// The piece of work a state of the qualification gave — the last attempt, when it was tried again.
 AgentTask StepAt(Guid supplier, string state) {

@@ -73,7 +73,7 @@ void a_supplier_is_qualified_through_three_agent_steps_a_failure_and_a_three_day
 
   // The run, read back by somebody who was not there.
   runas (Edda) {
-    var view = ProcessRunOf(RunOf(supplier).Id)!;
+    var view = ProcessRunView.Read(RunOf(supplier).Id)!;
     Assert.Equal("Brightwater Castings", view.Card.Title);
     Assert.Equal("Supplier qualification", view.Card.Process);
     Assert.Equal(ProcessStatus.Finished, view.Card.Status);
@@ -134,7 +134,7 @@ void a_supplier_with_a_document_missing_ends_where_the_first_step_sends_it() {
     Assert.Equal(SupplierStage.Incomplete, s.Stage);
     Assert.Equal("proof of insurance", s.Missing);
     Assert.Equal(["CheckDocuments"], ProcessTrail.Skills(supplier));
-    Assert.Equal(ProcessStatus.Stopped, ProcessRunOf(RunOf(supplier).Id)!.Card.Status);
+    Assert.Equal(ProcessStatus.Stopped, ProcessRunView.Read(RunOf(supplier).Id)!.Card.Status);
   }
 }
 
@@ -153,7 +153,7 @@ void a_process_run_rolls_up_its_agent_costs() {
     foreach (var r in receipts) { micros = micros + r.SpentMicros; }
     Assert.True(micros > 0);
     // What the run cost is what its receipts add up to — and what the meter says was charged to the run.
-    var cost = ProcessRunOf(run.Id)!.Cost;
+    var cost = ProcessRunView.Read(run.Id)!.Cost;
     Assert.True(cost.Known);
     Assert.Equal(micros / 1000000m, cost.Spent);
     Assert.Equal(micros, ProcessTrail.Cost(supplier));
@@ -186,7 +186,7 @@ void a_limit_for_each_qualification_stops_an_agent_step_and_the_process_handles_
   // Each qualification may spend 0.8 cents on models. Screening — the screener's three calls and the insurance
   // reader's two — uses 0.3 of it; the assessor's first call would hold another 0.54 before it left, and there is
   // no room for it.
-  runas (Mara) { SetProcessBudget("Qualification", 0.008m); UnitOfWork.Commit(); }
+  runas (Mara) { ProcessBudget.Set("Qualification", 0.008m); UnitOfWork.Commit(); }
   TheAgentsAnswer();
   Guid supplier = Guid.Empty;
   runas (Jonas) {
@@ -200,7 +200,7 @@ void a_limit_for_each_qualification_stops_an_agent_step_and_the_process_handles_
     Assert.Equal(0, assessing.ModelCalls);
   }
   runas (Mara) {
-    var view = ProcessRunOf(RunOf(supplier).Id)!;
+    var view = ProcessRunView.Read(RunOf(supplier).Id)!;
     Assert.Equal(0.008m, view.Cost.Limit);
     Assert.Equal(0.003m, view.Cost.Spent);
     Assert.Equal("$0.0030 of $0.0080", view.Cost.Words);
@@ -269,7 +269,7 @@ void withdrawing_the_request_calls_off_the_work_the_qualification_waited_for() {
     Assert.Equal(ProposalStatus.Withdrawn, AgentProposal.Single(p => p.Task == step).Status);
     Assert.False(Supplier.Single(x => x.Id == supplier).Approved);
     // The run says so, in the state that gave the work.
-    var view = ProcessRunOf(RunOf(supplier).Id)!;
+    var view = ProcessRunView.Read(RunOf(supplier).Id)!;
     Assert.Equal(ProcessStatus.Stopped, view.Card.Status);
     Assert.Contains("Registrar's work was called off.", view.Stays.Single(st => st.State == "Deciding").Moments.Select(m => m.Said).ToList());
   }
@@ -281,7 +281,7 @@ void a_run_tells_that_an_agent_worked_and_nothing_of_what_the_work_said() {
   // Jonas follows the qualification. The registrar's work was done for nobody: it is not his to read.
   runas (Jonas) {
     Assert.Equal(0, AgentTask.Count(t => t.RunState == "Deciding"));
-    var view = ProcessRunOf(RunOf(supplier).Id)!;
+    var view = ProcessRunView.Read(RunOf(supplier).Id)!;
     List<string> agentLines = [];
     foreach (var stay in view.Stays) {
       foreach (var m in stay.Moments) { if (m.SubjectKind == AgentWorkOnRuns.SubjectKind()) { agentLines.Add(m.Said); } }

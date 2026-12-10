@@ -257,7 +257,7 @@ workflow Qualification {
     enter {
       var check = await Agents.Of<Screener>().For(this.Item).Do(new CheckDocuments(), this.Item, about: "Documents of " + this.Item.Name);
       if (check.Done && !check.Result.Complete) { goto Incomplete; }
-      if (!check.Done) { Processes.Problem("The documents could not be checked, so the assessment goes ahead without: " + check.Problem); }
+      if (!check.Done) { ThisRun.Problem("The documents could not be checked, so the assessment goes ahead without: " + check.Problem); }
       goto Assessing;
     }
   }
@@ -266,7 +266,7 @@ workflow Qualification {
       var risk = await Agents.Of<Assessor>().For(this.Item).Do(new AssessRisk(), this.Item, about: "Risk of " + this.Item.Name);
       if (!risk.Done) {
         // The assessor gave up. The process does not: the risk officer assesses this one by hand.
-        Processes.Problem("The assessor could not finish, so the risk officer assesses this supplier by hand.");
+        ThisRun.Problem("The assessor could not finish, so the risk officer assesses this supplier by hand.");
         goto ByHand;
       }
       this.Item.Risk = risk.Result.Level;
@@ -276,7 +276,7 @@ workflow Qualification {
   }
   state ByHand {
     subscribe Assessed(RiskLevel level, string why);
-    enter { Processes.Waiting("Waiting for the risk officer's assessment."); }
+    enter { ThisRun.Waiting("Waiting for the risk officer's assessment."); }
     on Assessed(RiskLevel level, string why) {
       default {
         this.Item.Risk = level;

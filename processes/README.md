@@ -4,7 +4,7 @@ An AI agent's work as a step of a business process — seen from the process, an
 
 ```osy
 use Osysharp.Agents@2;
-use Osysharp.Processes@1;         // …and this bridge is there: nothing to wire.
+use Osysharp.Processes@2;         // …and this bridge is there: nothing to wire.
 
 workflow Qualification {
   Tracks = Supplier.Stage; Initial = Screening;
@@ -19,7 +19,7 @@ workflow Qualification {
     enter {
       var risk = await Agents.Of<Assessor>().For(this.Item).Do(new AssessRisk(), this.Item);
       if (!risk.Done) {                                                     // it gave up: the process does not
-        Processes.Problem("The assessor could not finish, so the risk officer assesses this supplier by hand.");
+        ThisRun.Problem("The assessor could not finish, so the risk officer assesses this supplier by hand.");
         goto ByHand;
       }
       goto Deciding;
@@ -55,7 +55,7 @@ is an ordinary call in it:
 - **The work tells its run.** A piece of work's own page says which run of which process it is a step of, and
   links to it.
 - **What the run cost is counted as it happens** — every model call of its agent work is charged to the run, also
-  when the work goes on days later; `SetProcessBudget("Qualification", 2.00m)` holds each run to two dollars.
+  when the work goes on days later; `ProcessBudget.Set("Qualification", 2.00m)` holds each run to two dollars.
 
 ![A step opened in place on the run's page: the whole inspector, with who approved and after how long](docs/run-step-open-wide-light.png)
 
@@ -110,7 +110,7 @@ osy test kits/agents-processes/tests --pixels   # the same in a real browser, ph
 ## Source and package
 
 - Package: `Osysharp.Agents.Processes` — arrives by itself in an app that uses both `Osysharp.Agents@2` and
-  `Osysharp.Processes@1`
+  `Osysharp.Processes@2`
 - Source: [`kits/agents-processes`](.) — `model/AgentStepCard.osy`, `model/AgentStepsOfRun.osy`, `model/RunOfWork.osy`, `model/AgentWorkOnRuns.osy`, `model/ui/Steps.osy`
 - Uses [`Osysharp.Agents`](../agents), [`Osysharp.Agents.Inspector`](../agents-inspector),
   [`Osysharp.Processes`](../processes) and `Osysharp.Ui`.
@@ -177,7 +177,7 @@ void a_supplier_with_a_document_missing_ends_where_the_first_step_sends_it() {
     Assert.Equal(SupplierStage.Incomplete, s.Stage);
     Assert.Equal("proof of insurance", s.Missing);
     Assert.Equal(["CheckDocuments"], ProcessTrail.Skills(supplier));
-    Assert.Equal(ProcessStatus.Stopped, ProcessRunOf(RunOf(supplier).Id)!.Card.Status);
+    Assert.Equal(ProcessStatus.Stopped, ProcessRunView.Read(RunOf(supplier).Id)!.Card.Status);
   }
 }
 ```

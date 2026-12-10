@@ -129,7 +129,7 @@ void the_risk_officer_reads_a_qualification_and_opens_the_work_of_each_agent() {
 void the_lead_sees_what_it_cost_and_is_told_what_is_kept_from_her() {
   var supplier = TheBrightwaterCase();
   Guid screening = Guid.Empty;
-  runas (Mara) { SetProcessBudget("Qualification", 0.5m); UnitOfWork.Commit(); screening = StepAt(supplier, "Screening").Id; }
+  runas (Mara) { ProcessBudget.Set("Qualification", 0.5m); UnitOfWork.Commit(); screening = StepAt(supplier, "Screening").Id; }
   Ui.Viewport(1440, 900);
   Ui.SignInAs(Mara);
   Ui.Visit("/qualifications/" + RunOf(supplier).Id.ToString());

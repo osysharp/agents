@@ -34,7 +34,7 @@ public static class AgentWorkOnRuns {
   /// Guarded by tests/walk.test.osy `a_run_tells_that_an_agent_worked_and_nothing_of_what_the_work_said`.
   private static void TellTheRun(AgentTask task, string said, ProcessNoteTone tone, DateTime? at = null) {
     if (task.Run == null || task.Parent != null) { return; }
-    NoteOnProcessRun(new ProcessLine {
+    ProcessRun.Relay(new ProcessLine {
       Run = task.Run!, Workflow = task.RunWorkflow, Item = task.RunItem, Starter = task.RunStarter, State = task.RunState,
       At = at, Said = said, Tone = tone, SubjectKind = AgentWorkOnRuns.SubjectKind(), Subject = task.Id,
     });
