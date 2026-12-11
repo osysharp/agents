@@ -172,7 +172,7 @@ void whoever_takes_the_item_and_approves_is_who_it_runs_as() {
   }
   runas (Tariq) {
     var request = HumanRequest.Single();
-    TakeWork(request, request.Assignee == null ? null : request.Assignee!.Id);
+    WorkHolding.TakeWork(request, request.Assignee == null ? null : request.Assignee!.Id);
     Workflow.Settle(request);
     HumanRequest.Single().Answer(RequestAnswer.Approve());
     GoOn(task);
@@ -321,10 +321,10 @@ void a_person_hands_an_item_to_an_agent_and_takes_it_back() {
   Guid task;
   runas (Noor) {
     var dairy = Dairy();
-    var r = new Review { Title = "Look at Saltmarsh Dairy again", Supplier = dairy, Queue = QueueNamed("Purchasing") };
+    var r = new Review { Title = "Look at Saltmarsh Dairy again", Supplier = dairy, Queue = WorkDesk.QueueNamed("Purchasing") };
     UnitOfWork.Commit();
     Workflow.Settle(r);
-    TakeWork(r);
+    WorkHolding.TakeWork(r);
     Workflow.Settle(r);
     review = r.Id;
     Assert.Equal(Noor.Id, r.Assignee!.Id);
@@ -373,10 +373,10 @@ void a_person_hands_an_item_to_an_agent_and_takes_it_back() {
 void an_agent_hands_an_item_back_to_the_person_with_what_it_found() {
   runas (Noor) {
     var dairy = Dairy();
-    var r = new Review { Title = "Look at Saltmarsh Dairy again", Supplier = dairy, Queue = QueueNamed("Purchasing") };
+    var r = new Review { Title = "Look at Saltmarsh Dairy again", Supplier = dairy, Queue = WorkDesk.QueueNamed("Purchasing") };
     UnitOfWork.Commit();
     Workflow.Settle(r);
-    TakeWork(r);
+    WorkHolding.TakeWork(r);
     Workflow.Settle(r);
     var script = AgentScript.Of(
       Says.Tool(Actions.Of(NoteRisk), RiskArgs(dairy, "One charge outstanding.")),
@@ -427,10 +427,10 @@ void a_person_is_taken_off_the_items_they_handed_to_an_agent_once_each_has_come_
   Guid review = Guid.Empty;
   runas (Noor) {
     var dairy = Dairy();
-    var r = new Review { Title = "Look at Saltmarsh Dairy again", Supplier = dairy, Queue = QueueNamed("Purchasing") };
+    var r = new Review { Title = "Look at Saltmarsh Dairy again", Supplier = dairy, Queue = WorkDesk.QueueNamed("Purchasing") };
     UnitOfWork.Commit();
     Workflow.Settle(r);
-    TakeWork(r);
+    WorkHolding.TakeWork(r);
     Workflow.Settle(r);
     review = r.Id;
     var script = AgentScript.Of(Says.Tool("It is active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)));

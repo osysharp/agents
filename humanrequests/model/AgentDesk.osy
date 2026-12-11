@@ -16,7 +16,7 @@ public class AgentDesk {
   public static async Task<AgentOutcome<TOut>> Hand<TIn, TOut>(WorkItem item, AgentRef agent, Skill<TIn, TOut> skill, TIn input) {
     var work = agent.Open(skill, input, item.Title);
     AgentHandover.Record(item.Id, agent.Name, work.Task);
-    HandWorkTo(item, agent.Actor, HolderOf(item));
+    WorkHolding.HandWorkTo(item, agent.Actor, HolderOf(item));
     UnitOfWork.Commit();
     return await work.Run();
   }
@@ -33,7 +33,7 @@ public class AgentDesk {
     var reason = why.Trim() == "" ? "A person took the item back." : why.Trim();
     AgentHandover.Close(handover!.Id, AgentHandoverState.TakenBack, reason);
     handover!.Task.Stop(reason);
-    HandWorkTo(item, me, HolderOf(item));
+    WorkHolding.HandWorkTo(item, me, HolderOf(item));
   }
 
   /// The handover an item is under now, if an agent holds it.
@@ -46,7 +46,10 @@ public class AgentDesk {
     return AgentHandover.Where(h => h.Item == item).OrderByDescending(h => h.At).Take(50).ToList();
   }
 
-  [On] internal static void HandBackWhenDone(AgentTaskFinished e)  { HandBack(e.Task, "It finished: " + (e.Task.Outcome == "" ? "the work is done." : e.Task.Outcome)); }
+  [On] internal static void HandBackWhenDone(AgentTaskFinished e) {
+    var outcome = e.Task.Outcome == "" ? "the work is done." : e.Task.Outcome;
+    HandBack(e.Task, "It finished: " + outcome);
+  }
 
   [On] internal static void HandBackWhenFailed(AgentTaskFailed e)  { HandBack(e.Task, "It could not finish: " + e.Problem); }
 
@@ -64,7 +67,7 @@ public class AgentDesk {
     var to = handover!.By!;
     var holder = HolderOf(item);
     var agent = Principal.Single(p => p.Id == task.Actor.Id);
-    runas (Actor.From(agent)) { HandWorkTo(item, to, holder); }
+    runas (Actor.From(agent)) { WorkHolding.HandWorkTo(item, to, holder); }
   }
 
   /// Who holds an item now, by their id — what the inbox is told was seen, so a hand-over is not refused as stale.

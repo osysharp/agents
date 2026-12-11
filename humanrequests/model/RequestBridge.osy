@@ -21,7 +21,7 @@ public static class RequestBridge {
   /// An agent's name as a person reads it: "Packhouse.Inspector" → "Inspector".
   public static string AgentWords(string agent) { return Agents.ShortName(agent); }
 
-  internal static Osysharp.ServiceHours.ServiceHours? HoursOf(AgentRequestsSetup setup) {
+  internal static Osysharp.ServiceHours.ServiceHours? ServiceHoursOf(AgentRequestsSetup setup) {
     if (setup.Hours == "") { return null; }
     return Osysharp.ServiceHours.ServiceHours.FirstOrDefault(h => h.Name == setup.Hours);
   }
@@ -61,7 +61,7 @@ public static class RequestBridge {
       About = Subject.Of(ProposalSubject, p.Id, p.Label, version: p.Fingerprint.Substring(0, 12)),
       WaitingWork = Subject.Of(WorkSubject, p.Task.Id, WorkLabel(p.Task)),
       AskedByName = AskerWords(p.Agent, p.AskedThrough), AskedByAgent = true,
-      Within = setup.DecideWithin, ExpireAfter = setup.GiveUpAfter, Hours = HoursOf(setup),
+      Within = setup.DecideWithin, ExpireAfter = setup.GiveUpAfter, Hours = ServiceHoursOf(setup),
     });
     // Its answer is given in this request, and nowhere else: a `GivenAnswer` rolls up to the request it was given in.
     AwaitProposalAnswerIn(p, request);
@@ -109,7 +109,7 @@ public static class RequestBridge {
       Options = options,
       About = new Subject { Type = QuestionSubject, Id = q.Id, Label = "A question from " + AskerWords(q.Agent, q.AskedThrough) },
       AskedByName = AskerWords(q.Agent, q.AskedThrough), AskedByAgent = true,
-      Within = setup.AnswerWithin, ExpireAfter = setup.GiveUpAfter, Hours = HoursOf(setup),
+      Within = setup.AnswerWithin, ExpireAfter = setup.GiveUpAfter, Hours = ServiceHoursOf(setup),
     };
     if (q.Task != null) { ask.WaitingWork = Subject.Of(WorkSubject, q.Task!.Id, WorkLabel(q.Task!)); }
     HumanRequest.Put(ask);

@@ -10,7 +10,7 @@ app Purchasing {
   use Osysharp.Agents.Testing@2;
   use Osysharp.Agents.HumanRequests@5;
   use Osysharp.HumanRequests@2;
-  use Osysharp.WorkQueues@1;
+  use Osysharp.WorkQueues@2;
   use Osysharp.Llm@4;
   use Osysharp.Identity@0;
   use Osysharp.Organizations@1;
