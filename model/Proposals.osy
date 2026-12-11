@@ -251,7 +251,7 @@ public entity AgentProposalPut {
 /// put there. A decision relayed to it (`RelayProposalDecision`) is then taken only from an answer that belongs to that
 /// row: one whose `[RollsUpTo]` names it.
 ///
-///     var request = PutRequest(new NewRequest { … About = Subject.Of("AgentProposal", p.Id, p.Label) … });
+///     var request = HumanRequest.Put(new NewRequest { … About = Subject.Of("AgentProposal", p.Id, p.Label) … });
 ///     AwaitProposalAnswerIn(p, request);
 ///
 /// ⚑ FOR CODE THAT RUNS AS THE APP ONLY, as `RelayProposalDecision` is.
