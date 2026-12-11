@@ -154,7 +154,7 @@ void calling_off_and_handing_over_are_for_whoever_the_work_is_for_or_supervises(
     var mine = Requests.Mine().Single();
     Assert.Equal("Take over from Registrar: Accession of reel 0412", mine.Title);
     Assert.Equal(Jonas.Id, mine.AskedBy!.Id);
-    AnswerRequest(mine, RequestAnswer.Choose(mine.Title == "" ? "" : JsonSerializer.Deserialize<List<RequestOption>>(mine.OptionsJson)[0].Key));
+    mine.Answer(RequestAnswer.Choose(mine.Title == "" ? "" : JsonSerializer.Deserialize<List<RequestOption>>(mine.OptionsJson)[0].Key));
   }
   Background.Settle();
   runas (Jonas) { Assert.Equal("", WorkControlsOf(morning.Accession)!.HandedTo); }

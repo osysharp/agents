@@ -126,7 +126,7 @@ public Guid HandWorkToPerson(Guid task, Guid person, string note) {
   var stood = underWay ? name + " was " + (t!.Status == AgentTaskStatus.Waiting ? "waiting for " + (t!.WaitingOn ?? "a person") : "working on it") + ", and has been called off."
             : name + " had stopped: " + ((t!.Outcome ?? "") == "" ? StandsAs(t!.Status).ToLower() + "." : t!.Outcome);
   if (underWay) { t!.Stop("Handed to " + Named(to) + ": " + note.Trim()); }
-  var request = PutRequest(new NewRequest {
+  var request = HumanRequest.Put(new NewRequest {
     Kind = RequestKind.Question, To = to, Queue = App.Setting<AgentRequestsSetup>().Queue,
     Title = "Take over from " + name + ": " + label,
     Context = note.Trim() + "\n\n" + stood + " What it had done is on its record.",
