@@ -72,7 +72,7 @@ void a_proposal_its_skill_sends_to_a_queue_lands_in_that_queues_inbox_and_runs_a
     Assert.Equal("Vetter proposes: Agree a payment term", waiting.Title);
     Assert.Null(waiting.To);
     Assert.Equal("Finance", waiting.Queue!.Name);
-    var view = ViewRequest(request)!;
+    var view = RequestView.Read(request)!;
     Assert.Equal(["What it does: Changes data", "The work is for: Noor Haddad", "Supplier: Saltmarsh Dairy", "Supplier, as it runs: " + Dairy().Id.ToString(), "Payment days: 30",
                   "It looked at Look the company up: Saltmarsh Dairy Ltd, registered 2019, active, one charge outstanding."],
       view.Facts.Select(f => f.Label + ": " + f.Value).ToList());
@@ -80,7 +80,7 @@ void a_proposal_its_skill_sends_to_a_queue_lands_in_that_queues_inbox_and_runs_a
     Assert.Equal(0, AgentProposal.Count());
     Assert.Null(ProposalCard.OfProposal(Guid.NewGuid()));
 
-    Assert.True(AnswerRequest(waiting, RequestAnswer.Approve()).Applied);
+    Assert.True(waiting.Answer(RequestAnswer.Approve()).Applied);
   }
   runas (Tariq) { GoOn(task); }
   runas (Noor) {
@@ -109,12 +109,12 @@ void whoever_the_work_is_for_does_not_decide_it_from_the_queue_she_works() {
     Background.Settle();
     // She works the queue, so she sees the request — and it says it is not hers to answer.
     var waiting = HumanRequest.Single();
-    var refused = Assert.Throws<RequestRefused>(() => AnswerRequest(waiting, RequestAnswer.Approve()));
+    var refused = Assert.Throws<RequestRefused>(() => waiting.Answer(RequestAnswer.Approve()));
     Assert.Equal("This decides something that was asked for you, so it is not yours to answer. It waits for the people of Finance.", refused.Message);
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
     Assert.Equal(0, Dairy().AgreedPaymentDays);
   }
-  runas (Rosa) { Assert.True(AnswerRequest(HumanRequest.Single(), RequestAnswer.Reject("We pay this dairy in 14 days.")).Applied); }
+  runas (Rosa) { Assert.True(HumanRequest.Single().Answer(RequestAnswer.Reject("We pay this dairy in 14 days.")).Applied); }
   runas (Tariq) { GoOn(task); }
   runas (Ilse) {
     Assert.Equal(ProposalStatus.Rejected, AgentProposal.Single().Status);

@@ -88,7 +88,7 @@ public class ProposalCard {
     var tool = Actions.Find(p.Action);
     if (tool == null) { throw new AgentRefused($"There is no action {AgentLoop.BareName(p.Action)} any more."); }
     AgentStandingRule.AllowAlone(p.Agent, tool!, p.Skill, fromProposal: p.Id);
-    var result = AnswerRequest(r, RequestAnswer.Approve());
+    var result = r.Answer(RequestAnswer.Approve());
     return result.Said;
   }
 }

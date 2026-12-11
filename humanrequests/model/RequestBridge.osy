@@ -46,8 +46,8 @@ public static class RequestBridge {
     // question whose one answer turns it down — no Approve, no "Approve all" — with why. Guarded by
     // tests/approval.test.osy `no_door_approves_a_call_with_hidden_characters`.
     var shown = ShownProposal(p);
-    List<RequestOption> turnDownOnly = [new RequestOption { Key = RejectKey(), Label = "Turn it down" }];
-    var request = PutRequest(new NewRequest {
+    List<RequestOption> turnDownOnly = [new RequestOption { Key = HumanRequest.RejectKey(), Label = "Turn it down" }];
+    var request = HumanRequest.Put(new NewRequest {
       Kind = shown.Whole ? RequestKind.Approval : RequestKind.Question, Options = shown.Whole ? [] : turnDownOnly,
       To = toQueue ? null : p.DecideBy, Queue = toQueue ? p.DecideQueue : setup.Queue,
       // A proposal its skill sends elsewhere is not decided by the person the work is for, though they work that queue.
@@ -112,7 +112,7 @@ public static class RequestBridge {
       Within = setup.AnswerWithin, ExpireAfter = setup.GiveUpAfter, Hours = HoursOf(setup),
     };
     if (q.Task != null) { ask.WaitingWork = Subject.Of(WorkSubject, q.Task!.Id, WorkLabel(q.Task!)); }
-    PutRequest(ask);
+    HumanRequest.Put(ask);
   }
 
   // ── the answer goes back ────────────────────────────────────────────────────────────────────────────────────────────
@@ -130,7 +130,7 @@ public static class RequestBridge {
       // records nobody, and a yes from nobody decides nothing. Guarded by
       // tests/onboarding.test.osy `approving_in_the_inbox_runs_it_as_whoever_approved`.
       var given = GivenAnswer.FirstOrDefault(g => g.Request == r);
-      if (r.Choice == ApproveKey()) {
+      if (r.Choice == HumanRequest.ApproveKey()) {
         if (given == null || given!.AnsweredBy == null) { return; }
         RelayProposalDecision(proposal!, true, "", given);
       } else {
@@ -191,7 +191,7 @@ public static class RequestBridge {
 
   internal static void CloseRequestsAbout(string type, Guid id, string why) {
     foreach (var r in HumanRequest.Where(x => x.Status == RequestStatus.Open && x.SubjectType == type && x.SubjectId == id).Take(5).ToList()) {
-      CancelRequest(r, why);
+      r.CallOff(why);
     }
   }
 
@@ -204,7 +204,7 @@ public static class RequestBridge {
     var seat = AgentSeat.FirstOrDefault(s => s.Agent == e.Task.Agent);
     if (seat == null || seat!.Sponsor == null) { return; }
     var tries = e.Attempts == 1 ? "" : $" It was tried {e.Attempts} times.";
-    PutRequest(new NewRequest {
+    HumanRequest.Put(new NewRequest {
       Kind = RequestKind.Question, To = seat!.Sponsor, Queue = setup.Queue,
       Title = $"{AgentWords(e.Task.Agent)} could not finish: {WorkLabel(e.Task)}",
       Context = e.Problem + tries,

@@ -67,7 +67,7 @@ void the_tree_of_a_piece_of_work_is_read_on_its_page() {
   Ui.Theme("light");
 
   // She approves in her inbox; every piece goes on; the page says so.
-  runas (Noor) { AnswerRequest(MyRequest(), RequestAnswer.Approve()); }
+  runas (Noor) { MyRequest().Answer(RequestAnswer.Approve()); }
   LetItGoOn();
   Ui.Viewport(1440, 900);
   Ui.Visit("/work/" + top);

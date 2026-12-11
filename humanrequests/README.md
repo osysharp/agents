@@ -9,7 +9,7 @@ bridge between them: nothing to wire.
 
 ```osy
 use Osysharp.Agents@4;
-use Osysharp.HumanRequests@1;
+use Osysharp.HumanRequests@2;
 use Osysharp.Agents.HumanRequests@5;
 
 [Actor(Roles = [OfficeRole.Vetting])]
@@ -126,7 +126,7 @@ void a_long_value_is_shown_whole_before_the_yes() {
     // …and so did the record of what was proposed, when it was proposed.
     Assert.Contains("From Monday we stop every order with you.", proposal.ShownJson);
 
-    AnswerRequest(MyRequest(), RequestAnswer.Approve());
+    MyRequest().Answer(RequestAnswer.Approve());
     GoOn(task);
     Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Status);
     Assert.Equal(letter, SupplierLetter.Single().Text);
@@ -162,7 +162,7 @@ void approving_in_the_inbox_runs_it_as_whoever_approved() {
     var approval = MyRequest();
     // She cannot be shown "do this alone from now on": that is the lead's to say.
     Assert.False(ProposalCard.OfProposal(AgentProposal.Single().Id)!.MayAllowAlone);
-    AnswerRequest(approval, RequestAnswer.Approve());
+    approval.Answer(RequestAnswer.Approve());
     GoOn(task);
     // Her yes ran it as her — and she may not. Nothing was cleared; the proposal says so, and so was the agent told.
     Assert.False(Dairy().Cleared);
@@ -197,12 +197,12 @@ void whoever_the_work_is_for_does_not_decide_it_from_the_queue_she_works() {
     Background.Settle();
     // She works the queue, so she sees the request — and it says it is not hers to answer.
     var waiting = HumanRequest.Single();
-    var refused = Assert.Throws<RequestRefused>(() => AnswerRequest(waiting, RequestAnswer.Approve()));
+    var refused = Assert.Throws<RequestRefused>(() => waiting.Answer(RequestAnswer.Approve()));
     Assert.Equal("This decides something that was asked for you, so it is not yours to answer. It waits for the people of Finance.", refused.Message);
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
     Assert.Equal(0, Dairy().AgreedPaymentDays);
   }
-  runas (Rosa) { Assert.True(AnswerRequest(HumanRequest.Single(), RequestAnswer.Reject("We pay this dairy in 14 days.")).Applied); }
+  runas (Rosa) { Assert.True(HumanRequest.Single().Answer(RequestAnswer.Reject("We pay this dairy in 14 days.")).Applied); }
   runas (Tariq) { GoOn(task); }
   runas (Ilse) {
     Assert.Equal(ProposalStatus.Rejected, AgentProposal.Single().Status);

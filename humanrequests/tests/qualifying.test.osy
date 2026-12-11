@@ -110,7 +110,7 @@ void a_supplier_is_qualified_by_an_agent_in_charge_and_three_specialists() {
     Assert.Equal(7, AgentTask.ToList().Sum(t => t.ModelCalls));
 
     // 4. She approves in her inbox. The restriction is set at once — as her, and as the safety assessor.
-    AnswerRequest(MyRequest(), RequestAnswer.Approve());
+    MyRequest().Answer(RequestAnswer.Approve());
   }
   LetItGoOn();
   runas (Noor) {

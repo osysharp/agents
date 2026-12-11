@@ -64,7 +64,7 @@ void a_long_value_is_shown_whole_before_the_yes() {
     // …and so did the record of what was proposed, when it was proposed.
     Assert.Contains("From Monday we stop every order with you.", proposal.ShownJson);
 
-    AnswerRequest(MyRequest(), RequestAnswer.Approve());
+    MyRequest().Answer(RequestAnswer.Approve());
     GoOn(task);
     Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Status);
     Assert.Equal(letter, SupplierLetter.Single().Text);
@@ -115,8 +115,8 @@ void a_call_that_cannot_be_shown_cannot_be_approved() {
     // In the inbox it is a question whose one answer turns it down: there is no yes to give.
     var request = MyRequest();
     Assert.Equal(RequestKind.Question, request.Asks);
-    Assert.Equal(["Turn it down"], ViewRequest(request.Id)!.Options.Select(o => o.Label).ToList());
-    Assert.Throws<ValidationException>(() => AnswerRequest(request, RequestAnswer.Approve()));
+    Assert.Equal(["Turn it down"], RequestView.Read(request.Id)!.Options.Select(o => o.Label).ToList());
+    Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
 
     // "From now on, alone" — on the proposal, and from the request — is refused, and no rule is made.
     var refused = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(proposal, alwaysLikeThis: true));
@@ -180,8 +180,8 @@ void no_door_approves_a_call_with_hidden_characters() {
     Assert.Equal("This call cannot be shown whole: the value of letter holds characters that cannot be read on screen. Only what is shown can be approved.", ShownProposal(proposal).WhyNot);
     var request = MyRequest();
     Assert.Equal(RequestKind.Question, request.Asks);
-    Assert.Throws<ValidationException>(() => AnswerRequest(request, RequestAnswer.Approve()));
-    Assert.Equal(0, ApproveRequests([request.Id]));
+    Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
+    Assert.Equal(0, HumanRequest.ApproveAll([request.Id]));
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
     Assert.Equal(ProposalStatus.Failed, ApproveAgentProposal(proposal).Status);
     Assert.Equal(0, SupplierLetter.Count());
@@ -193,8 +193,8 @@ void no_door_approves_a_call_with_hidden_characters() {
     Assert.False(ShownProposal(proposal).Whole);
     var request = Requests.Mine().Single(r => r.SubjectId == proposal.Id);
     Assert.Equal(RequestKind.Question, request.Asks);
-    Assert.Throws<ValidationException>(() => AnswerRequest(request, RequestAnswer.Approve()));
-    Assert.Equal(0, ApproveRequests([request.Id]));
+    Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
+    Assert.Equal(0, HumanRequest.ApproveAll([request.Id]));
     Assert.Equal(ProposalStatus.Failed, ApproveAgentProposal(proposal).Status);
     Assert.Equal(0, SupplierLetter.Count());
   }
@@ -206,11 +206,11 @@ void no_door_approves_a_call_with_hidden_characters() {
     var request = HumanRequest.Single(r => r.Queue!.Name == "Finance");
     Assert.Equal(RequestKind.Question, request.Asks);
     Assert.Contains("It cannot be approved: This call cannot be shown whole: the value of letter holds characters that cannot be read on screen. Only what is shown can be approved.",
-      ViewRequest(request.Id)!.Facts.Select(f => f.Label + ": " + f.Value).ToList());
-    Assert.Throws<ValidationException>(() => AnswerRequest(request, RequestAnswer.Approve()));
-    Assert.Equal(0, ApproveRequests([request.Id]));
+      RequestView.Read(request.Id)!.Facts.Select(f => f.Label + ": " + f.Value).ToList());
+    Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
+    Assert.Equal(0, HumanRequest.ApproveAll([request.Id]));
     // Turned down, the agent is told why.
-    AnswerRequest(request, RequestAnswer.Reject("It hides words."));
+    request.Answer(RequestAnswer.Reject("It hides words."));
     Background.Settle();
   }
   runas (Noor) {
@@ -346,7 +346,7 @@ void what_a_skill_calls_a_value_never_turns_it_around() {
     ProposeLetterThroughFinance("Your samples", "Dear Owen.");
   }
   runas (Femi) {
-    var facts = ViewRequest(HumanRequest.Single(r => r.Queue!.Name == "Finance").Id)!.Facts.Select(f => f.Label + ": " + f.Value).ToList();
+    var facts = RequestView.Read(HumanRequest.Single(r => r.Queue!.Name == "Finance").Id)!.Facts.Select(f => f.Label + ": " + f.Value).ToList();
     Assert.Contains("Supplier: Saltmarsh Dairy", facts);
     Assert.Contains("Supplier, as it runs: " + Dairy().Id.ToString(), facts);
     Assert.Contains("Subject: A short note of thanks", facts);
@@ -462,7 +462,7 @@ void line_separators_are_line_breaks_and_a_closing_newline_is_allowed() {
     var task = ProposeLetter("Your samples", "Dear Owen,\n\nthank you.\n");
     var request = Requests.Mine().Single(r => r.SubjectId == AgentProposal.Single(p => p.Task.Id == task).Id);
     Assert.Equal(RequestKind.Approval, request.Asks);
-    AnswerRequest(request, RequestAnswer.Approve());
+    request.Answer(RequestAnswer.Approve());
     GoOn(task);
     Assert.Equal("Dear Owen,\n\nthank you.\n", SupplierLetter.Single().Text);
   }
@@ -490,7 +490,7 @@ void a_required_value_left_out_says_the_call_fails() {
     ProposeCall("{" + supplier + "}", true);
   }
   runas (Femi) {
-    var facts = ViewRequest(HumanRequest.Single(r => r.Queue!.Name == "Finance").Id)!.Facts.Select(f => f.Label + ": " + f.Value).ToList();
+    var facts = RequestView.Read(HumanRequest.Single(r => r.Queue!.Name == "Finance").Id)!.Facts.Select(f => f.Label + ": " + f.Value).ToList();
     Assert.Contains("Letter: Left out: the call will fail without it.", facts);
     Assert.Contains("Subject: Left out: the action's own default is used.", facts);
   }

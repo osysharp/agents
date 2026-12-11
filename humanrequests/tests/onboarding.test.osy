@@ -42,7 +42,7 @@ void a_supplier_is_taken_on_from_its_application_to_trading() {
   TestClock.Advance(TimeSpan.FromDays(2));
   var link = "";
   runas (Noor) { link = Heard.Single(h => h.What == "mailed").About; }
-  var sent = AnswerByLink(AnswerLink.From(link), new RequestAnswer { Values = new Dictionary<string, string> {
+  var sent = HumanRequest.AnswerByLink(AnswerLink.From(link), new RequestAnswer { Values = new Dictionary<string, string> {
     ["RegistrationNumber"] = "HM-0457", ["Country"] = "England", ["PaymentDays"] = "45" } }, "Greta Hollin");
   Assert.True(sent.Applied);
   Background.Settle();
@@ -78,7 +78,7 @@ void a_supplier_is_taken_on_from_its_application_to_trading() {
   Background.Settle();
   runas (Tariq) {
     Assert.Equal(2, AgentTask.Single().ModelCalls);
-    AnswerRequest(MyRequest(), RequestAnswer.Say("Yes, 45 days is fine for a mill."));
+    MyRequest().Answer(RequestAnswer.Say("Yes, 45 days is fine for a mill."));
     GoOn(task);
     // 4. Her answer reached the model as what its question answered; it went on — and stopped again, on a proposal:
     //    clearing a supplier is not the vetter's to do alone.
@@ -103,7 +103,7 @@ void a_supplier_is_taken_on_from_its_application_to_trading() {
     Assert.Contains("registered 1987", card.Looked[0].Said);
 
     // 5. She approves in her inbox. The supplier is cleared at once, on HER say.
-    AnswerRequest(approval, RequestAnswer.Approve());
+    approval.Answer(RequestAnswer.Approve());
     GoOn(task);
     var m = Mill();
     Assert.True(m.Cleared);
@@ -146,7 +146,7 @@ void approving_in_the_inbox_runs_it_as_whoever_approved() {
     var approval = MyRequest();
     // She cannot be shown "do this alone from now on": that is the lead's to say.
     Assert.False(ProposalCard.OfProposal(AgentProposal.Single().Id)!.MayAllowAlone);
-    AnswerRequest(approval, RequestAnswer.Approve());
+    approval.Answer(RequestAnswer.Approve());
     GoOn(task);
     // Her yes ran it as her — and she may not. Nothing was cleared; the proposal says so, and so was the agent told.
     Assert.False(Dairy().Cleared);
@@ -174,7 +174,7 @@ void whoever_takes_the_item_and_approves_is_who_it_runs_as() {
     var request = HumanRequest.Single();
     TakeWork(request, request.Assignee == null ? null : request.Assignee!.Id);
     Workflow.Settle(request);
-    AnswerRequest(HumanRequest.Single(), RequestAnswer.Approve());
+    HumanRequest.Single().Answer(RequestAnswer.Approve());
     GoOn(task);
     // It ran as HIM — the one who answered — not as Noor, to whom it was put and who may not clear a supplier.
     Assert.True(Dairy().Cleared);
@@ -194,7 +194,7 @@ void a_no_in_the_inbox_reaches_the_agent_with_its_reason() {
     ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     var task = Vet(dairy).Task;
     Background.Settle();
-    AnswerRequest(MyRequest(), RequestAnswer.Reject("The register shows a charge outstanding. Note it first."));
+    MyRequest().Answer(RequestAnswer.Reject("The register shows a charge outstanding. Note it first."));
     GoOn(task);
 
     Assert.Equal(ProposalStatus.Rejected, AgentProposal.Single().Status);
@@ -252,7 +252,7 @@ void a_proposal_nobody_decides_in_time_is_refused_and_the_work_goes_on() {
     // Whoever oversees requests calls it off: Noor will not be there to decide.
     runas (Tariq) {
       var request = HumanRequest.Single();
-      CancelRequest(request, "Noor is leaving the office.");
+      request.CallOff("Noor is leaving the office.");
       Workflow.Settle(request);
     }
     GoOn(task);
