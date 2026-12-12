@@ -140,7 +140,7 @@ void a_simulated_process_reaches_approved() {
   TestClock.Advance(TimeSpan.FromDays(1));
   runas (Mara) {
     var step = StepAt(supplier, "Deciding");
-    ApproveAgentProposal(AgentProposal.Single(p => p.Task == step));
+    AgentProposal.Single(p => p.Task == step).Approve();
     GoOnWith(step.Id, supplier);
 
     Assert.Equal(SupplierStage.Approved, Supplier.Single(s => s.Id == supplier).Stage);

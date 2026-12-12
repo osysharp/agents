@@ -120,7 +120,7 @@ Guid TheBrightwaterCase() {
   TestClock.Advance(TimeSpan.FromDays(3));
   runas (Mara) {
     var step = StepAt(supplier, "Deciding");
-    ApproveAgentProposal(AgentProposal.Single(p => p.Task == step));
+    AgentProposal.Single(p => p.Task == step).Approve();
     GoOnWith(step.Id, supplier);
   }
   return supplier;

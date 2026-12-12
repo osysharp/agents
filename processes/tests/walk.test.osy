@@ -59,7 +59,7 @@ void a_supplier_is_qualified_through_three_agent_steps_a_failure_and_a_three_day
     Assert.Equal(SupplierStage.Deciding, Supplier.Single(x => x.Id == supplier).Stage);
     var calls = ModelCall.Count();
     var step = StepAt(supplier, "Deciding");
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single(p => p.Task == step)).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single(p => p.Task == step).Approve().Status);
     GoOnWith(step.Id, supplier);
     // 5 September. The step answered with the finished work, and the process went on to its end.
     var s = Supplier.Single(x => x.Id == supplier);
@@ -111,7 +111,7 @@ void a_simulated_process_reaches_approved() {
   TestClock.Advance(TimeSpan.FromDays(1));
   runas (Mara) {
     var step = StepAt(supplier, "Deciding");
-    ApproveAgentProposal(AgentProposal.Single(p => p.Task == step));
+    AgentProposal.Single(p => p.Task == step).Approve();
     GoOnWith(step.Id, supplier);
 
     Assert.Equal(SupplierStage.Approved, Supplier.Single(s => s.Id == supplier).Stage);
@@ -431,7 +431,7 @@ void what_was_erased_is_shown_as_erased_and_the_record_still_checks() {
   runas (Mara) { screening = StepAt(supplier, "Screening").Id; }
   TestClock.Advance(TimeSpan.FromDays(40));
   runas (Tilde) {
-    EraseAgentWorkContent(AgentTask.Single(t => t.Id == screening), "Kept thirty days.");
+    AgentTask.EraseContent(AgentTask.Single(t => t.Id == screening), "Kept thirty days.");
     UnitOfWork.Commit();
   }
   runas (Edda) {
@@ -455,10 +455,10 @@ void what_the_agent_has_been_told_since_is_set_apart_from_what_it_ran_with() {
   var supplier = TheBrightwaterCase();
   runas (Edda) {
     var step = StepAt(supplier, "Deciding");
-    var told = ProposeAgentInstruction(new InstructionDraft {
+    var told = AgentInstruction.Propose(new InstructionDraft {
       Agent = step.Agent, Skill = step.Skill, Guidance = "A supplier with a single site is audited within six months.", Why = "One fire stops the line.",
     });
-    ActivateAgentInstruction(told, "Agreed with the lead.");
+    told.Activate("Agreed with the lead.");
     UnitOfWork.Commit();
     var seen = WorkInspection.OfTask(step.Id)!;
     Assert.Equal("It ran before anybody had taught Registrar anything. Since then 1 has been made active that it had not been sent.", seen.RanWith);

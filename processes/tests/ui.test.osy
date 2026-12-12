@@ -212,7 +212,7 @@ void work_whose_words_were_erased_shows_them_as_erased() {
   Guid screening = Guid.Empty;
   runas (Mara) { screening = StepAt(supplier, "Screening").Id; }
   TestClock.Advance(TimeSpan.FromDays(40));
-  runas (Tilde) { EraseAgentWorkContent(AgentTask.Single(t => t.Id == screening), "Kept thirty days."); UnitOfWork.Commit(); }
+  runas (Tilde) { AgentTask.EraseContent(AgentTask.Single(t => t.Id == screening), "Kept thirty days."); UnitOfWork.Commit(); }
   Ui.Viewport(1440, 900);
   Ui.SignInAs(Edda);
   Ui.Visit("/work/" + screening.ToString() + "/0");
