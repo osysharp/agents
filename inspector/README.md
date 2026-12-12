@@ -3,7 +3,7 @@
 One piece of an AI agent's work, on one page, readable by a person who was not there.
 
 ```osy
-use Osysharp.Agents@4;
+use Osysharp.Agents@5;
 use Osysharp.Agents.Inspector@5;
 
 app.AgentInspector = new AgentInspectorSetup { WorkPage = "/work/{task}/{step}" };

@@ -130,7 +130,7 @@ public class WorkInspection {
     }
 
     // What it had been told, and what it has been told since.
-    var ran = InstructionsOf(t!);
+    var ran = AgentTask.InstructionsOf(t!);
     view.RanWith = ran.Words;
     foreach (var i in ran.Sent) { view.Sent.Add(i.Guidance); }
     foreach (var i in ran.NotYet) { view.Since.Add(i.Guidance); }
@@ -175,7 +175,7 @@ public class WorkInspection {
         // The first line of this piece holds what it was given, as the model was shown it.
         if (line.Kind == TraceKind.Started && line.Task == t!.Id) { view.Brief = InspectorWords.Readable(line.Payload); }
         if (line.Kind == TraceKind.ModelCall) { step.Content = InspectorWords.Said(line.Payload!); }
-        else if (line.Kind == TraceKind.ToolCall && owner != null) { step.Given = ArgumentsAsRead(owner!.Agent, owner!.Skill, line.Tool, line.Payload!); }
+        else if (line.Kind == TraceKind.ToolCall && owner != null) { step.Given = ShownCall.ArgumentsAsRead(owner!.Agent, owner!.Skill, line.Tool, line.Payload!); }
         else { step.Content = InspectorWords.Readable(line.Payload); }
       }
       if (index + 1 < lines.Count) {

@@ -46,7 +46,7 @@ public static class InspectorWords {
     var kind = scope.Substring(0, colon);
     var subject = scope.Substring(colon + 1);
     var isId = Guid.TryParse(subject, out var id);
-    return isId ? "its " + Words(kind) : Words(kind) + " " + subject;
+    return isId ? "its " + Skills.Words(kind) : Skills.Words(kind) + " " + subject;
   }
 
   internal static string Capital(string text) { return text == "" ? "" : char.ToUpper(text[0]).ToString() + text.Substring(1); }

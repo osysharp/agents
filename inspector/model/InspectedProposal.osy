@@ -9,7 +9,7 @@ public class InspectedProposal {
   /// What it wanted to do — "Clear the supplier to trade" — and what that does.
   public string Label = "";
   public string Does = "";
-  /// What would run, as whoever decided it read it (`ShownProposal`).
+  /// What would run, as whoever decided it read it (`AgentProposal.Shown`).
   public ShownCall Call = new ShownCall();
   /// Why, in the agent's words, and what it had looked at first.
   public string Why = "";
@@ -28,7 +28,7 @@ public class InspectedProposal {
       Id = p.Id, Label = p.Label, Does = p.Does, Why = p.Why, Status = p.Status, Reason = p.Reason, InstructionSet = p.InstructionSet,
       PutTo = p.DecideQueue != "" ? "the " + p.DecideQueue + " queue" : p.DecideBy == null ? "" : InspectorWords.Named(p.DecideBy),
     };
-    view.Call = ShownProposal(p);
+    view.Call = p.Shown();
     try { view.Evidence = JsonSerializer.Deserialize<List<ProposalEvidence>>(p.EvidenceJson); } catch (Exception e) { }
     var who = p.DecidedBy == null ? "" : InspectorWords.Named(p.DecidedBy);
     var after = p.DecidedAt == null ? "" : " after " + InspectorWords.Lasting(p.DecidedAt! - p.At);

@@ -50,13 +50,13 @@ Guid TheBulletinOfTheNinth() {
   }
   TestClock.Advance(TimeSpan.FromHours(2));
   runas (Ilse) {
-    AnswerAgentQuestion(QuestionsForMe().Single(), "Yes, since five this morning.");
+    AgentHelp.QuestionsForMe().Single().Reply("Yes, since five this morning.");
     GoOn(task);
     Assert.Equal(AgentTaskStatus.Waiting, AgentTask.Single().Status);
   }
   TestClock.Advance(TimeSpan.FromMinutes(30));
   runas (Ilse) {
-    RejectAgentProposal(ProposalsForMe().Single(), "The harbour master posts warnings himself.");
+    AgentProposal.ForMe().Single().Reject("The harbour master posts warnings himself.");
     GoOn(task);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single().Status);
   }
