@@ -102,7 +102,7 @@ void the_head_of_collections_runs_the_agents_for_a_morning() {
   runas (Maeve) {
     Assert.False(AgentSeat.Single(s => s.Agent == TheTranscriber).Paused);
     Assert.True(AgentSeat.Single(s => s.Agent == TheDescriber).Paused);
-    Assert.Equal(2, SeatChangesOf(TheTranscriber).Count);
+    Assert.Equal(2, AgentSeatChange.ChangesOf(TheTranscriber).Count);
   }
 
   // 4. The work: all of it, then only what waits.

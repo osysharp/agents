@@ -142,7 +142,7 @@ Morning AMorningAtTheArchive() {
     morning.Described = Describe(ReelNumbered("0398")).Task;
     morning.OutOfMoney = Describe(ReelNumbered("0401")).Task;
     morning.Cards = CopyCards(ReelNumbered("0377")).Task;
-    CorrectAgentWork(AgentTask.Single(t => t.Id == morning.Cards), new Correction {
+    AgentCorrection.Correct(AgentTask.Single(t => t.Id == morning.Cards), new Correction {
       Wrong = "It wrote the cards in capitals, as they are on the film.", Right = "Sentence case, as the catalogue prints them.",
       Because = "The catalogue is read aloud at screenings.",
     });

@@ -321,8 +321,8 @@ public AgentProfile AgentProfileOf(string agent) {
   // floor is lowered.
   profile.StandingRules = AgentStandingRule.Count(r => r.Agent == agent && r.RevokedAt == null && !held.Contains(r.Action));
 
-  profile.InstructionSet = InstructionSetOf(agent);
-  foreach (var i in InstructionsOfAgent(agent)) {
+  profile.InstructionSet = AgentInstructionSet.NumberOf(agent);
+  foreach (var i in AgentInstruction.OfAgent(agent)) {
     if (i.State == InstructionState.Active) { profile.ActiveInstructions = profile.ActiveInstructions + 1; }
     if (i.State == InstructionState.Proposed) { profile.ProposedInstructions = profile.ProposedInstructions + 1; }
   }
