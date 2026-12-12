@@ -56,12 +56,12 @@ public class InstructionCard {
       Erased = i.ErasedAt != null, CountsAllWork = allWork,
     };
     if (counts) {
-      var effect = EffectOf(i);
+      var effect = i.EffectOf();
       card.WorkSince = effect.WorkSince;
       card.CorrectedSince = effect.CorrectedSince;
       card.NotFollowed = effect.NotFollowed;
     }
-    foreach (var c in SourcesOf(i)) { card.Sources.Add(CorrectionCard.OfCorrection(c)); }
+    foreach (var c in i.SourcesOf()) { card.Sources.Add(CorrectionCard.OfCorrection(c)); }
     return card;
   }
 }

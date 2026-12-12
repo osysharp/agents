@@ -17,20 +17,20 @@ public class CorrectionForm {
   public bool OnlyForMe = false;
 
   /// ⭐ SEND A CORRECTION from the screen — and, when the person asked, propose an instruction from it in the same
-  /// unit of work. The correction is `CorrectAgentWork`'s and the proposal `ProposeAgentInstruction`'s: who may is
+  /// unit of work. The correction is `AgentCorrection.Correct`'s and the proposal `AgentInstruction.Propose`'s: who may is
   /// theirs to say.
   [Server, Authorize(IsAuthenticated)]
   public static CorrectionSent Send(Guid task, CorrectionForm form) {
     var t = AgentTask.FirstOrDefault(x => x.Id == task);
     if (t == null) { throw new AgentRefused("This piece of work is not yours to correct."); }
     var name = Agents.ShortName(t!.Agent);
-    var correction = CorrectAgentWork(t!, new Correction {
+    var correction = AgentCorrection.Correct(t!, new Correction {
       Wrong = form.Wrong, Right = form.Right, Because = form.Because, Severity = form.Severity, Step = form.Step, Proposal = form.Proposal,
     });
     var sent = new CorrectionSent { Correction = correction.Id, Said = "Corrected. " + name + " does nothing differently yet." };
     if (!form.Propose) { return sent; }
     var me = Session.CurrentUser;
-    var instruction = ProposeAgentInstruction(new InstructionDraft {
+    var instruction = AgentInstruction.Propose(new InstructionDraft {
       Agent = t!.Agent, Skill = t!.Skill, For = form.OnlyForMe && me != null ? me!.Id : null,
       Guidance = form.Guidance.Trim() == "" ? form.Right : form.Guidance, Why = form.Because, From = [correction.Id],
     });

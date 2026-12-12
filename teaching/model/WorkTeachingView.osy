@@ -37,7 +37,7 @@ public class WorkTeachingView {
     view.MayCorrect = me != null
       && ((t!.Requester != null && t!.Requester!.Id == me!.Id) || (t!.StartedBy != null && t!.StartedBy!.Id == me!.Id)
           || Security.Authorize(me, SupervisesAgents) || Security.Authorize(me, TeachesAgents));
-    var ran = InstructionsOf(t!);
+    var ran = AgentTask.InstructionsOf(t!);
     view.RanWith = ran.Words;
     foreach (var i in ran.Sent) { view.Sent.Add(InstructionCard.OfInstruction(i, false, false)); }
     foreach (var i in ran.NotYet) { view.NotYet.Add(InstructionCard.OfInstruction(i, false, false)); }
@@ -45,7 +45,7 @@ public class WorkTeachingView {
       if (line.Task != t!.Id) { continue; }
       view.Steps.Add(new WorkStep { Seq = line.Seq, Kind = line.Kind.Label, Said = line.Summary });
     }
-    foreach (var c in CorrectionsOf(t!)) { view.Corrections.Add(CorrectionCard.OfCorrection(c)); }
+    foreach (var c in AgentTask.CorrectionsOf(t!)) { view.Corrections.Add(CorrectionCard.OfCorrection(c)); }
     return view;
   }
 

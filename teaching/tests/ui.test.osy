@@ -249,7 +249,7 @@ void the_registrar_proposes_edits_rejects_and_retires() {
   runas (Marek) {
     Assert.Equal(1, AgentInstruction.Count(i => i.State == InstructionState.Rejected));
     Assert.Equal(1, AgentInstruction.Count(i => i.State == InstructionState.Retired));
-    Assert.Equal(2, InstructionSetOf(TheCaptioner));
+    Assert.Equal(2, AgentInstructionSet.NumberOf(TheCaptioner));
   }
 }
 
