@@ -1,0 +1,14 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One skill an agent holds.
+public class SkillWords {
+  public string Skill = "";
+  public string Label = "";
+  public string Description = "";
+  public string Version = "";
+  /// What one piece of it may spend, when the skill says. "": the agent's, or the app's.
+  public string Budget = "";
+  public int Tools = 0;
+}

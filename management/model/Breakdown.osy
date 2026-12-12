@@ -1,0 +1,27 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One breakdown: a line a key, the largest first, each with a bar for its share of the largest.
+[Composable]
+internal component Breakdown(string title, List<SpendLine> lines, string at) {
+  render {
+    Stack(gap: 3, w: "100%", maxW: "38rem", label: title) {
+      Text(title, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+      Stack(gap: 3) {
+        foreach (var l in lines) {
+          Stack(gap: 1, label: title + ": " + l.Label) {
+            Row(gap: 3, align: Align.Baseline, justify: Justify.Between) {
+              if (l.Agent != "") { TextLink(l.Label, to: ManagementLinks.ToAgent(at, l.Agent)); }
+              if (l.Agent == "") { Text(l.Label, fontSize: FontSize.Body, minW: "0"); }
+              Text(l.Spent, fontSize: FontSize.Body, fontWeight: FontWeight.Medium, shrink: 0);
+            }
+            ProgressBar(percent: l.Share, tone: Tone.Primary, label: l.Label + " share");
+            Text(l.Pieces == 1 ? "1 piece of work" : l.Pieces.ToString() + " pieces of work", fontSize: FontSize.Caption, color: Colors.TextMuted);
+          }
+        }
+      }
+    }
+  }
+}

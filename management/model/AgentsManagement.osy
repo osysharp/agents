@@ -1,0 +1,44 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents.Teaching;
+using Osysharp.Ui;
+
+// The whole of it under one path: the strip that moves between the screens, and whichever screen the path names.
+
+/// ⭐ EVERY MANAGEMENT SCREEN, UNDER ONE PATH. Mount it on three routes and the app has all of it:
+///
+///     [Route("/agents")]                [Authorize(UsesAgents)] component Agents() { render { AgentsManagement(); } }
+///     [Route("/agents/{section}")]      [Authorize(UsesAgents)] component AgentsSection(string section) { render { AgentsManagement(section); } }
+///     [Route("/agents/{section}/{id}")] [Authorize(UsesAgents)] component AgentsItem(string section, string id) { render { AgentsManagement(section, id); } }
+///
+/// `at` is where it is mounted, when that is not "/agents". `request` says where a request's own page is — the
+/// inbox item — so everything that waits on a person is a press away from the person's answer.
+///
+/// In a test: `Ui.Visit("/agents")`, `Ui.Click("Work", within: "Agent management")`, `Ui.Visit("/agents/agent/" + name)`.
+[Composable]
+public component AgentsManagement(string section = "", string id = "", string at = "/agents", Func<Guid, string>? request = null) {
+  render {
+    Stack(gap: 6, px: 5, py: 6, w: "100%", maxW: "1040px", label: "Agent management") {
+      ManagementStrip(section, at);
+      if (section == "") { AgentRoster(at); }
+      if (section == "agent") { AgentProfilePage(id, at, request); }
+      if (section == "instructions") {
+        Stack(gap: 5, label: "What it is told") {
+          Row { AgentLink(id, at); }
+          AgentInstructions(id);
+        }
+      }
+      if (section == "work" && id == "") { AgentWorkList(at); }
+      if (section == "workof") { AgentWorkList(at, agent: id); }
+      if (section == "work" && id != "") { AgentWorkDetail(Guid.Parse(id), at, request); }
+      if (section == "waiting") { PeopleAgentsWaitOn(at, request); }
+      if (section == "autonomy") { AgentStandingRules(at); }
+      if (section == "spending") { AgentSpending(at); }
+      if (section == "roles") { AgentRoles(at); }
+      if (section != "" && section != "agent" && section != "instructions" && section != "work" && section != "workof"
+          && section != "waiting" && section != "autonomy" && section != "spending" && section != "roles") {
+        EmptyState("There is no such page", body: "Choose one of the screens above.");
+      }
+    }
+  }
+}

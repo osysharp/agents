@@ -1,0 +1,80 @@
+namespace Osysharp.Agents.Management;
+
+// What the Autonomy screen reads and sends: every standing rule — "from now on, alone" — with who gave it and how
+// often it has been used; what a rule could still change; and taking one back, or giving one.
+
+/// Everything the Autonomy screen shows.
+public class RulesBoard {
+  public List<RuleLine> Standing = [];
+  public List<RuleLine> TakenBack = [];
+  public List<WidenLine> CouldWiden = [];
+  /// How many tools the agents' declarations say are proposed every time, or never run — which no rule changes.
+  public int Fixed = 0;
+  /// How many tools the organization's floor holds to a person's decision, or never lets run — which no rule changes.
+  public int HeldByOrganization = 0;
+  /// Whoever is looking may say "from now on, alone" for their own work; and for the work an agent does for anybody.
+  public bool MayWiden = false;
+  public bool MayWidenForAll = false;
+
+  internal static string ToolLabel(string action) {
+    var tool = Actions.Find(action);
+    return tool == null ? ManagementWords.InWords(action) : tool!.Label;
+  }
+
+  /// ⭐ EVERY STANDING RULE, as whoever is looking may read it — and what a rule could still change.
+  [Server, Authorize(IsAuthenticated)]
+  public static RulesBoard Read() {
+    var me = Session.CurrentUser;
+    var supervises = Security.Authorize(me, SupervisesAgents);
+    var board = new RulesBoard { MayWiden = Security.Authorize(me, WidensAgentAutonomy) };
+    board.MayWidenForAll = board.MayWiden && supervises;
+    var rules = AgentStandingRule.OrderByDescending(r => r.At).Take(300).Include(r => r.For).Include(r => r.GrantedBy).Include(r => r.RevokedBy).ToList();
+    // The tools the organization's floor holds, by agent: a rule for one of them is not read while the floor stands.
+    var catalog = Skills.Catalog();
+    List<string> held = [];
+    foreach (var s in catalog) {
+      foreach (var t in s.Tools) { if (t.SetByOrganization) { held.Add(s.Agent + "|" + t.Action); } }
+    }
+    foreach (var r in rules) {
+      var line = RuleLine.Describe(r, me, supervises);
+      line.HeldByOrganization = held.Contains(r.Agent + "|" + r.Action);
+      if (r.RevokedAt == null) { board.Standing.Add(line); } else { board.TakenBack.Add(line); }
+    }
+    foreach (var s in catalog) {
+      foreach (var t in s.Tools) {
+        if (t.SetByOrganization) { board.HeldByOrganization = board.HeldByOrganization + 1; continue; }
+        if (t.Leave == Leave.ProposeEveryTime || t.Leave == Leave.Never) { board.Fixed = board.Fixed + 1; }
+        if (t.Leave != Leave.Propose) { continue; }
+        var line = new WidenLine {
+          Agent = s.Agent, AgentName = Agents.ShortName(s.Agent), Action = t.Action, Tool = t.Label, Does = ManagementWords.ToolDoes(t), Skill = s.Skill, SkillWords = s.Label,
+        };
+        foreach (var r in rules) {
+          if (r.RevokedAt != null || r.Agent != s.Agent || r.Action != t.Action || (r.Skill != "" && r.Skill != s.Skill)) { continue; }
+          if (r.For == null) { line.CoveredForAll = true; }
+          else if (me != null && r.For!.Id == me!.Id) { line.CoveredForMe = true; }
+        }
+        board.CouldWiden.Add(line);
+      }
+    }
+    return board;
+  }
+
+  /// Take a standing rule back from the screen, with the reason. `AgentStandingRule.Revoke` says who may.
+  [Server, Authorize(IsAuthenticated)]
+  public static void TakeBack(Guid rule, string why) {
+    if (why.Trim() == "") { throw new ValidationException("Say why it is taken back: it is kept with the rule."); }
+    var row = AgentStandingRule.FirstOrDefault(r => r.Id == rule);
+    if (row == null) { throw new AgentRefused("That rule is not yours to see."); }
+    row!.Revoke(why.Trim());
+  }
+
+  /// Say "from now on, alone" from the screen: for the work the agent does for whoever says it, or — `forEverybody` —
+  /// for anybody. `AgentStandingRule.AllowAlone` says who may, and refuses what an agent's declaration or the
+  /// organization's floor fixes.
+  [Server, Authorize(IsAuthenticated)]
+  public static void AllowAlone(string agent, string action, string skill, bool forEverybody) {
+    var tool = Actions.Find(action);
+    if (tool == null) { throw new AgentRefused($"There is no action {ManagementWords.InWords(action)} any more."); }
+    AgentStandingRule.AllowAlone(agent, tool!, skill, forEverybody);
+  }
+}

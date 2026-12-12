@@ -1,0 +1,24 @@
+// Where each management screen lives.
+namespace Osysharp.Agents.Management;
+
+/// Where each screen lives. `at` is where the app mounted the screens — "/agents". Each screen is `at` and a word; an
+/// agent or a piece of work is that and its name or id.
+public static class ManagementLinks {
+  internal static string ToRoster(string at) { return at; }
+
+  internal static string ToAgent(string at, string agent) { return at + "/agent/" + agent; }
+
+  internal static string ToWorkList(string at) { return at + "/work"; }
+
+  internal static string ToWork(string at, Guid task) { return at + "/work/" + task.ToString(); }
+
+  internal static string ToWaiting(string at) { return at + "/waiting"; }
+
+  internal static string ToRules(string at) { return at + "/autonomy"; }
+
+  internal static string ToSpending(string at) { return at + "/spending"; }
+
+  internal static string ToRoles(string at) { return at + "/roles"; }
+
+  internal static string ToInstructions(string at, string agent) { return at + "/instructions/" + agent; }
+}

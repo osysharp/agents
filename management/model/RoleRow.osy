@@ -1,0 +1,40 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Ui;
+
+/// One policy on the Roles screen: its name, the kit that declares it, what it admits somebody to, who it admits
+/// until the app says otherwise, and whether it admits whoever is looking.
+[Composable]
+public component RoleRow(string policy, string kit, string admits, string untilSaid, bool you, bool mayAskWho = false) {
+  List<string> who = [];
+  bool asked = false;
+  string refused = "";
+  action AskWho() {
+    refused = "";
+    try { who = RolesBoard.PeopleAdmittedTo(policy); asked = true; } catch (Exception ex) { refused = ex.Message; }
+  }
+  action Hide() { asked = false; }
+  render {
+    Stack(gap: 1, px: 4, py: 3, borderTW: 1, border: Colors.Border, label: "Role " + policy) {
+      Row(gap: 3, align: Align.Start, justify: Justify.Between, wrap: Wrapping.Wrap) {
+        Stack(gap: 1, grow: 1, minW: "min(100%, 18rem)") {
+          Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+            Text(policy, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
+            Text(kit, fontSize: FontSize.Caption, color: Colors.TextMuted);
+          }
+          Text(admits, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.45", maxW: "62ch");
+          Text("Until the app says otherwise: " + ManagementWords.LowerFirstWord(untilSaid) + ".", fontSize: FontSize.Caption, color: Colors.TextMuted);
+        }
+        Stack(gap: 1, align: Align.End, shrink: 0) {
+          Badge(you ? "You may" : "Not you", tone: you ? Tone.Success : Tone.Default);
+          if (mayAskWho && !asked) { Button("Who?", onPress: AskWho, tone: Tone.Ghost, size: Size.Sm); }
+          if (asked) { Button("Hide", onPress: Hide, tone: Tone.Ghost, size: Size.Sm); }
+        }
+      }
+      if (refused != "") { Alert(refused, tone: Tone.Danger); }
+      if (asked) {
+        Text(who.Count == 0 ? "It admits nobody." : "It admits " + string.Join(", ", who) + ".", fontSize: FontSize.Label, lineHeight: "1.5", maxW: "66ch", label: "Who " + policy + " admits");
+      }
+    }
+  }
+}

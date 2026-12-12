@@ -1,0 +1,14 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Ui;
+
+/// A screen while it loads: its heading's line, then lines in the shape of a list.
+[Composable]
+internal component ListSkeleton(string label) {
+  render {
+    Stack(gap: 5, label: label) {
+      Skeleton(SkeletonShape.HalfLine);
+      Stack(gap: 3) { Skeleton(SkeletonShape.Block); Skeleton(SkeletonShape.Block); Skeleton(SkeletonShape.Block); }
+    }
+  }
+}

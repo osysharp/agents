@@ -1,0 +1,14 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One line of a breakdown.
+public class SpendLine {
+  public string Label = "";
+  /// For an agent: its class's full name, so the line opens its page.
+  public string Agent = "";
+  public int Pieces = 0;
+  public string Spent = "";
+  /// Its share of the largest line of its breakdown, for a bar: 0 to 100.
+  public int Share = 0;
+}

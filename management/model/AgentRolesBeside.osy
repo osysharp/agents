@@ -1,0 +1,9 @@
+namespace Osysharp.Agents.Management;
+
+/// ⭐ MORE ROLES, FROM THE KITS BESIDE — a kit or an app that has a policy about agents of its own adds its line to
+/// the Roles screen: `[Contribution("Process roles")] component ProcessRoles() : AgentRolesBeside { live var follows =
+/// FollowsProcesses; render { RoleRow("FollowsProcesses", "Osysharp.Processes", "Open the list of process runs, and a
+/// run.", "Nobody", follows); } }`.
+/// need: add a role to the agents' roles screen, list my kit's policy beside the agents' policies
+/// e.g. `AgentRolesBeside();`
+[Slot] public abstract component AgentRolesBeside();

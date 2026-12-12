@@ -1,0 +1,9 @@
+namespace Osysharp.Agents.Management;
+
+/// A sum of receipts under one key.
+class SpendSum {
+  public string Key = "";
+  public Guid? Person;
+  public int Pieces = 0;
+  public long Micros = 0;
+}

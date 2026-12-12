@@ -11,7 +11,7 @@ app FilmArchive {
   use Osysharp.Agents.Teaching@3;
   use Osysharp.Agents.Inspector@5;
   use Osysharp.Agents.HumanRequests@5;
-  use Osysharp.Agents.Management@3;
+  use Osysharp.Agents.Management@4;
   use Osysharp.HumanRequests@2;
   use Osysharp.WorkQueues@2;
   use Osysharp.Llm@4;

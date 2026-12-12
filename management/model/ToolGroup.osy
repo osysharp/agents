@@ -1,0 +1,24 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One group of an agent's tools, under what its declaration says of them.
+[Composable]
+internal component ToolGroup(string title, string means, List<ToolWords> tools) {
+  render {
+    if (tools.Count > 0) {
+      Stack(gap: 1, label: title) {
+        Text(title, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
+        Text(means, fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.45", maxW: "66ch");
+        Stack(gap: 1, pt: 1) {
+          foreach (var t in tools) {
+            Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+              Text(t.Label, fontSize: FontSize.Body);
+              Text(t.Does + (t.Skill == "" ? "" : ", in " + t.Skill.ToLower()) + (t.PutTo == "" ? "" : " · put to " + t.PutTo), fontSize: FontSize.Caption, color: Colors.TextMuted);
+            }
+          }
+        }
+      }
+    }
+  }
+}

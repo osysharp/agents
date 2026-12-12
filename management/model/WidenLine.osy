@@ -1,0 +1,17 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One tool an agent proposes first — what a standing rule could let it run alone.
+public class WidenLine {
+  public string Agent = "";
+  public string AgentName = "";
+  public string Action = "";
+  public string Tool = "";
+  public string Does = "";
+  public string Skill = "";
+  public string SkillWords = "";
+  /// A rule already covers it for whoever is looking, or for everybody.
+  public bool CoveredForMe = false;
+  public bool CoveredForAll = false;
+}

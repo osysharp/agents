@@ -4,8 +4,8 @@ The place a person runs an app's AI agents from: every agent, all their work, ev
 standing rules that let them do more alone, what they cost, and who may do what.
 
 ```osy
-use Osysharp.Agents@2;
-use Osysharp.Agents.Management@3;
+use Osysharp.Agents@5;
+use Osysharp.Agents.Management@4;
 
 // Three routes, and all of it is there. A request opens in the inbox.
 [Route("/agents")]                [Authorize(UsesAgents)] component Agents()                              { render { AgentsManagement(request: r => "/inbox/open/i/" + r); } }
@@ -14,6 +14,15 @@ use Osysharp.Agents.Management@3;
 ```
 
 ![The roster: five agents, each with who answers for it, where it stands, what it has under way and what it has spent](docs/roster-wide-light.png)
+
+Each screen reads one board, as whoever is looking may read it, so a page of your own or a test reads the same:
+
+```osy
+var roster = Roster.Read();                                 // every agent: where it stands, what it has spent
+var work = WorkBoard.Read(new WorkFilter { Status = "waiting" });
+var spent = SpendingBoard.Read("today");
+var said = ManagementWords.Amount(5200);                    // millionths of a dollar, as the screens say a sum: "$0.0052"
+```
 
 ## Use case
 
@@ -56,8 +65,8 @@ do something about it. That is a supervisor's work, and it needs a place.
 | `AgentStandingRules(at)` | Standing rules, Take back, and what a rule could still change. |
 | `AgentSpending(at)` | What was spent, against each limit. |
 | `AgentRoles(at)` | Who may do what. Another kit adds its own policy through the `AgentRolesBeside` slot. |
-| `RosterOf()` · `AgentProfileOf(agent)` · `WorkBoardOf(filter)` · `WorkControlsOf(task)` · `WaitingBoardOf()` · `RulesBoardOf()` · `SpendingBoardOf(period)` · `RolesBoardOf()` | What the screens read, for a screen of your own or a test that asserts figures. |
-| `HandWorkToPerson(task, person, note)` | Hand a piece of work to a person: the agent is called off where it stands and the person is asked to take it from here. |
+| `Roster.Read()` · `AgentProfile.Read(agent)` · `WorkBoard.Read(filter)` · `WorkControls.Read(task)` · `WaitingBoard.Read()` · `RulesBoard.Read()` · `SpendingBoard.Read(period)` · `RolesBoard.Read()` | What the screens read, for a screen of your own or a test that asserts figures. |
+| `WorkControls.HandToPerson(task, person, note)` | Hand a piece of work to a person: the agent is called off where it stands and the person is asked to take it from here. |
 
 ![The work, narrowed: where it stands, which agent, when it started, who it is for and what it was charged to](docs/work-wide-light.png)
 
@@ -111,8 +120,8 @@ osy test kits/agents-management/tests --pixels   # the same in a real browser, p
 
 ## Source and package
 
-- Package: `Osysharp.Agents.Management` — `use Osysharp.Agents.Management@3;`
-- Source: [`kits/agents-management`](.) — `model/Agents.osy`, `Work.osy`, `Controls.osy`, `Waiting.osy`,
+- Package: `Osysharp.Agents.Management` — `use Osysharp.Agents.Management@4;`
+- Source: [`kits/agents-management`](.) — `model/AgentCount.osy`, `model/RosterLine.osy`, `model/Roster.osy`, `model/ToolWords.osy`, `model/SkillWords.osy`, `model/HandsOnWords.osy`, `model/SeatLine.osy`, `model/PersonChoice.osy`, `model/AgentProfile.osy`, `model/AgentControls.osy`, `Work.osy`, `Controls.osy`, `Waiting.osy`,
   `Autonomy.osy`, `Spending.osy`, `Roles.osy` (what the screens read and send), `model/ui/Shell.osy`
   (`AgentsManagement`), `ui/Agents.osy`, `ui/Work.osy`, `ui/Screens.osy`
 - Uses [`Osysharp.Agents`](../agents), [`Osysharp.Agents.Inspector`](../agents-inspector) (one piece of work),
@@ -160,10 +169,10 @@ void a_proposal_its_skill_sends_to_a_queue_is_shown_where_it_went() {
   }
   runas (Maeve) {
     // The agent's page: the tool it proposes, and where what it proposes is put.
-    var profile = AgentProfileOf(TheChecker)!;
+    var profile = AgentProfile.Read(TheChecker)!;
     Assert.Equal(["Quarantine the reel → the Conservation queue"], profile.Proposes.Select(t => t.Label + " → " + t.PutTo).ToList());
     // Who is waited on: the queue, by its name — as a line and as the one "person" counted.
-    var board = WaitingBoardOf();
+    var board = WaitingBoard.Read();
     Assert.Equal(["Condition checker proposes: Quarantine the reel → the Conservation queue"], board.Lines.Select(l => l.Title + " → " + l.Who).ToList());
     Assert.Equal(["the Conservation queue: 1"], board.People.Select(p => p.Name + ": " + p.Count.ToString()).ToList());
     // The piece of work's own page.
@@ -193,12 +202,12 @@ void who_holds_a_role_is_told_only_to_those_in_charge() {
   runas (Priya) {
     var refused = Assert.Throws<AgentRefused>(() => WhoHolds("AuditsAgents"));
     Assert.Equal("Who holds a role is told to whoever supervises or audits the agents.", refused.Message);
-    Assert.False(RolesBoardOf().MayAskWho);
+    Assert.False(RolesBoard.Read().MayAskWho);
   }
   runas (Desmond) { Assert.Throws<AgentRefused>(() => WhoHolds("SupervisesAgents")); }
   runas (Calla) { Assert.Throws<AgentRefused>(() => WhoHolds("TeachesAgents")); }
   runas (Maeve) {
-    Assert.True(RolesBoardOf().MayAskWho);
+    Assert.True(RolesBoard.Read().MayAskWho);
     Assert.Equal(["Maeve Okonkwo"], WhoHolds("SupervisesAgents"));
     Assert.Equal(["Maeve Okonkwo"], WhoHolds("PausesAgents"));
     Assert.Equal(["Calla Whitlock"], WhoHolds("TeachesAgents"));
@@ -211,7 +220,7 @@ void who_holds_a_role_is_told_only_to_those_in_charge() {
   runas (Ingrid) { Assert.Equal(["Desmond Achebe", "Ingrid Solberg", "Maeve Okonkwo"], WhoHolds("ReadsAllAgentWork")); }
   // What the table says of each person is what the policies say.
   runas (Calla) {
-    var mine = RolesBoardOf();
+    var mine = RolesBoard.Read();
     Assert.True(mine.InCharge.Single(r => r.Policy == "TeachesAgents").You);
     Assert.False(mine.InCharge.Single(r => r.Policy == "SupervisesAgents").You);
     Assert.False(mine.InCharge.Single(r => r.Policy == "PausesAgents").You);

@@ -1,0 +1,191 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Agents.HumanRequests;
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+/// Everything an agent's own page shows.
+public class AgentProfile {
+  public string Agent = "";
+  public string Name = "";
+  /// False: the class is not one of the app's agents — the page says so, and shows nothing else.
+  public bool Listed = false;
+  public string Purpose = "";
+  /// The account it acts as — its own, which the platform keeps for its class.
+  public string ActsAs = "";
+  public string ActsAsEmail = "";
+  public string Sponsor = "";
+  public Guid? SponsorId;
+  public bool Paused = false;
+  public string PausedWhy = "";
+  public string State = "";
+
+  /// What it may do with its tools, by what its declaration says: alone, proposed to a person first, proposed every
+  /// time, never. And how many standing rules people have given it that apply now — not one for a tool your
+  /// organization's floor holds.
+  public List<ToolWords> Alone = [];
+  public List<ToolWords> Proposes = [];
+  public List<ToolWords> ProposesEveryTime = [];
+  public List<ToolWords> Never = [];
+  public int StandingRules = 0;
+  public List<SkillWords> Skills = [];
+  public List<HandsOnWords> HandsOn = [];
+  public int HandsOnDepth = 0;
+  /// Who it turns to: a model it consults, and whether it may ask a person.
+  public string Consults = "";
+  public bool AsksPeople = false;
+
+  /// What it is told: its instruction set — 0 before anybody taught it anything — how many instructions are active,
+  /// and how many wait to be read.
+  public int InstructionSet = 0;
+  public int ActiveInstructions = 0;
+  public int ProposedInstructions = 0;
+
+  /// What it may spend, and what it has: one piece of work, a day (with the meter's count against it), and what the
+  /// work it started today and this month has spent.
+  public string PerTask = "";
+  public string DailyLimit = "";
+  public string AgainstLimit = "";
+  public int LimitPercent = 0;
+  public bool AtLimit = false;
+  public string Today = "";
+  public string Month = "";
+
+  public int Working = 0;
+  public int Waiting = 0;
+  public int Work30 = 0;
+  public int Corrections30 = 0;
+  public List<WorkLine> Recent = [];
+  /// The open requests behind its waiting work — its own, and those of the work it handed on.
+  public List<Guid> WaitsOn = [];
+  public List<SeatLine> History = [];
+
+  /// What whoever is looking may do here.
+  public bool ReadsAll = false;
+  public bool MayPause = false;
+  public bool MaySponsor = false;
+  public bool MayStop = false;
+  /// Whether whoever is looking may run one of its skills from here — they give agents work.
+  public bool MayRun = false;
+  public List<PersonChoice> People = [];
+
+  /// The agent's declaration, by its class's full name. Null: not one of the app's agents.
+  internal static Osysharp.Agents.Agent? DeclarationOf(string agent) {
+    foreach (var a in App.Setting<AgentsSetup>().Agents) { if (a.GetType().FullName == agent) { return a; } }
+    return null;
+  }
+
+  /// ⭐ ONE AGENT, for its own page — as whoever is looking may read it.
+  [Server, Authorize(IsAuthenticated)]
+  public static AgentProfile Read(string agent) {
+    var me = Session.CurrentUser;
+    var profile = new AgentProfile { Agent = agent, Name = Agents.ShortName(agent) };
+    var declared = DeclarationOf(agent);
+    if (declared == null) { return profile; }
+    profile.Listed = true;
+    profile.Purpose = declared!.Purpose;
+    profile.ReadsAll = Security.Authorize(me, ReadsAllAgentWork);
+    profile.MayPause = Security.Authorize(me, PausesAgents);
+    profile.MaySponsor = Security.Authorize(me, SponsorsAgents);
+    profile.MayStop = Security.Authorize(me, SupervisesAgents);
+    profile.MayRun = Security.Authorize(me, UsesAgents);
+
+    var seat = AgentSeat.Where(s => s.Agent == agent).Include(s => s.Sponsor).FirstOrDefault();
+    profile.Sponsor = seat == null ? "" : ManagementWords.Named(seat!.Sponsor);
+    profile.SponsorId = seat == null || seat!.Sponsor == null ? null : seat!.Sponsor!.Id;
+    profile.Paused = seat != null && seat!.Paused;
+    profile.PausedWhy = seat == null ? "" : seat!.PausedWhy;
+
+    // What it may do, tool by tool — the catalogue's own answer, which is the declaration's.
+    var skills = Osysharp.Agents.Skills.Of(agent);
+    // The tools the organization's floor holds: a standing rule for one of them does not apply while it stands.
+    List<string> held = [];
+    foreach (var s in skills) {
+      profile.Skills.Add(new SkillWords { Skill = s.Skill, Label = s.Label, Description = s.Description, Version = s.Version, Tools = s.Tools.Count });
+      foreach (var t in s.Tools) {
+        var words = new ToolWords { Label = t.Label, Does = ManagementWords.ToolDoes(t), Skill = skills.Count > 1 ? s.Label : "",
+          PutTo = t.DecidedByQueue != "" ? "the " + t.DecidedByQueue + " queue" : t.DecidedByOnePerson ? "one person the skill names" : "" };
+        if (t.SetByOrganization && !held.Contains(t.Action)) { held.Add(t.Action); }
+        if (t.Leave == Leave.Alone) { profile.Alone.Add(words); }
+        else if (t.Leave == Leave.Propose) { profile.Proposes.Add(words); }
+        else if (t.Leave == Leave.ProposeEveryTime) { profile.ProposesEveryTime.Add(words); }
+        else { profile.Never.Add(words); }
+      }
+    }
+    var at = 0;
+    foreach (var s in declared!.Skills) {
+      if (at < profile.Skills.Count && s.Budget != null) { profile.Skills[at].Budget = ManagementWords.Amount((long)Math.Round(s.Budget!.Value * 1000000m)); }
+      at = at + 1;
+    }
+    foreach (var d in Delegations.Of(agent)) {
+      profile.HandsOn.Add(new HandsOnWords {
+        To = d.Helper ? "" : Agents.ShortName(d.To), ToAgent = d.Helper ? "" : d.To, Job = d.Label,
+        Share = d.Budget == null ? "" : ManagementWords.Amount((long)Math.Round(d.Budget!.Value * 1000000m)),
+      });
+    }
+    profile.HandsOnDepth = Delegations.DepthOf(agent);
+    profile.Consults = declared!.Consults;
+    profile.AsksPeople = declared!.People.MayChoose || declared!.People.WhenStuck;
+    // Only the rules that apply now: one for a tool the organization's floor holds is kept, and counts again once the
+    // floor is lowered.
+    profile.StandingRules = AgentStandingRule.Count(r => r.Agent == agent && r.RevokedAt == null && !held.Contains(r.Action));
+
+    profile.InstructionSet = AgentInstructionSet.NumberOf(agent);
+    foreach (var i in AgentInstruction.OfAgent(agent)) {
+      if (i.State == InstructionState.Active) { profile.ActiveInstructions = profile.ActiveInstructions + 1; }
+      if (i.State == InstructionState.Proposed) { profile.ProposedInstructions = profile.ProposedInstructions + 1; }
+    }
+
+    var now = DateTime.UtcNow;
+    var today = ManagementPeriods.DayStart(now);
+    var month = ManagementPeriods.MonthStart(now);
+    var thirty = now.AddDays(-30);
+    var perTask = declared!.Limits.PerTask ?? App.Setting<AgentsSetup>().TaskBudget;
+    profile.PerTask = ManagementWords.Amount((long)Math.Round(perTask * 1000000m));
+    var daily = declared!.Limits.Daily;
+    if (daily != null) {
+      var limit = (long)Math.Round(daily!.Value * 1000000m);
+      var against = (long)Math.Round(SpentAgainst("agent:" + agent, LlmBudgetWindow.Day) * 1000000m);
+      profile.DailyLimit = ManagementWords.Amount(limit);
+      profile.AgainstLimit = ManagementWords.Amount(against);
+      profile.LimitPercent = limit == 0 ? 100 : (int)Math.Min(100, against * 100 / limit);
+      profile.AtLimit = against >= limit;
+    }
+    profile.Today = ManagementWords.Amount(AgentTask.Where(t => t.Agent == agent && t.StartedAt >= today).Sum(t => t.SpentMicros));
+    profile.Month = ManagementWords.Amount(AgentTask.Where(t => t.Agent == agent && t.StartedAt >= month).Sum(t => t.SpentMicros));
+    profile.Working = AgentTask.Count(t => t.Agent == agent && t.Status == AgentTaskStatus.Working);
+    profile.Waiting = AgentTask.Count(t => t.Agent == agent && t.Status == AgentTaskStatus.Waiting);
+    profile.Work30 = AgentTask.Count(t => t.Agent == agent && t.StartedAt >= thirty);
+    profile.Corrections30 = AgentCorrection.Count(c => c.Agent == agent && c.At >= thirty && c.WithdrawnAt == null);
+    profile.State = Roster.StateOf(seat, profile.Working, profile.Waiting);
+
+    var recent = AgentTask.Where(t => t.Agent == agent).OrderByDescending(t => t.StartedAt).Take(8)
+      .Include(t => t.Requester).Include(t => t.Actor).ToList();
+    foreach (var t in recent) { profile.Recent.Add(WorkLine.Describe(t, me, now)); }
+    foreach (var waiting in AgentTask.Where(t => t.Agent == agent && t.Status == AgentTaskStatus.Waiting).OrderBy(t => t.StartedAt).Take(50).ToList()) {
+      foreach (var r in WorkTreeCard.RequestsBehind(waiting.Id)) { if (!profile.WaitsOn.Contains(r)) { profile.WaitsOn.Add(r); } }
+    }
+    // The account it acts as, from its class — whether or not it has worked yet.
+    var account = Actor.Of(declared!.GetType());
+    profile.ActsAs = ManagementWords.Named(account);
+    profile.ActsAsEmail = account.Email;
+
+    foreach (var c in AgentSeatChange.Where(x => x.Agent == agent).OrderByDescending(x => x.At).Take(20).Include(x => x.By).Include(x => x.Sponsor).ToList()) {
+      var who = c.By == null ? "The app" : ManagementWords.Named(c.By);
+      var did = c.What == AgentSeatChangeKind.Paused ? "paused it"
+              : c.What == AgentSeatChangeKind.Resumed ? "let it work again"
+              : "named " + (c.Sponsor == null ? "a sponsor" : ManagementWords.Named(c.Sponsor)) + " as the person who answers for it";
+      profile.History.Add(new SeatLine { Said = who + " " + did, When = ManagementWords.DatedWithTime(c.At), Why = c.Why });
+    }
+
+    if (profile.MaySponsor) {
+      // Whoever may be named: the people of the app, never an agent's own account.
+      foreach (var p in Principal.OrderBy(x => x.DisplayName).Take(200).ToList()) {
+        if (AgentControls.IsAnActor(p)) { continue; }
+        profile.People.Add(new PersonChoice { Id = p.Id, Name = ManagementWords.Named(p) });
+      }
+    }
+    return profile;
+  }
+}

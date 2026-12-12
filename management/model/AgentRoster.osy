@@ -1,0 +1,52 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+// The Agents screens: every agent of the app on one page, and one agent in full — with Pause, Resume, who answers
+// for it, and calling off its work.
+
+/// ⭐ EVERY AGENT OF THE APP: who answers for it, whether it is working, what it has under way, what it has spent
+/// against what it may, and how often people corrected it. Each opens its own page.
+///
+/// In a test: `Assert.Visible("Paused", within: "Agent Describer")`, `Ui.Click("Describer")`.
+[Composable]
+public component AgentRoster(string at = "/agents") {
+  Roster? roster = null;
+  bool loaded = false;
+  string problem = "";
+
+  action Load() {
+    try { roster = Roster.Read(); problem = ""; } catch (Exception ex) { problem = ex.Message; }
+    loaded = true;
+  }
+  on mount { Load(); }
+
+  render {
+    Stack(gap: 6, w: "100%", label: "Agents") {
+      if (!loaded) { ListSkeleton("Loading the agents"); }
+      if (loaded && roster == null) { Alert("The agents could not be shown: " + problem, tone: Tone.Danger); }
+      if (roster != null) {
+        Stack(gap: 2, label: "In all") {
+          Text(roster.Agents.Count == 1 ? "One agent" : roster.Agents.Count.ToString() + " agents", fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2");
+          Text(ManagementWords.WorkUnderWay(roster.Working, roster.Waiting) + " " + roster.Today + " spent on work started today, " + roster.Month + " this month.",
+               fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+          if (!roster.ReadsAll) { Text("The figures count the work you asked for.", fontSize: FontSize.Label, color: Colors.TextMuted); }
+        }
+        if (roster.Unsponsored > 0) {
+          Alert(roster.Unsponsored == 1 ? "One agent has nobody who answers for it, so it does not run. Open it to name somebody."
+                                        : roster.Unsponsored.ToString() + " agents have nobody who answers for them, so they do not run. Open each to name somebody.",
+                tone: Tone.Warning);
+        }
+        if (roster.Agents.Count == 0) {
+          EmptyState("This app has no agents", body: "An agent is a class the app lists where it is configured: app.Agents = new AgentsSetup { Agents = [ … ] }.");
+        }
+        if (roster.Agents.Count > 0) {
+          Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "Roster") {
+            foreach (var line in roster.Agents) { RosterRow(line, at, line.Agent == roster.Agents[0].Agent); }
+          }
+        }
+      }
+    }
+  }
+}

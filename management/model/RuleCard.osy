@@ -1,0 +1,53 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+[Composable]
+internal component RuleCard(RuleLine rule, string at, Action<string> changed) {
+  bool asking = false;
+  string why = "";
+  string refused = "";
+
+  action Ask() { asking = true; why = ""; refused = ""; }
+  action Back() { asking = false; refused = ""; }
+  action TakeBack() {
+    refused = "";
+    try { RulesBoard.TakeBack(rule.Id, why); asking = false; changed("Taken back. " + rule.AgentName + " proposes it again from its next step."); }
+    catch (Exception ex) { refused = ex.Message; }
+  }
+
+  render {
+    Stack(gap: 2, px: 5, py: 4, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "Rule: " + rule.AgentName + " " + rule.Tool) {
+      Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+        TextLink(rule.AgentName, to: ManagementLinks.ToAgent(at, rule.Agent));
+        Text("may " + ManagementWords.LowerFirstWord(rule.Tool) + " alone", fontSize: FontSize.Subhead, fontWeight: FontWeight.Medium, color: rule.TakenBack ? Colors.TextSecondary : Colors.OnSurface);
+      }
+      Text((rule.For == "" ? "For the work it does for anybody" : "For the work it does for " + rule.For) + (rule.Skill == "" ? "." : ", on " + rule.Skill.ToLower() + "."),
+           fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5");
+      Stack(gap: 1) {
+        Text("Given by " + rule.GivenBy + " on " + rule.When + (rule.FromProposal ? ", on a proposal." : "."), fontSize: FontSize.Label, color: Colors.TextMuted);
+        Text(rule.Used == 0 ? "It has not been used yet." : (rule.Used == 1 ? "Used once" : "Used " + rule.Used.ToString() + " times") + ", last on " + rule.LastUsed + ".",
+             fontSize: FontSize.Label, color: Colors.TextMuted, label: "How often");
+        if (rule.HeldByOrganization && !rule.TakenBack) {
+          Text("This rule does not apply while your organization's policy has a person decide on this every time. It applies again if the policy no longer requires that.",
+               fontSize: FontSize.Label, color: Colors.Warning.Text, lineHeight: "1.45", maxW: "66ch", label: "Held by your organization");
+        }
+        if (rule.TakenBack) {
+          Text("Taken back by " + rule.TakenBackBy + " on " + rule.TakenBackWhen + (rule.TakenBackWhy == "" ? "." : ": " + rule.TakenBackWhy), fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.45", maxW: "66ch");
+        }
+      }
+      if (rule.MayTakeBack && !asking) { Row { Button("Take back", onPress: Ask, size: Size.Sm); } }
+      if (asking) {
+        Stack(gap: 3, pt: 2, label: "Taking back") {
+          TextAreaField("Why is it taken back?", value: why, rows: 2, hint: "Kept with the rule.");
+          if (refused != "") { Alert(refused, tone: Tone.Danger); }
+          Row(gap: 2, justify: Justify.End) {
+            Button("Back", onPress: Back, tone: Tone.Ghost);
+            Button("Take it back", onPress: TakeBack, tone: Tone.Danger, disabled: why.Trim() == "");
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+namespace Osysharp.Agents.Management;
+
+
+/// One open request an agent waits on.
+public class WaitedLine {
+  public Guid Request;
+  /// What is asked — "ConditionChecker proposes: Quarantine the reel".
+  public string Title = "";
+  /// Of whom: the person it was put to, and who it went on to when it was late.
+  public string Who = "";
+  public string WentOnTo = "";
+  /// The agent that asks, as the request says it — through whom, when the work was handed on.
+  public string AskedBy = "";
+  /// The work that waits: what it is about, and its receipt.
+  public string About = "";
+  public Guid? Work;
+  public string Since = "";
+  public string For = "";
+  public string Due = "";
+  public bool Late = false;
+  public int Reminders = 0;
+}

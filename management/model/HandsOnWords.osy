@@ -1,0 +1,11 @@
+namespace Osysharp.Agents.Management;
+
+/// One piece of work an agent may hand on.
+public class HandsOnWords {
+  /// Who does it — "RightsClerk", or "" for one of its own skills done apart — and the job.
+  public string To = "";
+  public string ToAgent = "";
+  public string Job = "";
+  /// Its share of the money, when the declaration names one.
+  public string Share = "";
+}

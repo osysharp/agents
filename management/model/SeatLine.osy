@@ -1,0 +1,8 @@
+namespace Osysharp.Agents.Management;
+
+/// One change to the agent's place: who paused it, let it work again or named its sponsor.
+public class SeatLine {
+  public string Said = "";
+  public string When = "";
+  public string Why = "";
+}

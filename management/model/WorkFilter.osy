@@ -1,0 +1,22 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// What the list is narrowed to. Every member is optional.
+public class WorkFilter {
+  /// An agent, by its class's full name.
+  public string Agent = "";
+  /// "working", "waiting", "done", "failed", "stopped", "calledoff" — or "open" for the first two together.
+  public string Status = "";
+  /// Words of the name of who the work is for.
+  public string Person = "";
+  /// "today", "week", "month" — by when the work started.
+  public string Since = "";
+  /// Words of what the work was charged to: "assignment", "case:8f1c".
+  public string ChargedTo = "";
+  /// Words of the name of the process the work is a step of.
+  public string Process = "";
+  /// Pieces that were handed on by other work are listed too. Otherwise only the work at the top of each tree.
+  public bool Pieces = false;
+  public int Take = 40;
+}

@@ -1,0 +1,46 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Identity;
+
+
+/// One standing rule, as a person reads it.
+public class RuleLine {
+  public Guid Id;
+  public string Agent = "";
+  public string AgentName = "";
+  /// The tool it lets the agent run alone, as a person reads it — "Quarantine the reel".
+  public string Tool = "";
+  /// The skill it holds for, in words. "": every skill of the agent.
+  public string Skill = "";
+  /// Whose work it covers. "": the work the agent does for anybody.
+  public string For = "";
+  public string GivenBy = "";
+  public string When = "";
+  /// It was said on a proposal: "approve, and from now on alone".
+  public bool FromProposal = false;
+  /// How many times a tool has run alone because of it, and when it last did.
+  public int Used = 0;
+  public string LastUsed = "";
+  public bool TakenBack = false;
+  public string TakenBackBy = "";
+  public string TakenBackWhen = "";
+  public string TakenBackWhy = "";
+  /// Whoever is looking may take it back: they gave it, or they supervise the agents.
+  public bool MayTakeBack = false;
+  /// The organization's floor now holds its tool for a person's decision: the gate does not read it while the floor
+  /// stands, and reads it again if the floor is lowered.
+  public bool HeldByOrganization = false;
+
+  /// A standing rule as a line: who gave it, how often it was used, and whether whoever is looking may take it back.
+  internal static RuleLine Describe(AgentStandingRule r, Principal? me, bool supervises) {
+    return new RuleLine {
+      Id = r.Id, Agent = r.Agent, AgentName = Agents.ShortName(r.Agent), Tool = RulesBoard.ToolLabel(r.Action), Skill = r.Skill == "" ? "" : ManagementWords.InWords(r.Skill),
+      For = r.For == null ? "" : ManagementWords.Named(r.For), GivenBy = ManagementWords.Named(r.GrantedBy), When = ManagementWords.Dated(r.At), FromProposal = r.FromProposal != null,
+      Used = r.Used, LastUsed = r.LastUsedAt == null ? "" : ManagementWords.Dated(r.LastUsedAt!.Value),
+      TakenBack = r.RevokedAt != null, TakenBackBy = ManagementWords.Named(r.RevokedBy), TakenBackWhen = r.RevokedAt == null ? "" : ManagementWords.Dated(r.RevokedAt!.Value),
+      TakenBackWhy = r.RevokedWhy,
+      MayTakeBack = r.RevokedAt == null && me != null && ((r.GrantedBy != null && r.GrantedBy!.Id == me!.Id) || supervises),
+    };
+  }
+}

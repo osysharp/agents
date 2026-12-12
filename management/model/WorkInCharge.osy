@@ -1,0 +1,122 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Ui;
+
+/// ⭐ IN CHARGE OF A PIECE OF WORK: call it off, try it again, hand it to a person — each offered only to whoever
+/// may, each with its reason, and each refusal said in the kit's own words. Draws nothing for somebody who may do
+/// none of them.
+[Composable]
+public component WorkInCharge(Guid task) {
+  WorkControls? controls = null;
+  bool loaded = false;
+  string mode = "";
+  string why = "";
+  Guid? to = null;
+  string refused = "";
+  string notice = "";
+  Guid? again = null;
+
+  action Load() {
+    try { controls = WorkControls.Read(task); } catch (Exception ex) { controls = null; }
+    loaded = true;
+  }
+  on mount { Load(); }
+
+  action AskStop() { mode = "stop"; why = ""; refused = ""; notice = ""; }
+  action AskHand() { mode = "hand"; why = ""; to = null; refused = ""; notice = ""; }
+  action Back() { mode = ""; refused = ""; }
+  action Choose(Guid person) { to = person; }
+  action Stop() {
+    refused = "";
+    try { WorkControls.StopWork(task, why); mode = ""; notice = "Called off. It stops at its next step and keeps what it has done and spent."; Load(); }
+    catch (Exception ex) { refused = ex.Message; }
+  }
+  action Retry() {
+    refused = "";
+    notice = "";
+    try { again = WorkControls.TryAgain(task); notice = "It was started again from the beginning, on a record of its own."; Load(); }
+    catch (Exception ex) { refused = ex.Message; }
+  }
+  action Hand() {
+    refused = "";
+    try {
+      WorkControls.HandToPerson(task, to!.Value, why);
+      mode = "";
+      notice = "Handed over. They are asked to take it from here, in their inbox.";
+      Load();
+    } catch (Exception ex) { refused = ex.Message; }
+  }
+
+  render {
+    if (controls != null && (controls.MayStop || controls.MayRetry || controls.MayHand || controls.StopAsked || controls.RetryWhyNot != "" || controls.TriedAgain != null || controls.RetryOf != null || controls.HandedRequest != null || notice != "")) {
+      Stack(gap: 3, label: "In charge of this work") {
+        Text("In charge of this work", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+        if (notice != "") { Alert(notice, tone: Tone.Success); }
+        if (controls.StopAsked) {
+          Alert("It has been called off, and stops at its next step." + (controls.StopWhy == "" ? "" : " " + controls.StopWhy), tone: Tone.Warning);
+        }
+        if (controls.HandedRequest != null) {
+          Text("It has been handed to " + controls.HandedTo + ", who has not answered yet.", fontSize: FontSize.Body, lineHeight: "1.5", maxW: "62ch", label: "Handed over");
+        }
+        if (controls.TriedAgain != null) {
+          Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap, label: "Tried again") {
+            Text("It was tried again: the attempt that followed has a record of its own.", fontSize: FontSize.Body, lineHeight: "1.5", maxW: "62ch");
+            if (controls.TriedAgainHref != "") { TextLink("Open that attempt", to: controls.TriedAgainHref); }
+          }
+        }
+        if (controls.RetryOf != null && controls.RetryOfHref != "") {
+          Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap, label: "The attempt before") {
+            Text("This is another attempt at work that did not finish.", fontSize: FontSize.Body);
+            TextLink("Open the attempt before", to: controls.RetryOfHref);
+          }
+        }
+        if (mode == "" && refused != "") { Alert(refused, tone: Tone.Danger); }
+        if (mode == "") {
+          Row(gap: 2, wrap: Wrapping.Wrap) {
+            if (controls.MayStop) { Button("Call it off", onPress: AskStop); }
+            if (controls.MayRetry) { Button("Try it again", onPress: Retry); }
+            if (controls.MayHand) { Button("Hand it to a person", onPress: AskHand); }
+          }
+          if (!controls.MayRetry && controls.RetryWhyNot != "" && controls.TriedAgain == null) {
+            Text(controls.RetryWhyNot, fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.5", maxW: "66ch", label: "Why not again");
+          }
+        }
+        if (mode == "stop") {
+          Stack(gap: 3, px: 5, py: 4, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "Calling off") {
+            Text("Call off " + (controls.About == "" ? "this work" : controls.About), fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            Text("It stops at its next step, and keeps what it has done and spent. Work it handed to other agents stops with it, and what it had put to people is withdrawn.",
+                 fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "62ch");
+            TextAreaField("Why is it called off?", value: why, rows: 2, hint: "Kept with the work.");
+            if (refused != "") { Alert(refused, tone: Tone.Danger); }
+            Row(gap: 2, justify: Justify.End) {
+              Button("Back", onPress: Back, tone: Tone.Ghost);
+              Button("Call it off", onPress: Stop, tone: Tone.Danger, disabled: why.Trim() == "");
+            }
+          }
+        }
+        if (mode == "hand") {
+          Stack(gap: 3, px: 5, py: 4, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "Handing over") {
+            Text("Hand it to a person", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            Text(controls.UnderWay ? controls.AgentName + " is called off where it stands, and the person is asked to take it from here. What it had done stays done."
+                                   : "The person is asked to take it from here. What " + controls.AgentName + " had done stays done.",
+                 fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "62ch");
+            Stack(gap: 2, label: "Who takes it") {
+              Text("Who takes it", fontSize: FontSize.Label, fontWeight: FontWeight.Medium);
+              Row(gap: 2, wrap: Wrapping.Wrap) {
+                foreach (var p in controls.People) {
+                  Button(p.Name, onPress: () => Choose(p.Id), tone: to == p.Id ? Tone.Primary : Tone.Default, size: Size.Sm);
+                }
+              }
+            }
+            TextAreaField("What are you handing over, and why?", value: why, rows: 3, hint: "The first thing they read.");
+            if (refused != "") { Alert(refused, tone: Tone.Danger); }
+            Row(gap: 2, justify: Justify.End) {
+              Button("Back", onPress: Back, tone: Tone.Ghost);
+              Button("Hand it over", onPress: Hand, tone: Tone.Primary, disabled: why.Trim() == "" || to == null);
+            }
+          }
+        }
+      }
+    }
+  }
+}

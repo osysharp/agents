@@ -1,0 +1,65 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Ui;
+
+// Four screens: everybody the agents are waiting on; the standing rules that let agents do more alone; what the
+// work cost against each limit; and who may do what.
+
+/// ⭐ EVERYBODY THE AGENTS ARE WAITING ON: each person with how many requests they hold and how long the oldest has
+/// waited, then every request — what is asked, by which agent, about what, since when, and whether it is late. A
+/// request opens in the inbox (`request`), where it is answered, reminded, passed on or called off.
+///
+/// In a test: `Assert.Visible("2 requests", within: "Waited on Jonas Reiter")`, `Ui.Click("ConditionChecker proposes: Quarantine the reel")`.
+[Composable]
+public component PeopleAgentsWaitOn(string at = "/agents", Func<Guid, string>? request = null) {
+  WaitingBoard? board = null;
+  bool loaded = false;
+  string problem = "";
+
+  action Load() {
+    try { board = WaitingBoard.Read(); problem = ""; } catch (Exception ex) { problem = ex.Message; }
+    loaded = true;
+  }
+  on mount { Load(); }
+
+  render {
+    Stack(gap: 6, w: "100%", maxW: "860px", label: "People waited on") {
+      if (!loaded) { ListSkeleton("Loading who is waited on"); }
+      if (loaded && board == null) { Alert("Who is waited on could not be shown: " + problem, tone: Tone.Danger); }
+      if (board != null) {
+        Stack(gap: 2, label: "In all") {
+          Text(board.Lines.Count == 0 ? "Nobody is being waited on" : board.People.Count == 1 ? "The agents wait on one person" : "The agents wait on " + board.People.Count.ToString() + " people",
+               fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2");
+          if (board.Lines.Count > 0) {
+            Text((board.Lines.Count == 1 ? "One request is open" : board.Lines.Count.ToString() + " requests are open") + ". The oldest has waited " + board.Oldest + "."
+                 + (board.Late == 0 ? "" : board.Late == 1 ? " One is late." : " " + board.Late.ToString() + " are late."),
+                 fontSize: FontSize.Body, color: board.Late > 0 ? Colors.Danger.Text : Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+          }
+          if (board.Lines.Count == 0) {
+            Text(board.WorkWaiting == 0 ? "No agent has put anything to a person that is still open."
+                                        : "No request is open that you may read. " + (board.WorkWaiting == 1 ? "One piece of work waits all the same" : board.WorkWaiting.ToString() + " pieces of work wait all the same") + ": see Work, narrowed to Waiting.",
+                 fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+          }
+          if (!board.OverseesAll && board.Lines.Count > 0) { Text("You see the requests put to you, held by you or asked for you.", fontSize: FontSize.Label, color: Colors.TextMuted); }
+        }
+
+        if (board.People.Count > 0) {
+          Row(gap: 3, wrap: Wrapping.Wrap, align: Align.Stretch, label: "By person") {
+            foreach (var p in board.People) {
+              Stack(gap: 1, px: 4, py: 3, minW: "12rem", bg: Colors.Surface, borderW: 1, border: p.Late > 0 ? Colors.Danger.Muted : Colors.Border, rounded: Radius.Lg, label: "Waited on " + p.Name) {
+                Text(p.Name, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
+                Text(p.Count == 1 ? "1 request" : p.Count.ToString() + " requests", fontSize: FontSize.Label, color: Colors.TextSecondary);
+                Text("The oldest for " + p.Oldest, fontSize: FontSize.Caption, color: Colors.TextMuted);
+                if (p.Late > 0) { Text(p.Late == 1 ? "1 late" : p.Late.ToString() + " late", fontSize: FontSize.Caption, fontWeight: FontWeight.Medium, color: Colors.Danger.Text); }
+              }
+            }
+          }
+          Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, label: "Requests") {
+            foreach (var line in board.Lines) { WaitedRow(line, at, request, line.Request == board.Lines[0].Request); }
+          }
+          Text("Answering, reminding, passing a request on and calling it off are done on the request itself.", fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.5", maxW: "66ch");
+        }
+      }
+    }
+  }
+}

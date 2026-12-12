@@ -1,0 +1,27 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Ui;
+
+[Composable]
+internal component WaitedRow(WaitedLine line, string at, Func<Guid, string>? request, bool first) {
+  render {
+    Row(gap: 3, px: 4, py: 3, align: Align.Start, borderTW: first ? 0 : 1, border: Colors.Border, label: "Request: " + line.Title) {
+      Box(pt: 1) { Lamp(lit: true, live: !line.Late, tone: line.Late ? Tone.Danger : Tone.Default, waiting: !line.Late); }
+      Stack(gap: 1, grow: 1, minW: "0") {
+        if (request != null) { TextLink(line.Title, to: request(line.Request)); }
+        if (request == null) { Text(line.Title, fontSize: FontSize.Body, fontWeight: FontWeight.Medium); }
+        Text("Asked of " + line.Who + (line.WentOnTo == "" ? "" : ", and gone on to " + line.WentOnTo) + ", " + line.For + " ago.", fontSize: FontSize.Label, color: Colors.TextSecondary);
+        Row(gap: 1, align: Align.Baseline, wrap: Wrapping.Wrap) {
+          Text("By " + line.AskedBy + (line.About == "" ? "." : ", about"), fontSize: FontSize.Label, color: Colors.TextMuted);
+          if (line.About != "" && line.Work != null) {
+            Link(href: ManagementLinks.ToWork(at, line.Work!.Value), label: line.About) { Text(line.About, fontSize: FontSize.Label, fontWeight: FontWeight.Medium, color: Colors.Primary.Text); }
+          }
+          if (line.About != "" && line.Work == null) { Text(line.About + ".", fontSize: FontSize.Label, color: Colors.TextMuted); }
+        }
+        Text("Since " + line.Since + "." + (line.Due == "" ? "" : " " + line.Due) + (line.Reminders == 0 ? "" : line.Reminders == 1 ? " Reminded once." : " Reminded " + line.Reminders.ToString() + " times."),
+             fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+      if (line.Late) { Badge("Late", tone: Tone.Danger); }
+    }
+  }
+}

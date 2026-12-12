@@ -421,7 +421,7 @@ void the_autonomy_screen_under_the_organizations_floor() {
     within: "What a rule can change");
   runas (Maeve) {
     Assert.Null(AgentStandingRule.Single().RevokedAt);
-    Assert.False(RulesBoardOf().CouldWiden.Any(w => w.Tool == "Quarantine the reel"));
+    Assert.False(RulesBoard.Read().CouldWiden.Any(w => w.Tool == "Quarantine the reel"));
   }
   Assert.NoOverflow();
   Ui.Shot("PLATFORM-1048-autonomy-floor-1440-light");
@@ -447,11 +447,11 @@ void the_profile_counts_only_the_standing_rules_that_apply() {
   Ui.SignInAs(Maeve);
   Ui.Visit("/agents/autonomy");
   Ui.Click("Alone, for everybody");
-  runas (Maeve) { Assert.Equal(1, AgentProfileOf(TheChecker).StandingRules); }
+  runas (Maeve) { Assert.Equal(1, AgentProfile.Read(TheChecker).StandingRules); }
 
   runas (Maeve) { RaiseTheFloorOnChanges(); UnitOfWork.Commit(); }
   runas (Maeve) {
-    Assert.Equal(0, AgentProfileOf(TheChecker).StandingRules);
+    Assert.Equal(0, AgentProfile.Read(TheChecker).StandingRules);
     Assert.Equal(1, AgentStandingRule.Count(r => r.RevokedAt == null));
   }
   Ui.Visit("/agents/agent/" + TheChecker);
@@ -472,7 +472,7 @@ void the_profile_counts_only_the_standing_rules_that_apply() {
   Ui.Viewport(1440, 900);
 
   runas (Maeve) { PretendFloor.Single().Changes = Leave.Alone; UnitOfWork.Commit(); }
-  runas (Maeve) { Assert.Equal(1, AgentProfileOf(TheChecker).StandingRules); }
+  runas (Maeve) { Assert.Equal(1, AgentProfile.Read(TheChecker).StandingRules); }
   Ui.Visit("/agents/agent/" + TheChecker);
   Assert.Visible("One standing rule lets it do more alone.");
 }

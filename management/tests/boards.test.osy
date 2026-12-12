@@ -28,7 +28,7 @@ void the_roster_says_what_the_records_say() {
     Assert.Equal(AgentTaskStatus.Stopped, AgentTask.Single(t => t.Id == morning.OutOfMoney).Status);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == morning.Cards).Status);
 
-    var roster = RosterOf();
+    var roster = Roster.Read();
     Assert.True(roster.ReadsAll);
     Assert.Equal(["Registrar", "Condition checker", "Rights clerk", "Describer", "Transcriber"], roster.Agents.Select(a => a.Name).ToList());
     Assert.Equal(0, roster.Working);
@@ -37,8 +37,8 @@ void the_roster_says_what_the_records_say() {
     Assert.Equal(0, roster.Unsponsored);
     // The whole is the receipts added up.
     long all = AgentTask.ToList().Sum(t => t.SpentMicros);
-    Assert.Equal(Money(all), roster.Today);
-    Assert.Equal(Money(all), roster.Month);
+    Assert.Equal(ManagementWords.Amount(all), roster.Today);
+    Assert.Equal(ManagementWords.Amount(all), roster.Month);
 
     var registrar = roster.Agents.Single(a => a.Name == "Registrar");
     Assert.Equal("Waiting", registrar.State);
@@ -50,7 +50,7 @@ void the_roster_says_what_the_records_say() {
     var describer = roster.Agents.Single(a => a.Name == "Describer");
     Assert.Equal("Idle", describer.State);
     Assert.Equal("$0.0120", describer.DailyLimit);
-    Assert.Equal(Money((long)(SpentAgainst("agent:" + TheDescriber, LlmBudgetWindow.Day) * 1000000m)), describer.AgainstLimit);
+    Assert.Equal(ManagementWords.Amount((long)(SpentAgainst("agent:" + TheDescriber, LlmBudgetWindow.Day) * 1000000m)), describer.AgainstLimit);
     Assert.Equal(2, describer.Work30);
     Assert.StartsWith("Its money ran out", AgentTask.Single(t => t.Id == morning.OutOfMoney).Outcome);
 
@@ -90,10 +90,10 @@ void a_proposal_its_skill_sends_to_a_queue_is_shown_where_it_went() {
   }
   runas (Maeve) {
     // The agent's page: the tool it proposes, and where what it proposes is put.
-    var profile = AgentProfileOf(TheChecker)!;
+    var profile = AgentProfile.Read(TheChecker)!;
     Assert.Equal(["Quarantine the reel → the Conservation queue"], profile.Proposes.Select(t => t.Label + " → " + t.PutTo).ToList());
     // Who is waited on: the queue, by its name — as a line and as the one "person" counted.
-    var board = WaitingBoardOf();
+    var board = WaitingBoard.Read();
     Assert.Equal(["Condition checker proposes: Quarantine the reel → the Conservation queue"], board.Lines.Select(l => l.Title + " → " + l.Who).ToList());
     Assert.Equal(["the Conservation queue: 1"], board.People.Select(p => p.Name + ": " + p.Count.ToString()).ToList());
     // The piece of work's own page.

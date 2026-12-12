@@ -1,0 +1,11 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// What a count of receipts by agent answers.
+class AgentCount {
+  public string Agent = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public int Count = 0;
+  public long Micros = 0;
+}

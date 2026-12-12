@@ -1,0 +1,71 @@
+// What a person in charge does to an agent from its page.
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Identity;
+
+/// What a person in charge does to an agent from its page: pause it, let it work again, name who answers for it, stop
+/// its work, run one of its skills. Each is carried to `Osysharp.Agents`' own function for it, which says who may.
+public static class AgentControls {
+  /// Whether an account is a declared actor's own — an agent's, or any other `[Actor]` of the app.
+  internal static bool IsAnActor(Principal account) {
+    try {
+      var actor = Actor.From(account);
+      return actor != null;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  // ── what a person in charge does to an agent ────────────────────────────────────────────────────────────────────────
+
+  /// Pause an agent from its page, with the reason. `AgentSeat.Pause` says who may.
+  [Server, Authorize(IsAuthenticated)]
+  public static void Pause(string agent, string why) {
+    if (why.Trim() == "") { throw new ValidationException("Say why it is paused: whoever gives it work next is told."); }
+    AgentSeat.Pause(agent, why.Trim());
+  }
+
+  /// Let a paused agent work again, from its page. `AgentSeat.Resume` says who may.
+  [Server, Authorize(IsAuthenticated)]
+  public static void Resume(string agent, string why = "") { AgentSeat.Resume(agent, why.Trim()); }
+
+  /// What the agent's page asks for to run one of its skills: a field for each thing the skill takes (`OnDemandWork.InputFieldsOf`).
+  [Server, Authorize(UsesAgents)]
+  public static List<SkillInputField> RunForm(string agent, string skill) { return OnDemandWork.InputFieldsOf(SkillOf(agent, skill)); }
+
+  /// ⭐ RUN ONE OF AN AGENT'S SKILLS FROM ITS PAGE, with what the form was given — `keys` and `values` side by side.
+  /// It is work for whoever runs it (`OnDemandWork.Run`). Answers the receipt, which the page opens.
+  [Server, Authorize(UsesAgents)]
+  public static Guid RunSkill(string agent, string skill, List<string> keys, List<string> values) {
+    var held = SkillOf(agent, skill);
+    var given = new Dictionary<string, string>();
+    for (var i = 0; i < keys.Count && i < values.Count; i++) { given[keys[i]] = values[i]; }
+    return OnDemandWork.Run(agent, skill, OnDemandWork.InputJsonOf(OnDemandWork.InputFieldsOf(held), given));
+  }
+
+  /// One of the agent's skills, by its class's full name; refused when the agent is not the app's or does not hold it.
+  internal static SkillBase SkillOf(string agent, string skill) {
+    var declared = AgentProfile.DeclarationOf(agent);
+    if (declared == null) { throw new AgentNotListed($"{Agents.ShortName(agent)} is not one of this app's agents."); }
+    foreach (var s in declared!.Skills) { if (s.GetType().FullName == skill) { return s; } }
+    throw new SkillNotHeld($"{Agents.ShortName(agent)} does not hold that skill.");
+  }
+
+  /// Name the person who answers for an agent, from its page. `AgentSeat.NameSponsor` says who may.
+  [Server, Authorize(IsAuthenticated)]
+  public static void Sponsor(string agent, Guid person) {
+    var sponsor = Principal.FirstOrDefault(p => p.Id == person);
+    if (sponsor == null) { throw new ValidationException("Choose who answers for it."); }
+    AgentSeat.NameSponsor(agent, sponsor!);
+  }
+
+  /// Call off every piece of an agent's work that is under way — each stops at its next step, a waiting one at once.
+  /// Answers how many were called off. `AgentTask.Stop` says whose work somebody may stop.
+  [Server, Authorize(IsAuthenticated)]
+  public static int StopAllWork(string agent, string why) {
+    if (why.Trim() == "") { throw new ValidationException("Say why its work is called off: it is kept with each piece."); }
+    var going = AgentTask.Where(t => t.Agent == agent && (t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting)).Take(200).ToList();
+    foreach (var t in going) { t.Stop(why.Trim()); }
+    return going.Count;
+  }
+}

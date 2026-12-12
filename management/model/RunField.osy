@@ -1,0 +1,20 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One thing a skill takes, as the Run form asks for it: a line of text, a number, or a yes or no. It keeps what is
+/// typed and tells the form (`typed`) each time that changes.
+[Composable]
+internal component RunField(SkillInputField field, Action<string, string> typed) {
+  string text = "";
+  bool yes = false;
+  live var label = field.Required ? field.Label : field.Label + " (if any)";
+
+  on change { typed(field.Name, field.Kind == "yes-no" ? (yes ? "yes" : "no") : text); }
+
+  render {
+    if (field.Kind == "yes-no") { Checkbox(field.Label, value: yes); }
+    if (field.Kind != "yes-no") { Field(label, value: text, hint: field.Kind == "number" ? "A number." : ""); }
+  }
+}

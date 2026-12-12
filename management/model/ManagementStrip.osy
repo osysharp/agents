@@ -1,0 +1,16 @@
+namespace Osysharp.Agents.Management;
+
+/// The strip that moves between the screens. Links, so each screen has an address of its own.
+[Composable]
+internal component ManagementStrip(string section, string at = "/agents") {
+  render {
+    Row(gap: 1, w: "100%", overflowX: Overflow.Auto, borderBW: 1, border: Colors.Border, label: "Screens") {
+      StripLink("Agents", ManagementLinks.ToRoster(at), section == "" || section == "agent" || section == "instructions");
+      StripLink("Work", ManagementLinks.ToWorkList(at), section == "work" || section == "workof");
+      StripLink("Waiting on people", ManagementLinks.ToWaiting(at), section == "waiting");
+      StripLink("Autonomy", ManagementLinks.ToRules(at), section == "autonomy");
+      StripLink("Spending", ManagementLinks.ToSpending(at), section == "spending");
+      StripLink("Roles", ManagementLinks.ToRoles(at), section == "roles");
+    }
+  }
+}

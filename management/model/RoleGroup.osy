@@ -1,0 +1,16 @@
+namespace Osysharp.Agents.Management;
+
+[Composable]
+internal component RoleGroup(string title, string means, List<RoleLine> roles, bool mayAskWho) {
+  render {
+    Stack(gap: 2, label: title) {
+      Stack(gap: 1) {
+        Text(title, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+        Text(means, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+      }
+      Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden) {
+        foreach (var r in roles) { RoleRow(r.Policy, r.Kit, r.Admits, r.UntilSaid, r.You, mayAskWho); }
+      }
+    }
+  }
+}

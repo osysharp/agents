@@ -1,0 +1,9 @@
+// The day and the month the management screens count from.
+namespace Osysharp.Agents.Management;
+
+/// The day and the month the screens count from, in UTC.
+public static class ManagementPeriods {
+  internal static DateTime DayStart(DateTime now) { return new DateTime(now.Year, now.Month, now.Day, 0, 0, 0, DateTimeKind.Utc); }
+
+  internal static DateTime MonthStart(DateTime now) { return new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc); }
+}

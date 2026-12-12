@@ -1,0 +1,62 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Identity;
+
+/// One piece of work, as a line of a list.
+public class WorkLine {
+  public Guid Task;
+  /// The agent and the job — "ConditionChecker", "Check condition" ("" when it was only asked something).
+  public string Agent = "";
+  public string AgentName = "";
+  public string Skill = "";
+  /// What it is about, as its receipt says. "": whoever is looking reads its figures and not its words.
+  public string About = "";
+  /// Who it is for: a person's name, or "the app" when a process started it for nobody.
+  public string For = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public string Stands = "";
+  /// What it waits for, while it waits; how it ended, when it did not finish.
+  public string Waits = "";
+  public string Ended = "";
+  public string Started = "";
+  /// How long it has been under way, or how long it took.
+  public string Took = "";
+  public string Cost = "";
+  public string Limit = "";
+  /// It is a piece of work another piece handed on: under which, by its id.
+  public Guid? Parent;
+  public int Attempt = 1;
+  public string ChargedTo = "";
+  /// The process it is a step of, by the workflow's name. "": it was not given in a process.
+  public string Process = "";
+
+  private static string TookWords(AgentTask t, DateTime now) {
+    if (t.EndedAt == null) { return "for " + ManagementWords.HowLong(t.StartedAt, now); }
+    var took = ManagementWords.HowLong(t.StartedAt, t.EndedAt!.Value);
+    return took == "under a minute" ? "in under a minute" : "in " + took;
+  }
+
+  /// How a piece that did not finish ended, as a person reads it. Money that ran out is said as money, never as the
+  /// row of the meter that refused.
+  internal static string EndedAs(AgentTask t) {
+    var outcome = t.Outcome ?? "";
+    if (!outcome.StartsWith("Its money ran out")) { return outcome; }
+    return outcome.Contains("task:" + t.Id.ToString()) ? "Its money ran out: it could spend " + ManagementWords.Amount(t.LimitMicros) + "."
+         : outcome.Contains("agent:") ? "Its money ran out: there was no room left in what the agent may spend in a day."
+         : "Its money ran out: the work above it had no more to spend.";
+  }
+
+  /// A receipt as a line. `Requester` is expected loaded.
+  internal static WorkLine Describe(AgentTask t, Principal? me, DateTime now) {
+    var ended = t.Status == AgentTaskStatus.Done || t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting;
+    return new WorkLine {
+      Task = t.Id, Agent = t.Agent, AgentName = Agents.ShortName(t.Agent), Skill = t.Skill == "" ? "" : ManagementWords.InWords(t.Skill), About = t.About ?? "",
+      For = t.Requester == null ? "the app" : (me != null && t.Requester!.Id == me!.Id ? "you" : ManagementWords.Named(t.Requester)),
+      Status = t.Status, Stands = ManagementWords.StandsAs(t.Status), Waits = t.Status == AgentTaskStatus.Waiting ? (t.WaitingOn ?? "") : "",
+      Ended = ended ? "" : EndedAs(t), Started = ManagementWords.DatedWithTime(t.StartedAt), Took = TookWords(t, now),
+      Cost = ManagementWords.Amount(t.SpentMicros), Limit = ManagementWords.Amount(t.LimitMicros), Parent = t.Parent == null ? null : t.Parent!.Id, Attempt = t.Attempt,
+      ChargedTo = ManagementWords.ChargedTo(t.ChargedTo), Process = t.RunWorkflow ?? "",
+    };
+  }
+}

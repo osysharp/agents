@@ -1,0 +1,11 @@
+namespace Osysharp.Agents.Management;
+
+/// One piece of work a limit stopped.
+public class StoppedLine {
+  public Guid Task;
+  public string AgentName = "";
+  public string About = "";
+  public string When = "";
+  public string Said = "";
+  public string Cost = "";
+}

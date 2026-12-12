@@ -1,0 +1,9 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One agent to filter by.
+public class AgentChoice {
+  public string Agent = "";
+  public string Name = "";
+}

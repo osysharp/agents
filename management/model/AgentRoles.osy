@@ -1,0 +1,60 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// ⭐ WHO MAY DO WHAT: every policy about the app's agents — being in charge, the two that are never implied, and the
+/// kits beside — with what each admits, who it admits until the app says otherwise, and whether it admits whoever is
+/// looking; then each agent with who answers for it. Whoever supervises or audits can ask who a policy admits.
+/// It changes nothing: who holds a role is said in the app's source.
+///
+/// In a test: `Assert.Visible("You may", within: "Role PausesAgents")`, `Ui.Click("Who?", within: "Role TeachesAgents")`.
+[Composable]
+public component AgentRoles(string at = "/agents") {
+  RolesBoard? board = null;
+  bool loaded = false;
+  string problem = "";
+
+  action Load() {
+    try { board = RolesBoard.Read(); problem = ""; } catch (Exception ex) { problem = ex.Message; }
+    loaded = true;
+  }
+  on mount { Load(); }
+
+  render {
+    Stack(gap: 6, w: "100%", maxW: "860px", label: "Roles") {
+      if (!loaded) { ListSkeleton("Loading the roles"); }
+      if (loaded && board == null) { Alert("The roles could not be shown: " + problem, tone: Tone.Danger); }
+      if (board != null) {
+        Stack(gap: 2, label: "In all") {
+          Text("Who may do what", fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2");
+          Text("Each line is a policy the app answers in its own source. This page shows what each admits somebody to, and whether it admits you, " + board.You + ". It changes nothing.",
+               fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+        }
+        RoleGroup("In charge of the agents", "Supervising brings sponsoring, pausing, reading every receipt and deciding other people's proposals with it, until the app gives one of those to somebody else. The rest is answered by name.", board.InCharge, board.MayAskWho);
+        RoleGroup("Never implied", "Reading what work said, and erasing it, are answered by name or not at all.", board.Apart, board.MayAskWho);
+        Stack(gap: 2, label: "The kits beside") {
+          Stack(gap: 1) {
+            Text("The kits beside", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            Text("Money and requests have policies of their own, in the kits that own them.", fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+          }
+          Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden) {
+            foreach (var r in board.Beside) { RoleRow(r.Policy, r.Kit, r.Admits, r.UntilSaid, r.You, board.MayAskWho); }
+            AgentRolesBeside();
+          }
+        }
+        Stack(gap: 2, label: "Who answers for each agent") {
+          Text("Who answers for each agent", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+          Stack(gap: 1) {
+            foreach (var s in board.Sponsors) {
+              Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap, label: "Sponsor of " + s.Name) {
+                TextLink(s.Name, to: ManagementLinks.ToAgent(at, s.Agent));
+                Text(s.Sponsor == "" ? "Nobody yet, so it does not run." : s.Sponsor, fontSize: FontSize.Body, color: s.Sponsor == "" ? Colors.Danger.Text : Colors.TextSecondary);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

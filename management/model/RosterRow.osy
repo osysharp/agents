@@ -1,0 +1,37 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// One agent on the roster.
+[Composable]
+internal component RosterRow(RosterLine line, string at, bool first) {
+  live var underWay = line.Working + line.Waiting == 0 ? "Nothing under way"
+                    : (line.Working == 0 ? "" : line.Working.ToString() + " working") + (line.Working > 0 && line.Waiting > 0 ? ", " : "") + (line.Waiting == 0 ? "" : line.Waiting.ToString() + " waiting");
+  live var corrected = line.Work30 == 0 ? "No work in the last 30 days"
+                     : (line.Corrections30 == 0 ? "Not corrected" : line.Corrections30 == 1 ? "Corrected once" : "Corrected " + line.Corrections30.ToString() + " times")
+                       + " in " + (line.Work30 == 1 ? "1 piece of work" : line.Work30.ToString() + " pieces of work") + ", 30 days";
+  render {
+    Row(gap: 4, px: 5, py: 4, align: Align.Start, wrap: Wrapping.Wrap, borderTW: first ? 0 : 1, border: Colors.Border, label: "Agent " + line.Name) {
+      Stack(gap: 1, grow: 1, minW: "min(100%, 18rem)", basis: "18rem") {
+        Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+          Link(href: ManagementLinks.ToAgent(at, line.Agent), label: line.Name) { Text(line.Name, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold, color: Colors.OnSurface); }
+          Badge(line.State, tone: ManagementWords.ToneOfState(line.State));
+        }
+        if (line.Purpose != "") { Text(line.Purpose, fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.45", maxW: "56ch"); }
+        Text(line.Sponsor == "" ? "Nobody answers for it yet." : line.Sponsor + " answers for it.", fontSize: FontSize.Label, color: line.Sponsor == "" ? Colors.Danger.Text : Colors.TextMuted);
+        if (line.Paused && line.PausedWhy != "") { Text("Paused: " + line.PausedWhy, fontSize: FontSize.Label, color: Colors.Warning.Strong, lineHeight: "1.45", maxW: "56ch"); }
+      }
+      Stack(gap: 1, w: "min(100%, 17rem)", shrink: 0, label: "In figures") {
+        Text(underWay, fontSize: FontSize.Label, fontWeight: FontWeight.Medium);
+        if (line.DailyLimit != "") {
+          Text(line.AgainstLimit + " of " + line.DailyLimit + " today", fontSize: FontSize.Label, color: line.AtLimit ? Colors.Danger.Text : Colors.OnSurface);
+          Box(w: "11rem") { ProgressBar(percent: line.LimitPercent, tone: line.AtLimit ? Tone.Danger : Tone.Primary, label: "Today against its limit"); }
+        }
+        if (line.DailyLimit == "") { Text(line.Today + " today", fontSize: FontSize.Label); }
+        Text(line.Month + " this month", fontSize: FontSize.Caption, color: Colors.TextMuted);
+        Text(corrected, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+    }
+  }
+}

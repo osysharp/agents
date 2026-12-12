@@ -1,0 +1,10 @@
+namespace Osysharp.Agents.Management;
+
+/// One person the agents wait on.
+public class WaitedPerson {
+  public string Name = "";
+  public int Count = 0;
+  public int Late = 0;
+  /// How long the oldest of theirs has waited.
+  public string Oldest = "";
+}

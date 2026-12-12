@@ -1,0 +1,11 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// A link to an agent's page, by what people call it.
+internal component AgentLink(string agent, string at) {
+  string name = "";
+  on mount { name = Agents.ShortName(agent); }
+  render { if (name != "") { TextLink(name, to: ManagementLinks.ToAgent(at, agent)); } }
+}

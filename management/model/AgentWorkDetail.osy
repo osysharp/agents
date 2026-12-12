@@ -1,0 +1,23 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents.Inspector;
+using Osysharp.Agents.Teaching;
+using Osysharp.Agents.HumanRequests;
+using Osysharp.Ui;
+
+/// ⭐ ONE PIECE OF WORK: everything the inspector reads of it — what was asked, by whom and for whom, each step, the
+/// work it handed on, what it cost, whether its record checks — then what teaching adds, and, for whoever is in
+/// charge of it, calling it off, trying it again and handing it to a person.
+///
+/// In a test: `Ui.Click("Call it off")`, fill "Why is it called off?", `Ui.Click("Call it off", within: "Calling off")`.
+[Composable]
+public component AgentWorkDetail(Guid task, string at = "/agents", Func<Guid, string>? request = null) {
+  render {
+    Stack(gap: 6, w: "100%", maxW: "860px", label: "Piece of work") {
+      Row { TextLink("All work", to: ManagementLinks.ToWorkList(at)); }
+      WorkInspector(task);
+      WorkWaitingOnPeople(task, open: request);
+      WorkTeaching(task, beside: true);
+    }
+  }
+}

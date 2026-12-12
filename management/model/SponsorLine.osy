@@ -1,0 +1,10 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One agent and who answers for it.
+public class SponsorLine {
+  public string Agent = "";
+  public string Name = "";
+  public string Sponsor = "";
+}

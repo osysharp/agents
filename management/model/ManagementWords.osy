@@ -1,0 +1,102 @@
+// How the management screens say things.
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+using Osysharp.Ui;
+
+/// How the screens say things: a person, a day, a length of time, a sum of money, where a piece of work stands.
+public static class ManagementWords {
+  internal static Tone ToneOfState(string state) {
+    return state == "Working" ? Tone.Primary : state == "Waiting" || state == "Paused" ? Tone.Warning : state == "No sponsor" ? Tone.Danger : Tone.Default;
+  }
+
+  internal static string WorkUnderWay(int working, int waiting) {
+    if (working + waiting == 0) { return "Nothing is under way."; }
+    var all = working + waiting;
+    return (all == 1 ? "One piece of work is under way" : all.ToString() + " pieces of work are under way")
+         + (waiting == 0 ? "." : waiting == all ? (all == 1 ? ", and it waits." : ", and all of them wait.") : ", " + waiting.ToString() + " of them waiting.");
+  }
+
+  internal static string LowerFirstWord(string words) { return words.Length == 0 ? words : words.Substring(0, 1).ToLower() + words.Substring(1); }
+
+  /// The tone a state of work is shown in.
+  internal static Tone ToneOfStatus(AgentTaskStatus status) {
+    return status == AgentTaskStatus.Done ? Tone.Success
+         : status == AgentTaskStatus.Waiting ? Tone.Warning
+         : status == AgentTaskStatus.Working ? Tone.Primary
+         : status == AgentTaskStatus.Cancelled ? Tone.Ghost
+         : Tone.Danger;
+  }
+
+  internal static string Named(Principal? p) { return p == null ? "" : (p!.DisplayName != "" ? p!.DisplayName : p!.Email); }
+
+  internal static string Dated(DateTime at) { return at.ToString("d MMM yyyy"); }
+
+  internal static string DatedWithTime(DateTime at) { return at.ToString("d MMM yyyy, HH:mm"); }
+
+  internal static string Plural(int n, string one, string many) { return n == 1 ? "1 " + one : n.ToString() + " " + many; }
+
+  /// A sum in millionths of a dollar, as money. Under a dollar it is said to a hundredth of a cent — "$0.0052",
+  /// "$0.0120" — because that is the size of what one piece of work costs; from a dollar up, to the cent: "$1.25".
+  public static string Amount(long micros) {
+    var dollars = micros / 1000000m;
+    return "$" + (micros < 1000000 ? dollars.ToString("0.0000") : dollars.ToString("0.00"));
+  }
+
+  /// How long ago `since` was, in the largest unit that says it: "3 days", "5 hours", "20 minutes", "under a minute".
+  internal static string HowLong(DateTime since, DateTime now) {
+    var span = now - since;
+    var minutes = (int)Math.Floor(span.TotalMinutes);
+    if (minutes < 1) { return "under a minute"; }
+    if (minutes < 60) { return Plural(minutes, "minute", "minutes"); }
+    var hours = (int)Math.Floor(span.TotalHours);
+    if (hours < 48) { return Plural(hours, "hour", "hours"); }
+    return Plural((int)Math.Floor(span.TotalDays), "day", "days");
+  }
+
+  /// A class's name as words — "AccessionReel" → "Accession reel".
+  internal static string InWords(string fullName) {
+    var name = AgentLoop.BareName(fullName);
+    var words = "";
+    foreach (var c in name) {
+      if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }
+      else { words = words + c; }
+    }
+    return words;
+  }
+
+  /// Where a piece of work stands, as a person reads it.
+  internal static string StandsAs(AgentTaskStatus status) {
+    return status == AgentTaskStatus.Working ? "Working"
+         : status == AgentTaskStatus.Waiting ? "Waiting"
+         : status == AgentTaskStatus.Done ? "Done"
+         : status == AgentTaskStatus.Failed ? "Could not finish"
+         : status == AgentTaskStatus.Stopped ? "Stopped"
+         : "Called off";
+  }
+
+  /// What a piece of work was charged to, as a person reads it: "case 8f1c…" for `case:8f1c…`, a line each.
+  internal static string ChargedTo(string chargedTo) {
+    if (chargedTo.Trim() == "") { return ""; }
+    List<string> parts = [];
+    foreach (var line in chargedTo.Split("\n")) {
+      if (line.Trim() == "") { continue; }
+      var colon = line.IndexOf(":");
+      if (colon < 0) { parts.Add(line); continue; }
+      var subject = line.Substring(colon + 1);
+      parts.Add(line.Substring(0, colon) + " " + (subject.Length > 8 ? subject.Substring(0, 8) : subject));
+    }
+    return string.Join(", ", parts);
+  }
+
+  /// What a tool does, as a person reads it: "only reads", or what it changes, sends and spends.
+  internal static string ToolDoes(SkillToolInfo tool) {
+    if (tool.ReadsOnly) { return "only reads"; }
+    List<string> does = [];
+    if (tool.Changes) { does.Add("changes data"); }
+    if (tool.Sends) { does.Add("sends something"); }
+    if (tool.Spends) { does.Add("spends"); }
+    return does.Count == 0 ? "reaches outside the app" : string.Join(", ", does);
+  }
+}

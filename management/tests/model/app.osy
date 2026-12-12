@@ -270,4 +270,4 @@ public AgentOutcome<Cards> CopyCards(Reel reel) {
 // ── what a test tries by hand ───────────────────────────────────────────────────────────────────────────────────────
 
 /// Ask who a policy admits, as whoever is signed in.
-public List<string> WhoHolds(string policy) { return PeopleAdmittedTo(policy); }
+public List<string> WhoHolds(string policy) { return RolesBoard.PeopleAdmittedTo(policy); }

@@ -19,12 +19,12 @@ void who_holds_a_role_is_told_only_to_those_in_charge() {
   runas (Priya) {
     var refused = Assert.Throws<AgentRefused>(() => WhoHolds("AuditsAgents"));
     Assert.Equal("Who holds a role is told to whoever supervises or audits the agents.", refused.Message);
-    Assert.False(RolesBoardOf().MayAskWho);
+    Assert.False(RolesBoard.Read().MayAskWho);
   }
   runas (Desmond) { Assert.Throws<AgentRefused>(() => WhoHolds("SupervisesAgents")); }
   runas (Calla) { Assert.Throws<AgentRefused>(() => WhoHolds("TeachesAgents")); }
   runas (Maeve) {
-    Assert.True(RolesBoardOf().MayAskWho);
+    Assert.True(RolesBoard.Read().MayAskWho);
     Assert.Equal(["Maeve Okonkwo"], WhoHolds("SupervisesAgents"));
     Assert.Equal(["Maeve Okonkwo"], WhoHolds("PausesAgents"));
     Assert.Equal(["Calla Whitlock"], WhoHolds("TeachesAgents"));
@@ -37,7 +37,7 @@ void who_holds_a_role_is_told_only_to_those_in_charge() {
   runas (Ingrid) { Assert.Equal(["Desmond Achebe", "Ingrid Solberg", "Maeve Okonkwo"], WhoHolds("ReadsAllAgentWork")); }
   // What the table says of each person is what the policies say.
   runas (Calla) {
-    var mine = RolesBoardOf();
+    var mine = RolesBoard.Read();
     Assert.True(mine.InCharge.Single(r => r.Policy == "TeachesAgents").You);
     Assert.False(mine.InCharge.Single(r => r.Policy == "SupervisesAgents").You);
     Assert.False(mine.InCharge.Single(r => r.Policy == "PausesAgents").You);
@@ -52,7 +52,7 @@ void the_bookkeeper_reads_every_figure_and_an_archivist_her_own() {
   var morning = AMorningAtTheArchive();
   var whole = "";
   runas (Maeve) {
-    var spent = SpendingBoardOf("month");
+    var spent = SpendingBoard.Read("month");
     whole = spent.Total;
     Assert.Equal("$0.0134", whole);
     Assert.Equal(6, spent.Pieces);
@@ -63,10 +63,10 @@ void the_bookkeeper_reads_every_figure_and_an_archivist_her_own() {
     Assert.Equal("Describer, a day", spent.Limits.Single().On);
     Assert.Equal("$0.0084", spent.Limits.Single().Against);
     Assert.Equal(2, spent.Stopped.Count);
-    Assert.Equal("Accession of reel 0412", WorkBoardOf(new WorkFilter { Status = "waiting" }).Lines.Single().About);
+    Assert.Equal("Accession of reel 0412", WorkBoard.Read(new WorkFilter { Status = "waiting" }).Lines.Single().About);
   }
   runas (Desmond) {
-    var spent = SpendingBoardOf("month");
+    var spent = SpendingBoard.Read("month");
     Assert.True(spent.ReadsAll);
     Assert.Equal(whole, spent.Total);
     Assert.Equal("$0.0046", spent.ByPerson.Single(l => l.Label == "Jonas Reiter").Spent);
@@ -74,33 +74,33 @@ void the_bookkeeper_reads_every_figure_and_an_archivist_her_own() {
     Assert.Equal(2, spent.Stopped.Count);
     Assert.True(spent.Stopped.All(s => s.About == ""));
     Assert.True(spent.Stopped.All(s => s.Said == "It was stopped before it finished: its money or its turns ran out."));
-    var work = WorkBoardOf(new WorkFilter { Pieces = true });
+    var work = WorkBoard.Read(new WorkFilter { Pieces = true });
     Assert.True(work.ReadsAll);
     Assert.Equal(6, work.Matching);
     Assert.True(work.Lines.All(l => l.About == "" && l.Waits == "" && l.Ended == ""));
     Assert.Equal("$0.0040", work.Lines.Single(l => l.AgentName == "Rights clerk").Cost);
     Assert.Equal("Jonas Reiter", work.Lines.Single(l => l.AgentName == "Registrar").For);
     // Nothing is his to do to any of it.
-    var controls = WorkControlsOf(morning.Accession)!;
+    var controls = WorkControls.Read(morning.Accession)!;
     Assert.False(controls.MayStop);
     Assert.False(controls.MayHand);
     Assert.False(controls.MayRetry);
     Assert.Equal("", controls.About);
-    Assert.False(AgentProfileOf(TheDescriber).MayPause);
+    Assert.False(AgentProfile.Read(TheDescriber).MayPause);
   }
   runas (Priya) {
-    var spent = SpendingBoardOf("month");
+    var spent = SpendingBoard.Read("month");
     Assert.False(spent.ReadsAll);
     Assert.Equal("$0.0088", spent.Total);
-    Assert.Equal(3, WorkBoardOf(new WorkFilter()).Matching);
-    Assert.Null(WorkControlsOf(morning.Accession));
-    Assert.Equal("$0.0088", RosterOf().Today);
+    Assert.Equal(3, WorkBoard.Read(new WorkFilter()).Matching);
+    Assert.Null(WorkControls.Read(morning.Accession));
+    Assert.Equal("$0.0088", Roster.Read().Today);
   }
   // The curator teaches the agents: she reads every piece of work, with what it said — and presses nothing on it.
   runas (Calla) {
-    Assert.Equal(4, WorkBoardOf(new WorkFilter()).Matching);
+    Assert.Equal(4, WorkBoard.Read(new WorkFilter()).Matching);
     Assert.Equal("Accession of reel 0412", AgentTask.Single(t => t.Id == morning.Accession).About);
-    var controls = WorkControlsOf(morning.Accession);
+    var controls = WorkControls.Read(morning.Accession);
     Assert.True(controls == null || (!controls!.MayStop && !controls!.MayHand && !controls!.MayRetry));
   }
 }
@@ -112,30 +112,30 @@ void calling_off_and_handing_over_are_for_whoever_the_work_is_for_or_supervises(
   var morning = AMorningAtTheArchive();
   // Another archivist: the accession is not hers to see, so not hers to stop or hand on.
   runas (Priya) {
-    Assert.Throws<AgentRefused>(() => StopWorkFromManagement(morning.Accession, "No."));
-    Assert.Throws<AgentRefused>(() => HandWorkToPerson(morning.Accession, Priya.Id, "I will take it."));
+    Assert.Throws<AgentRefused>(() => WorkControls.StopWork(morning.Accession, "No."));
+    Assert.Throws<AgentRefused>(() => WorkControls.HandToPerson(morning.Accession, Priya.Id, "I will take it."));
   }
   // The bookkeeper reads its receipt, and that is all.
   runas (Desmond) {
-    Assert.Denied(() => { StopWorkFromManagement(morning.Accession, "Too dear."); UnitOfWork.Commit(); });
+    Assert.Denied(() => { WorkControls.StopWork(morning.Accession, "Too dear."); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
-    var refused = Assert.Throws<AgentRefused>(() => HandWorkToPerson(morning.Accession, Desmond.Id, "Too dear."));
+    var refused = Assert.Throws<AgentRefused>(() => WorkControls.HandToPerson(morning.Accession, Desmond.Id, "Too dear."));
     Assert.Equal("This piece of work is not yours to hand on.", refused.Message);
   }
   runas (Jonas) {
     Assert.Equal(AgentTaskStatus.Waiting, AgentTask.Single(t => t.Id == morning.Accession).Status);
     // His own. It is handed to a person — never to an agent's own account — and with a note.
-    Assert.Throws<ValidationException>(() => HandWorkToPerson(morning.Accession, Maeve.Id, " "));
-    var agent = Assert.Throws<ValidationException>(() => HandWorkToPerson(morning.Accession, Actor.Of<Describer>().Id, "Describe it instead."));
+    Assert.Throws<ValidationException>(() => WorkControls.HandToPerson(morning.Accession, Maeve.Id, " "));
+    var agent = Assert.Throws<ValidationException>(() => WorkControls.HandToPerson(morning.Accession, Actor.Of<Describer>().Id, "Describe it instead."));
     Assert.Equal("That is an agent's own account. Hand it to a person.", agent.Message);
-    var controls = WorkControlsOf(morning.Accession)!;
+    var controls = WorkControls.Read(morning.Accession)!;
     Assert.True(controls.MayStop);
     Assert.True(controls.MayHand);
     Assert.Equal(["Calla Whitlock", "Desmond Achebe", "Ingrid Solberg", "Jonas Reiter (you)", "Maeve Okonkwo", "Priya Nair"], controls.People.Select(p => p.Name).ToList());
-    HandWorkToPerson(morning.Accession, Maeve.Id, "It needs the head's eye: the reel may be decomposing.");
+    WorkControls.HandToPerson(morning.Accession, Maeve.Id, "It needs the head's eye: the reel may be decomposing.");
     UnitOfWork.Commit();
     // Once: it is with her until she answers.
-    var twice = Assert.Throws<AgentRefused>(() => HandWorkToPerson(morning.Accession, Priya.Id, "Or Priya."));
+    var twice = Assert.Throws<AgentRefused>(() => WorkControls.HandToPerson(morning.Accession, Priya.Id, "Or Priya."));
     Assert.Equal("It has been handed to somebody already, and they have not answered yet.", twice.Message);
   }
   LetItGoOn();
@@ -144,7 +144,7 @@ void calling_off_and_handing_over_are_for_whoever_the_work_is_for_or_supervises(
     Assert.Equal(AgentTaskStatus.Cancelled, receipt.Status);
     Assert.StartsWith("Handed to Maeve Okonkwo: It needs the head's eye", receipt.StopWhy);
     Assert.Equal(0, Trajectory.StillGoing(morning.Accession).Count);
-    var after = WorkControlsOf(morning.Accession)!;
+    var after = WorkControls.Read(morning.Accession)!;
     Assert.False(after.MayStop);
     Assert.Equal("Maeve Okonkwo", after.HandedTo);
     // His own, called off: his to try again.
@@ -157,7 +157,7 @@ void calling_off_and_handing_over_are_for_whoever_the_work_is_for_or_supervises(
     mine.Answer(RequestAnswer.Choose(mine.Title == "" ? "" : JsonSerializer.Deserialize<List<RequestOption>>(mine.OptionsJson)[0].Key));
   }
   Background.Settle();
-  runas (Jonas) { Assert.Equal("", WorkControlsOf(morning.Accession)!.HandedTo); }
+  runas (Jonas) { Assert.Equal("", WorkControls.Read(morning.Accession)!.HandedTo); }
 }
 
 /// A standing rule is given from the screens by whoever the app admits — for their own work, or, by whoever
@@ -166,14 +166,14 @@ void calling_off_and_handing_over_are_for_whoever_the_work_is_for_or_supervises(
 void a_rule_is_given_and_taken_back_by_whoever_the_app_admits() {
   var quarantine = Actions.Of(QuarantineReel).Name;
   var skill = "Archive.CheckCondition";
-  runas (Desmond) { Assert.Denied(() => AllowAloneFromManagement(TheChecker, quarantine, skill, false)); }
+  runas (Desmond) { Assert.Denied(() => RulesBoard.AllowAlone(TheChecker, quarantine, skill, false)); }
   runas (Priya) {
     // An archivist says it for her own work, and not for everybody's.
-    var refused = Assert.Throws<AgentRefused>(() => AllowAloneFromManagement(TheChecker, quarantine, skill, true));
+    var refused = Assert.Throws<AgentRefused>(() => RulesBoard.AllowAlone(TheChecker, quarantine, skill, true));
     Assert.StartsWith("A rule for the work an agent does for anybody is for whoever supervises the agents.", refused.Message);
-    AllowAloneFromManagement(TheChecker, quarantine, skill, false);
+    RulesBoard.AllowAlone(TheChecker, quarantine, skill, false);
     UnitOfWork.Commit();
-    var board = RulesBoardOf();
+    var board = RulesBoard.Read();
     Assert.True(board.MayWiden);
     Assert.False(board.MayWidenForAll);
     var rule = board.Standing.Single();
@@ -186,16 +186,16 @@ void a_rule_is_given_and_taken_back_by_whoever_the_app_admits() {
   }
   // Jonas neither sees her rule nor takes it back.
   runas (Jonas) {
-    Assert.Equal(0, RulesBoardOf().Standing.Count);
-    Assert.False(RulesBoardOf().CouldWiden.Single().CoveredForMe);
+    Assert.Equal(0, RulesBoard.Read().Standing.Count);
+    Assert.False(RulesBoard.Read().CouldWiden.Single().CoveredForMe);
   }
   runas (Maeve) {
-    var rule = RulesBoardOf().Standing.Single();
+    var rule = RulesBoard.Read().Standing.Single();
     Assert.True(rule.MayTakeBack);
-    Assert.Throws<ValidationException>(() => TakeBackRule(rule.Id, ""));
-    TakeBackRule(rule.Id, "Quarantines are the head's to see.");
+    Assert.Throws<ValidationException>(() => RulesBoard.TakeBack(rule.Id, ""));
+    RulesBoard.TakeBack(rule.Id, "Quarantines are the head's to see.");
     UnitOfWork.Commit();
-    var board = RulesBoardOf();
+    var board = RulesBoard.Read();
     Assert.Equal(0, board.Standing.Count);
     Assert.Equal("Maeve Okonkwo", board.TakenBack.Single().TakenBackBy);
   }

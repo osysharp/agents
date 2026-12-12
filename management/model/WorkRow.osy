@@ -1,0 +1,33 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+/// A line of work, as every list of work shows it: what it is about, who is doing what for whom, when, what it
+/// cost, and where it stands.
+[Composable]
+internal component WorkRow(WorkLine line, string at = "/agents", bool first = false, bool showAgent = true) {
+  // A piece another piece handed on carries the same "about" as the work at the top: it is told apart by its job.
+  live var what = line.Parent != null && line.Skill != "" ? line.Skill + (line.About == "" ? "" : " (" + line.About + ")")
+                : line.About != "" ? line.About : (line.Skill != "" ? line.Skill : "A question");
+  live var who = (showAgent ? line.AgentName + (line.Skill == "" ? "" : ", " + line.Skill.ToLower()) + ", for " : "For ") + line.For;
+  render {
+    Row(gap: 3, px: 4, py: 3, align: Align.Start, borderTW: first ? 0 : 1, border: Colors.Border, label: "Work: " + what + (line.Attempt > 1 ? " (attempt " + line.Attempt.ToString() + ")" : "")) {
+      Stack(gap: 1, grow: 1, minW: "0") {
+        Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+          TextLink(what, to: ManagementLinks.ToWork(at, line.Task));
+          if (line.Attempt > 1) { Text("attempt " + line.Attempt.ToString(), fontSize: FontSize.Caption, color: Colors.TextMuted); }
+          if (line.Parent != null) { Text("handed on", fontSize: FontSize.Caption, color: Colors.TextMuted); }
+        }
+        Text(who, fontSize: FontSize.Label, color: Colors.TextSecondary);
+        if (line.Waits != "") { Text("Waits for " + line.Waits, fontSize: FontSize.Label, color: Colors.Warning.Strong, lineHeight: "1.45"); }
+        if (line.Ended != "") { Text(line.Ended, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.45", maxW: "62ch"); }
+        Text("Started " + line.Started + ", " + line.Took + (line.Process == "" ? "" : ". A step of " + line.Process) + (line.ChargedTo == "" ? "" : ". Charged to " + line.ChargedTo), fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+      Stack(gap: 1, align: Align.End, shrink: 0) {
+        Badge(line.Stands, tone: ManagementWords.ToneOfStatus(line.Status));
+        Text(line.Cost + " of " + line.Limit, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+    }
+  }
+}

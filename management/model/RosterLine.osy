@@ -1,0 +1,31 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One agent, as a line of the roster.
+public class RosterLine {
+  /// The agent, by its class's full name, and as a person reads it.
+  public string Agent = "";
+  public string Name = "";
+  public string Purpose = "";
+  /// Who answers for it. "": nobody yet, and it does not run.
+  public string Sponsor = "";
+  public bool Paused = false;
+  public string PausedWhy = "";
+  /// "Working", "Waiting" (everything it has under way waits), "Idle", "Paused", "No sponsor".
+  public string State = "";
+  /// Its work under way now: being worked on, and stopped on a person or on work it handed on.
+  public int Working = 0;
+  public int Waiting = 0;
+  /// What the work it started today, and this month, has spent — and the most it may spend in a day, when it has a
+  /// limit, with what the meter has counted against that limit today.
+  public string Today = "";
+  public string Month = "";
+  public string DailyLimit = "";
+  public string AgainstLimit = "";
+  public int LimitPercent = 0;
+  public bool AtLimit = false;
+  /// The last thirty days: pieces of work started, and corrections people made of them.
+  public int Work30 = 0;
+  public int Corrections30 = 0;
+}

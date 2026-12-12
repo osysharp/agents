@@ -1,0 +1,41 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+[Composable]
+internal component WidenRow(WidenLine line, string at, bool mayWiden, bool forAll, bool first, Action<string> changed) {
+  string refused = "";
+  action ForMe() {
+    refused = "";
+    try { RulesBoard.AllowAlone(line.Agent, line.Action, line.Skill, false); changed(line.AgentName + " may " + ManagementWords.LowerFirstWord(line.Tool) + " alone from now on, for the work it does for you."); }
+    catch (Exception ex) { refused = ex.Message; }
+  }
+  action ForAll() {
+    refused = "";
+    try { RulesBoard.AllowAlone(line.Agent, line.Action, line.Skill, true); changed(line.AgentName + " may " + ManagementWords.LowerFirstWord(line.Tool) + " alone from now on, for anybody's work."); }
+    catch (Exception ex) { refused = ex.Message; }
+  }
+  render {
+    Stack(gap: 2, px: 4, py: 3, borderTW: first ? 0 : 1, border: Colors.Border, label: "Could change: " + line.AgentName + " " + line.Tool) {
+      Row(gap: 3, align: Align.Center, justify: Justify.Between, wrap: Wrapping.Wrap) {
+        Stack(gap: 1, minW: "0", grow: 1) {
+          Row(gap: 2, align: Align.Baseline, wrap: Wrapping.Wrap) {
+            Text(line.AgentName, fontSize: FontSize.Body, fontWeight: FontWeight.Semibold);
+            Text(line.Tool, fontSize: FontSize.Body);
+          }
+          Text("It " + line.Does + ". Proposed first, on " + line.SkillWords.ToLower() + "."
+               + (line.CoveredForAll ? " A rule already lets it, for anybody's work." : line.CoveredForMe ? " A rule already lets it, for your work." : ""),
+               fontSize: FontSize.Label, color: Colors.TextMuted, lineHeight: "1.45");
+        }
+        if (mayWiden && !line.CoveredForAll) {
+          Row(gap: 2, wrap: Wrapping.Wrap) {
+            if (!line.CoveredForMe) { Button("Alone, for my work", onPress: ForMe, size: Size.Sm); }
+            if (forAll) { Button("Alone, for everybody", onPress: ForAll, size: Size.Sm); }
+          }
+        }
+      }
+      if (refused != "") { Alert(refused, tone: Tone.Danger); }
+    }
+  }
+}

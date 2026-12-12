@@ -1,0 +1,9 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents.Inspector;
+
+/// What a person in charge does to a piece of work, added at the head of the inspector wherever the app draws one.
+[Contribution("In charge of this work")]
+component WorkControlsOnTheInspector(Guid task) : AgentWorkActions {
+  render { WorkInCharge(task); }
+}

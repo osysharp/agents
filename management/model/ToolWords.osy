@@ -1,0 +1,16 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One tool of an agent, under what its declaration says of it.
+public class ToolWords {
+  /// The tool as a person reads it — "Quarantine the reel" — and what running it does: "only reads", "changes
+  /// data", "sends something", "spends".
+  public string Label = "";
+  public string Does = "";
+  /// The skill it is a tool of, when the agent holds several.
+  public string Skill = "";
+  /// Where its proposals are put, when the skill sends them somewhere other than the person the work is for — "the
+  /// Finance queue". "": to the person the work is for.
+  public string PutTo = "";
+}

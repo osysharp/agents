@@ -1,0 +1,59 @@
+# Osysharp.Agents.Management — changes
+
+## 4.0.0
+- Grouped into classes (`osy restructure`). Calls move:
+  - `AgentHref(…)` → `ManagementLinks.ToAgent(…)`
+  - `AgentProfileOf(…)` → `AgentProfile.Read(…)`
+  - `AllowAloneFromManagement(…)` → `RulesBoard.AllowAlone(…)`
+  - `ChargedWords(…)` → `ManagementWords.ChargedTo(…)`
+  - `Dated(…)` → `ManagementWords.Dated(…)`
+  - `DatedWithTime(…)` → `ManagementWords.DatedWithTime(…)`
+  - `DayStart(…)` → `ManagementPeriods.DayStart(…)`
+  - `Declared(…)` → `AgentProfile.DeclarationOf(…)`
+  - `DoesWords(…)` → `ManagementWords.ToolDoes(…)`
+  - `EndedAs(…)` → `WorkLine.EndedAs(…)`
+  - `HandWorkToPerson(…)` → `WorkControls.HandToPerson(…)`
+  - `HowLong(…)` → `ManagementWords.HowLong(…)`
+  - `InWords(…)` → `ManagementWords.InWords(…)`
+  - `InstructionsHref(…)` → `ManagementLinks.ToInstructions(…)`
+  - `IsAnActor(…)` → `AgentControls.IsAnActor(…)`
+  - `LowerFirstWord(…)` → `ManagementWords.LowerFirstWord(…)`
+  - `Money(…)` → `ManagementWords.Amount(…)`
+  - `MonthStart(…)` → `ManagementPeriods.MonthStart(…)`
+  - `Named(…)` → `ManagementWords.Named(…)`
+  - `PauseFromManagement(…)` → `AgentControls.Pause(…)`
+  - `PeopleAdmittedTo(…)` → `RolesBoard.PeopleAdmittedTo(…)`
+  - `Plural(…)` → `ManagementWords.Plural(…)`
+  - `ResumeFromManagement(…)` → `AgentControls.Resume(…)`
+  - `RetryFromManagement(…)` → `WorkControls.TryAgain(…)`
+  - `RolesBoardOf()` → `RolesBoard.Read()`
+  - `RolesHref(…)` → `ManagementLinks.ToRoles(…)`
+  - `RosterHref(…)` → `ManagementLinks.ToRoster(…)`
+  - `RosterOf()` → `Roster.Read()`
+  - `RuleLineOf(…)` → `RuleLine.Describe(…)`
+  - `RulesBoardOf()` → `RulesBoard.Read()`
+  - `RulesHref(…)` → `ManagementLinks.ToRules(…)`
+  - `RunFormOf(…)` → `AgentControls.RunForm(…)`
+  - `RunFromManagement(…)` → `AgentControls.RunSkill(…)`
+  - `SkillOf(…)` → `AgentControls.SkillOf(…)`
+  - `SpendingBoardOf(…)` → `SpendingBoard.Read(…)`
+  - `SpendingHref(…)` → `ManagementLinks.ToSpending(…)`
+  - `SponsorFromManagement(…)` → `AgentControls.Sponsor(…)`
+  - `StandsAs(…)` → `ManagementWords.StandsAs(…)`
+  - `StateOf(…)` → `Roster.StateOf(…)`
+  - `StopAllWorkOf(…)` → `AgentControls.StopAllWork(…)`
+  - `StopWorkFromManagement(…)` → `WorkControls.StopWork(…)`
+  - `TakeBackRule(…)` → `RulesBoard.TakeBack(…)`
+  - `ToneOf(…)` → `ManagementWords.ToneOfStatus(…)`
+  - `ToneOfState(…)` → `ManagementWords.ToneOfState(…)`
+  - `UnderWayWords(…)` → `ManagementWords.WorkUnderWay(…)`
+  - `WaitingBoardOf()` → `WaitingBoard.Read()`
+  - `WaitingHref(…)` → `ManagementLinks.ToWaiting(…)`
+  - `WorkBoardOf(…)` → `WorkBoard.Read(…)`
+  - `WorkControlsOf(…)` → `WorkControls.Read(…)`
+  - `WorkHref(…)` → `ManagementLinks.ToWork(…)`
+  - `WorkLineOf(…)` → `WorkLine.Describe(…)`
+  - `WorkListHref(…)` → `ManagementLinks.ToWorkList(…)`
+- No longer public, so a project cannot call them: `Admitted(…)`, `RoleOf(…)`, `Shares(…)`, `TookWords(…)`, `ToolLabel(…)`, `WindowWords(…)`. They are the package's own now.
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project moves when it bumps the kit: `use Osysharp.Agents.Management@4;`, then the calls above.

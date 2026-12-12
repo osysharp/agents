@@ -1,0 +1,12 @@
+namespace Osysharp.Agents.Management;
+
+/// A fact with its name over it — "Started" over "5 May 2031, 08:00".
+[Composable]
+internal component FactOf(string name, string value) {
+  render {
+    Stack(gap: 1, minW: "9rem", label: name) {
+      Text(name, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      Text(value, fontSize: FontSize.Body, fontWeight: FontWeight.Medium);
+    }
+  }
+}

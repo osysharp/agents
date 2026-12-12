@@ -1,0 +1,111 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Ui;
+
+// The Work screens: all the agents' work, narrowed by agent, state, person, time and what it was charged to; one
+// piece of it, as the inspector draws it; and what a person in charge does to it — call it off, try it again, hand
+// it to a person — which this kit adds to the inspector wherever the app shows one.
+
+/// ⭐ ALL THE AGENTS' WORK, newest first, as whoever is looking may read it. Narrow it by where it stands, by agent,
+/// by when it started, by who it is for, by the process it is a step of and by what it was charged to; each line
+/// opens the piece of work.
+///
+/// In a test: `Ui.Click("Waiting", within: "Where it stands")`, `Ui.Click("Describer", within: "Which agent")`,
+/// `Ui.Fill("For whom", "Jonas")`.
+[Composable]
+public component AgentWorkList(string at = "/agents", string agent = "") {
+  WorkBoard? board = null;
+  bool loaded = false;
+  string problem = "";
+  string status = "";
+  string only = agent;
+  string since = "";
+  string person = "";
+  string charged = "";
+  string process = "";
+  bool pieces = false;
+  int take = 40;
+
+  action Load() {
+    try {
+      board = WorkBoard.Read(new WorkFilter { Agent = only, Status = status, Person = person, Since = since, ChargedTo = charged, Process = process, Pieces = pieces, Take = take });
+      problem = "";
+    } catch (Exception ex) { problem = ex.Message; }
+    loaded = true;
+  }
+  on mount { Load(); }
+
+  action Stands(string s) { status = s; take = 40; Load(); }
+  action Of(string a) { only = a; take = 40; Load(); }
+  action Since(string s) { since = s; take = 40; Load(); }
+  action Search() { take = 40; Load(); }
+  action Pieces() { Load(); }
+  action More() { take = take + 40; Load(); }
+  action Clear() { status = ""; only = ""; since = ""; person = ""; charged = ""; process = ""; pieces = false; take = 40; Load(); }
+
+  render {
+    Stack(gap: 5, w: "100%", label: "Work") {
+      if (!loaded) { ListSkeleton("Loading the work"); }
+      if (loaded && board == null) { Alert("The work could not be shown: " + problem, tone: Tone.Danger); }
+      if (board != null) {
+        Stack(gap: 2, label: "In all") {
+          Text("Work", fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", lineHeight: "1.2");
+          Text(ManagementWords.WorkUnderWay(board.Working, board.Waiting) + (board.ReadsAll ? "" : " You see the work you asked for."),
+               fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+        }
+
+        Stack(gap: 3, label: "Narrow it") {
+          Box(w: "100%", overflowX: Overflow.Auto, label: "Where it stands") {
+            Tabs {
+              Tab("All", selected: status == "", onPress: () => Stands(""));
+              Tab("Under way", selected: status == "open", onPress: () => Stands("open"));
+              Tab("Waiting", selected: status == "waiting", onPress: () => Stands("waiting"));
+              Tab("Done", selected: status == "done", onPress: () => Stands("done"));
+              Tab("Could not finish", selected: status == "failed", onPress: () => Stands("failed"));
+              Tab("Stopped", selected: status == "stopped", onPress: () => Stands("stopped"));
+              Tab("Called off", selected: status == "calledoff", onPress: () => Stands("calledoff"));
+            }
+          }
+          Row(gap: 2, wrap: Wrapping.Wrap, align: Align.Center, label: "Which agent") {
+            Button("Every agent", onPress: () => Of(""), tone: only == "" ? Tone.Primary : Tone.Default, size: Size.Sm);
+            foreach (var a in board.Agents) {
+              Button(a.Name, onPress: () => Of(a.Agent), tone: only == a.Agent ? Tone.Primary : Tone.Default, size: Size.Sm);
+            }
+          }
+          Row(gap: 2, wrap: Wrapping.Wrap, align: Align.Center, label: "Started") {
+            Button("Any time", onPress: () => Since(""), tone: since == "" ? Tone.Primary : Tone.Default, size: Size.Sm);
+            Button("Today", onPress: () => Since("today"), tone: since == "today" ? Tone.Primary : Tone.Default, size: Size.Sm);
+            Button("Last 7 days", onPress: () => Since("week"), tone: since == "week" ? Tone.Primary : Tone.Default, size: Size.Sm);
+            Button("This month", onPress: () => Since("month"), tone: since == "month" ? Tone.Primary : Tone.Default, size: Size.Sm);
+          }
+          Row(gap: 3, wrap: Wrapping.Wrap, align: Align.End) {
+            Box(minW: "min(100%, 14rem)") { Field("For whom", value: person, placeholder: "A name", onEnter: Search); }
+            Box(minW: "min(100%, 14rem)") { Field("Process", value: process, placeholder: "A process's name", onEnter: Search); }
+            Box(minW: "min(100%, 14rem)") { Field("Charged to", value: charged, placeholder: "assignment, case…", onEnter: Search); }
+            Button("Find", onPress: Search);
+          }
+          Row { Checkbox("Pieces that other work handed on, too", value: pieces, onToggle: Pieces); }
+        }
+
+        Stack(gap: 2, label: "The work") {
+          Row(gap: 3, align: Align.Baseline, justify: Justify.Between, wrap: Wrapping.Wrap) {
+            Text(board.Matching == 0 ? "Nothing" : board.Matching == 1 ? "1 piece of work" : board.Matching.ToString() + " pieces of work", fontSize: FontSize.Label, color: Colors.TextMuted, label: "How many");
+            if (status != "" || only != "" || since != "" || person != "" || charged != "" || process != "" || pieces) { Button("Show everything", onPress: Clear, tone: Tone.Ghost, size: Size.Sm); }
+          }
+          if (board.Lines.Count == 0) {
+            EmptyState(status == "" && only == "" && since == "" && person == "" && charged == "" && process == "" ? "No work yet" : "Nothing matches",
+                       body: status == "" && only == "" && since == "" && person == "" && charged == "" && process == ""
+                             ? "Work is listed here as the agents are given it." : "Widen what you asked for, or show everything.");
+          }
+          if (board.Lines.Count > 0) {
+            Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg) {
+              foreach (var line in board.Lines) { WorkRow(line, at, line.Task == board.Lines[0].Task); }
+            }
+          }
+          if (board.Matching > board.Lines.Count) { Row { Button("Show more", onPress: More, tone: Tone.Ghost); } }
+        }
+      }
+    }
+  }
+}

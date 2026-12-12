@@ -1,0 +1,14 @@
+namespace Osysharp.Agents.Management;
+
+
+/// One policy, as a line of the table.
+public class RoleLine {
+  /// The policy, as an app writes it, and the kit that declares it.
+  public string Policy = "";
+  public string Kit = "";
+  /// What it admits somebody to, and who it admits until the app says otherwise.
+  public string Admits = "";
+  public string UntilSaid = "";
+  /// It admits whoever is looking.
+  public bool You = false;
+}

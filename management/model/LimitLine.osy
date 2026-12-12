@@ -1,0 +1,16 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+
+/// One limit, and what has been counted against it.
+public class LimitLine {
+  /// What it is a limit on, in words — "ConditionChecker, a day", "Everybody, each a month".
+  public string On = "";
+  public string Limit = "";
+  public string Against = "";
+  public int Percent = 0;
+  public bool Reached = false;
+  /// How many calls it refused this period.
+  public int Refused = 0;
+  public string Agent = "";
+}

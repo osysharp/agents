@@ -1,0 +1,100 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Ui;
+
+/// ⭐ WHAT THE AGENTS' WORK COST: in all, and by agent, skill, person and what it was charged to; every limit with
+/// what the meter has counted against it; and the work a limit stopped. Summed from the receipts and the meter as
+/// whoever is looking may read them — no model is asked anything.
+///
+/// In a test: `Ui.Click("Today")`, `Assert.TextIs("$0.0120", within: "spent on work started this month")`.
+[Composable]
+public component AgentSpending(string at = "/agents") {
+  SpendingBoard? board = null;
+  bool loaded = false;
+  string problem = "";
+  string period = "month";
+
+  action Load() {
+    try { board = SpendingBoard.Read(period); problem = ""; } catch (Exception ex) { problem = ex.Message; }
+    loaded = true;
+  }
+  on mount { Load(); }
+  action Show(string p) { period = p; Load(); }
+
+  render {
+    Stack(gap: 6, w: "100%", maxW: "860px", label: "Spending") {
+      if (!loaded) { ListSkeleton("Loading what was spent"); }
+      if (loaded && board == null) { Alert("What was spent could not be shown: " + problem, tone: Tone.Danger); }
+      if (board != null) {
+        Stack(gap: 3, label: "In all") {
+          Box(w: "100%", overflowX: Overflow.Auto, label: "Period") {
+            Tabs {
+              Tab("Today", selected: period == "today", onPress: () => Show("today"));
+              Tab("Last 7 days", selected: period == "week", onPress: () => Show("week"));
+              Tab("This month", selected: period == "month", onPress: () => Show("month"));
+              Tab("All time", selected: period == "all", onPress: () => Show("all"));
+            }
+          }
+          Metric("spent on work started " + board.PeriodWords, text: board.Total);
+          Text((board.Pieces == 0 ? "No work" : board.Pieces == 1 ? "1 piece of work" : board.Pieces.ToString() + " pieces of work") + ", "
+               + (board.ModelCalls == 1 ? "1 model call" : board.ModelCalls.ToString() + " model calls") + "." + (board.ReadsAll ? "" : " You see the work you asked for."),
+               fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", label: "How much work");
+        }
+
+        if (board.Pieces == 0) {
+          EmptyState("Nothing was spent " + board.PeriodWords, body: "What each piece of work costs is counted as its models answer.");
+        }
+        if (board.Pieces > 0) {
+          Breakdown("By agent", board.ByAgent, at);
+          Breakdown("By skill", board.BySkill, at);
+          Breakdown("By who it was for", board.ByPerson, at);
+          if (board.ByProcess.Count > 0) { Breakdown("By process", board.ByProcess, at); }
+          if (board.ByCharge.Count > 0) { Breakdown("By what it was charged to", board.ByCharge, at); }
+        }
+
+        Stack(gap: 3, label: "Limits") {
+          Stack(gap: 1) {
+            Text("Limits", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            Text("Room is held against a limit before a model is called, so nothing is spent past one. Counted now, whatever period is shown above.", fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "66ch");
+          }
+          if (board.Limits.Count == 0) { Text("No agent has a limit for a day, and the app has set no budget. Each piece of work is still held to its own.", fontSize: FontSize.Body, color: Colors.TextSecondary, lineHeight: "1.5", maxW: "62ch"); }
+          if (board.Limits.Count > 0) {
+            Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg) {
+              foreach (var l in board.Limits) {
+                Row(gap: 3, px: 4, py: 3, align: Align.Center, wrap: Wrapping.Wrap, borderTW: l.On == board.Limits[0].On ? 0 : 1, border: Colors.Border, label: "Limit: " + l.On) {
+                  Stack(gap: 1, grow: 1, minW: "min(100%, 14rem)") {
+                    Text(l.On, fontSize: FontSize.Body, fontWeight: FontWeight.Medium);
+                    if (l.Reached) { Text("Reached. Calls that would pass it are refused.", fontSize: FontSize.Caption, color: Colors.Danger.Text); }
+                    if (l.Refused > 0) { Text(l.Refused == 1 ? "It refused 1 call this period." : "It refused " + l.Refused.ToString() + " calls this period.", fontSize: FontSize.Caption, color: Colors.Danger.Text); }
+                  }
+                  Stack(gap: 1, align: Align.End, shrink: 0) {
+                    Text(l.Against + " of " + l.Limit, fontSize: FontSize.Label, color: l.Reached ? Colors.Danger.Text : Colors.OnSurface);
+                    Box(w: "11rem") { ProgressBar(percent: l.Percent, tone: l.Reached ? Tone.Danger : Tone.Primary, label: "Against the limit"); }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (board.Stopped.Count > 0) {
+          Stack(gap: 3, label: "Stopped at a limit") {
+            Text("Stopped at a limit", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+            Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg) {
+              foreach (var s in board.Stopped) {
+                Row(gap: 3, px: 4, py: 3, align: Align.Start, borderTW: s.Task == board.Stopped[0].Task ? 0 : 1, border: Colors.Border, label: "Stopped: " + s.AgentName) {
+                  Stack(gap: 1, grow: 1, minW: "0") {
+                    TextLink(s.About == "" ? s.AgentName + "'s work" : s.About, to: ManagementLinks.ToWork(at, s.Task));
+                    Text(s.Said, fontSize: FontSize.Label, color: Colors.TextSecondary, lineHeight: "1.45", maxW: "62ch");
+                    Text(s.AgentName + ", started " + s.When, fontSize: FontSize.Caption, color: Colors.TextMuted);
+                  }
+                  Text(s.Cost, fontSize: FontSize.Label, color: Colors.TextMuted);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

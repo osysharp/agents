@@ -1,0 +1,7 @@
+namespace Osysharp.Agents.Management;
+
+/// Somebody who can be named as an agent's sponsor.
+public class PersonChoice {
+  public Guid Id;
+  public string Name = "";
+}

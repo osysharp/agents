@@ -1,0 +1,61 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Llm;
+
+// What the Work screens read: the agents' work as whoever is looking may read it — filtered and counted where it is
+// stored (here); one piece of it in full and what may be done to it is `WorkControls`'.
+
+/// The list, with what it was narrowed from.
+public class WorkBoard {
+  public bool ReadsAll = false;
+  public List<WorkLine> Lines = [];
+  /// How many pieces match in all — the list shows the newest `Take` of them.
+  public int Matching = 0;
+  /// Under way now, over everything whoever is looking may read: being worked on, and waiting.
+  public int Working = 0;
+  public int Waiting = 0;
+  public List<AgentChoice> Agents = [];
+
+  /// ⭐ THE AGENTS' WORK, newest first, as whoever is looking may read it — narrowed where it is stored.
+  [Server, Authorize(IsAuthenticated)]
+  public static WorkBoard Read(WorkFilter filter) {
+    var me = Session.CurrentUser;
+    var now = DateTime.UtcNow;
+    var board = new WorkBoard { ReadsAll = Security.Authorize(me, ReadsAllAgentWork) };
+    foreach (var a in App.Setting<AgentsSetup>().Agents) {
+      var name = a.GetType().FullName;
+      board.Agents.Add(new AgentChoice { Agent = name, Name = Osysharp.Agents.Agents.ShortName(name) });
+    }
+    board.Working = AgentTask.Count(t => t.Status == AgentTaskStatus.Working);
+    board.Waiting = AgentTask.Count(t => t.Status == AgentTaskStatus.Waiting);
+
+    var agent = filter.Agent;
+    var status = filter.Status;
+    var person = filter.Person.Trim();
+    var charged = filter.ChargedTo.Trim();
+    var process = filter.Process.Trim();
+    var pieces = filter.Pieces;
+    var from = filter.Since == "today" ? ManagementPeriods.DayStart(now) : filter.Since == "week" ? now.AddDays(-7) : filter.Since == "month" ? ManagementPeriods.MonthStart(now) : new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    var query = AgentTask.Where(t => t.StartedAt >= from
+      && (agent == "" || t.Agent == agent)
+      && (pieces || t.Parent == null)
+      && (person == "" || t.Requester.DisplayName.Contains(person))
+      && (charged == "" || t.ChargedTo.Contains(charged))
+      && (process == "" || t.RunWorkflow.Contains(process))
+      && (status == ""
+          || (status == "open" && (t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting))
+          || (status == "working" && t.Status == AgentTaskStatus.Working)
+          || (status == "waiting" && t.Status == AgentTaskStatus.Waiting)
+          || (status == "done" && t.Status == AgentTaskStatus.Done)
+          || (status == "failed" && t.Status == AgentTaskStatus.Failed)
+          || (status == "stopped" && t.Status == AgentTaskStatus.Stopped)
+          || (status == "calledoff" && t.Status == AgentTaskStatus.Cancelled)));
+    board.Matching = query.Count();
+    var take = filter.Take < 1 ? 40 : Math.Min(filter.Take, 200);
+    foreach (var t in query.OrderByDescending(t => t.StartedAt).Take(take).Include(t => t.Requester).ToList()) {
+      board.Lines.Add(WorkLine.Describe(t, me, now));
+    }
+    return board;
+  }
+}

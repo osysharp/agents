@@ -1,0 +1,403 @@
+# restructure.plan — Osysharp.Agents.Management
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 118 declarations: 59 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 59 stay.
+# names: 37 renamed, 0 need a name, 22 keep theirs.
+
+## dependents — 2 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../../demo/agents-desk  app
+../../starters/agents   app
+
+## docs — 2 pages read, 5 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/management.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:29
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:62
+# left untouched, does not parse as Osy#: README.md:7
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Docs/reference/agent/management.md:18: AgentProfileOf
+# ../../Docs/reference/agent/management.md:18: AllowAloneFromManagement
+# ../../Docs/reference/agent/management.md:18: HandWorkToPerson
+# ../../Docs/reference/agent/management.md:18: PauseFromManagement
+# ../../Docs/reference/agent/management.md:18: PeopleAdmittedTo
+# ../../Docs/reference/agent/management.md:18: ResumeFromManagement
+# ../../Docs/reference/agent/management.md:18: RetryFromManagement
+# ../../Docs/reference/agent/management.md:18: RolesBoardOf
+# ../../Docs/reference/agent/management.md:18: RosterOf
+# ../../Docs/reference/agent/management.md:18: RulesBoardOf
+# ../../Docs/reference/agent/management.md:18: SpendingBoardOf
+# ../../Docs/reference/agent/management.md:18: SponsorFromManagement
+# ../../Docs/reference/agent/management.md:18: StopAllWorkOf
+# ../../Docs/reference/agent/management.md:18: StopWorkFromManagement
+# ../../Docs/reference/agent/management.md:18: TakeBackRule
+# ../../Docs/reference/agent/management.md:18: WaitingBoardOf
+# ../../Docs/reference/agent/management.md:18: WorkBoardOf
+# ../../Docs/reference/agent/management.md:18: WorkControlsOf
+# model/Work.osy:81: Money
+# tests/model/app.osy:51: Money
+
+## homes — name, kind, home, as; why; how many references name it
+Admitted                    function  -> RolesBoard          static              # pinned · 1 reference in 1 file
+AgentHref                   function  -> ManagementLinks     static              # pinned · 6 references in 3 files
+AgentProfileOf              function  -> AgentProfile        static              # pinned · 7 references in 5 files
+AllowAloneFromManagement    function  -> RulesBoard          static              # pinned · 5 references in 2 files
+ChargedWords                function  -> ManagementWords     static              # pinned · 2 references in 2 files
+Dated                       function  -> ManagementWords     static              # pinned · 3 references in 1 file
+DatedWithTime               function  -> ManagementWords     static              # pinned · 5 references in 4 files
+DayStart                    function  -> ManagementPeriods   static              # pinned · 4 references in 3 files
+Declared                    function  -> AgentProfile        static              # pinned · 2 references in 1 file
+DoesWords                   function  -> ManagementWords     static              # pinned · 2 references in 2 files
+EndedAs                     function  -> WorkLine            static              # pinned · 2 references in 2 files
+HandWorkToPerson            function  -> WorkControls        static              # pinned · 7 references in 2 files
+HandedOverSubject           const     -> WorkControls        const               # pinned · 3 references in 1 file
+HowLong                     function  -> ManagementWords     static              # pinned · 5 references in 2 files
+InWords                     function  -> ManagementWords     static              # pinned · 6 references in 3 files
+InstructionsHref            function  -> ManagementLinks     static              # pinned · 1 reference in 1 file
+IsAnActor                   function  -> AgentControls       static              # pinned · 4 references in 3 files
+LowerFirstWord              function  -> ManagementWords     static              # pinned · 4 references in 1 file
+Money                       function  -> ManagementWords     static              # pinned · 30 references in 4 files
+MonthStart                  function  -> ManagementPeriods   static              # pinned · 4 references in 3 files
+Named                       function  -> ManagementWords     static              # pinned · 22 references in 7 files
+PauseFromManagement         function  -> AgentControls       static              # pinned · 1 reference in 1 file
+PeopleAdmittedTo            function  -> RolesBoard          static              # pinned · 2 references in 2 files
+Plural                      function  -> ManagementWords     static              # pinned · 3 references in 1 file
+ResumeFromManagement        function  -> AgentControls       static              # pinned · 1 reference in 1 file
+RetryFromManagement         function  -> WorkControls        static              # pinned · 1 reference in 1 file
+RoleOf                      function  -> RolesBoard          static              # pinned · 15 references in 1 file
+RolesBoardOf                function  -> RolesBoard          static              # pinned · 4 references in 2 files
+RolesHref                   function  -> ManagementLinks     static              # pinned · 1 reference in 1 file
+RosterHref                  function  -> ManagementLinks     static              # pinned · 1 reference in 1 file
+RosterOf                    function  -> Roster              static              # pinned · 3 references in 3 files
+RuleLineOf                  function  -> RuleLine            static              # pinned · 1 reference in 1 file
+RulesBoardOf                function  -> RulesBoard          static              # pinned · 7 references in 3 files
+RulesHref                   function  -> ManagementLinks     static              # pinned · 2 references in 2 files
+RunFormOf                   function  -> AgentControls       static              # pinned · 1 reference in 1 file
+RunFromManagement           function  -> AgentControls       static              # pinned · 1 reference in 1 file
+Shares                      function  -> SpendingBoard       static              # pinned · 5 references in 1 file
+SkillOf                     function  -> AgentControls       static              # pinned · 2 references in 1 file
+SpendingBoardOf             function  -> SpendingBoard       static              # pinned · 4 references in 2 files
+SpendingHref                function  -> ManagementLinks     static              # pinned · 1 reference in 1 file
+SponsorFromManagement       function  -> AgentControls       static              # pinned · 1 reference in 1 file
+StandsAs                    function  -> ManagementWords     static              # pinned · 2 references in 2 files
+StateOf                     function  -> Roster              static              # pinned · 2 references in 1 file
+StopAllWorkOf               function  -> AgentControls       static              # pinned · 1 reference in 1 file
+StopWorkFromManagement      function  -> WorkControls        static              # pinned · 3 references in 2 files
+TakeBackRule                function  -> RulesBoard          static              # pinned · 3 references in 2 files
+ToneOf                      function  -> ManagementWords     static              # pinned · 1 reference in 1 file
+ToneOfState                 function  -> ManagementWords     static              # pinned · 2 references in 1 file
+TookWords                   function  -> WorkLine            static              # pinned · 1 reference in 1 file
+ToolLabel                   function  -> RulesBoard          static              # pinned · 1 reference in 1 file
+UnderWayWords               function  -> ManagementWords     static              # pinned · 2 references in 2 files
+WaitingBoardOf              function  -> WaitingBoard        static              # pinned · 2 references in 2 files
+WaitingHref                 function  -> ManagementLinks     static              # pinned · 1 reference in 1 file
+WindowWords                 function  -> SpendingBoard       static              # pinned · 1 reference in 1 file
+WorkBoardOf                 function  -> WorkBoard           static              # pinned · 5 references in 2 files
+WorkControlsOf              function  -> WorkControls        static              # pinned · 7 references in 2 files
+WorkHref                    function  -> ManagementLinks     static              # pinned · 4 references in 3 files
+WorkLineOf                  function  -> WorkLine            static              # pinned · 2 references in 2 files
+WorkListHref                function  -> ManagementLinks     static              # pinned · 2 references in 2 files
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+AgentRoster                 component -> model/AgentRoster.osy   # from model/AgentScreens.osy
+RosterRow                   component -> model/RosterRow.osy     # from model/AgentScreens.osy
+AgentProfilePage            component -> model/AgentProfilePage.osy # from model/AgentScreens.osy
+ToolGroup                   component -> model/ToolGroup.osy     # from model/AgentScreens.osy
+RunField                    component -> model/RunField.osy      # from model/AgentScreens.osy
+AgentCount                  class     -> model/AgentCount.osy    # from model/Agents.osy
+RosterLine                  class     -> model/RosterLine.osy    # from model/Agents.osy
+Roster                      class     -> model/Roster.osy        # from model/Agents.osy
+ToolWords                   class     -> model/ToolWords.osy     # from model/Agents.osy
+SkillWords                  class     -> model/SkillWords.osy    # from model/Agents.osy
+HandsOnWords                class     -> model/HandsOnWords.osy  # from model/Agents.osy
+SeatLine                    class     -> model/SeatLine.osy      # from model/Agents.osy
+PersonChoice                class     -> model/PersonChoice.osy  # from model/Agents.osy
+AgentProfile                class     -> model/AgentProfile.osy  # from model/Agents.osy
+RuleLine                    class     -> model/RuleLine.osy      # from model/Autonomy.osy
+WidenLine                   class     -> model/WidenLine.osy     # from model/Autonomy.osy
+RulesBoard                  class     -> model/RulesBoard.osy    # from model/Autonomy.osy
+WorkControls                class     -> model/WorkControls.osy  # from model/Controls.osy
+RoleLine                    class     -> model/RoleLine.osy      # from model/Roles.osy
+SponsorLine                 class     -> model/SponsorLine.osy   # from model/Roles.osy
+RolesBoard                  class     -> model/RolesBoard.osy    # from model/Roles.osy
+PeopleAgentsWaitOn          component -> model/PeopleAgentsWaitOn.osy # from model/Screens.osy
+WaitedRow                   component -> model/WaitedRow.osy     # from model/Screens.osy
+AgentStandingRules          component -> model/AgentStandingRules.osy # from model/Screens.osy
+RuleCard                    component -> model/RuleCard.osy      # from model/Screens.osy
+WidenRow                    component -> model/WidenRow.osy      # from model/Screens.osy
+AgentSpending               component -> model/AgentSpending.osy # from model/Screens.osy
+Breakdown                   component -> model/Breakdown.osy     # from model/Screens.osy
+AgentRolesBeside            component -> model/AgentRolesBeside.osy # from model/Screens.osy
+RoleRow                     component -> model/RoleRow.osy       # from model/Screens.osy
+AgentRoles                  component -> model/AgentRoles.osy    # from model/Screens.osy
+RoleGroup                   component -> model/RoleGroup.osy     # from model/Screens.osy
+AgentLink                   component -> model/AgentLink.osy     # from model/Shell.osy
+AgentsManagement            component -> model/AgentsManagement.osy # from model/Shell.osy
+ManagementStrip             component -> model/ManagementStrip.osy # from model/Shell.osy
+StripLink                   component -> model/StripLink.osy     # from model/Shell.osy
+FactOf                      component -> model/FactOf.osy        # from model/Shell.osy
+ListSkeleton                component -> model/ListSkeleton.osy  # from model/Shell.osy
+WorkRow                     component -> model/WorkRow.osy       # from model/Shell.osy
+SpendSum                    class     -> model/SpendSum.osy      # from model/Spending.osy
+SpendLine                   class     -> model/SpendLine.osy     # from model/Spending.osy
+LimitLine                   class     -> model/LimitLine.osy     # from model/Spending.osy
+StoppedLine                 class     -> model/StoppedLine.osy   # from model/Spending.osy
+SpendingBoard               class     -> model/SpendingBoard.osy # from model/Spending.osy
+WaitedLine                  class     -> model/WaitedLine.osy    # from model/Waiting.osy
+WaitedPerson                class     -> model/WaitedPerson.osy  # from model/Waiting.osy
+WaitingBoard                class     -> model/WaitingBoard.osy  # from model/Waiting.osy
+WorkLine                    class     -> model/WorkLine.osy      # from model/Work.osy
+WorkFilter                  class     -> model/WorkFilter.osy    # from model/Work.osy
+AgentChoice                 class     -> model/AgentChoice.osy   # from model/Work.osy
+WorkBoard                   class     -> model/WorkBoard.osy     # from model/Work.osy
+AgentWorkList               component -> model/AgentWorkList.osy # from model/WorkScreens.osy
+AgentWorkDetail             component -> model/AgentWorkDetail.osy # from model/WorkScreens.osy
+WorkControlsOnTheInspector  component -> model/WorkControlsOnTheInspector.osy # from model/WorkScreens.osy
+WorkInCharge                component -> model/WorkInCharge.osy  # from model/WorkScreens.osy
+
+## stays
+AgentChoice                 class     # kept a type of its own: your `keep` line
+AgentControls               class     # a class with behaviour stays its own type
+AgentCount                  class     # kept a type of its own: your `keep` line
+AgentLink                   component # a type of its own
+AgentProfile                class     # a class the plan gives members stays its own type
+AgentProfilePage            component # a type of its own
+AgentRoles                  component # a type of its own
+AgentRolesBeside            component # a type of its own
+AgentRoster                 component # a type of its own
+AgentSpending               component # a type of its own
+AgentStandingRules          component # a type of its own
+AgentWorkDetail             component # a type of its own
+AgentWorkList               component # a type of its own
+AgentsManagement            component # a type of its own
+Breakdown                   component # a type of its own
+FactOf                      component # a type of its own
+HandsOnWords                class     # kept a type of its own: your `keep` line
+LimitLine                   class     # kept a type of its own: your `keep` line
+ListSkeleton                component # a type of its own
+ManagementLinks             class     # a class with behaviour stays its own type
+ManagementPeriods           class     # a class with behaviour stays its own type
+ManagementStrip             component # a type of its own
+ManagementWords             class     # a class with behaviour stays its own type
+PeopleAgentsWaitOn          component # a type of its own
+PersonChoice                class     # kept a type of its own: your `keep` line
+RoleGroup                   component # a type of its own
+RoleLine                    class     # kept a type of its own: your `keep` line
+RoleRow                     component # a type of its own
+RolesBoard                  class     # a class the plan gives members stays its own type
+Roster                      class     # a class the plan gives members stays its own type
+RosterLine                  class     # kept a type of its own: your `keep` line
+RosterRow                   component # a type of its own
+RuleCard                    component # a type of its own
+RuleLine                    class     # a class the plan gives members stays its own type
+RulesBoard                  class     # a class the plan gives members stays its own type
+RunField                    component # a type of its own
+SeatLine                    class     # kept a type of its own: your `keep` line
+SkillWords                  class     # kept a type of its own: your `keep` line
+SpendLine                   class     # kept a type of its own: your `keep` line
+SpendSum                    class     # kept a type of its own: your `keep` line
+SpendingBoard               class     # a class the plan gives members stays its own type
+SponsorLine                 class     # kept a type of its own: your `keep` line
+StoppedLine                 class     # kept a type of its own: your `keep` line
+StripLink                   component # a type of its own
+ToolGroup                   component # a type of its own
+ToolWords                   class     # kept a type of its own: your `keep` line
+WaitedLine                  class     # kept a type of its own: your `keep` line
+WaitedPerson                class     # kept a type of its own: your `keep` line
+WaitedRow                   component # a type of its own
+WaitingBoard                class     # a class the plan gives members stays its own type
+WidenLine                   class     # kept a type of its own: your `keep` line
+WidenRow                    component # a type of its own
+WorkBoard                   class     # a class the plan gives members stays its own type
+WorkControls                class     # a class the plan gives members stays its own type
+WorkControlsOnTheInspector  component # a type of its own
+WorkFilter                  class     # kept a type of its own: your `keep` line
+WorkInCharge                component # a type of its own
+WorkLine                    class     # a class the plan gives members stays its own type
+WorkRow                     component # a type of its own
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+Admitted
+HandedOverSubject
+Plural
+RoleOf
+Shares
+SkillOf
+TookWords
+WindowWords
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+RosterRow                   # drawn only by AgentRoster
+ToolGroup                   # drawn only by AgentProfilePage
+RunField                    # drawn only by AgentProfilePage
+WaitedRow                   # drawn only by PeopleAgentsWaitOn
+RuleCard                    # drawn only by AgentStandingRules
+WidenRow                    # drawn only by AgentStandingRules
+Breakdown                   # drawn only by AgentSpending
+RoleGroup                   # drawn only by AgentRoles
+AgentLink                   # drawn only by AgentsManagement
+StripLink                   # drawn only by ManagementStrip
+FactOf                      # drawn only by AgentProfilePage
+ListSkeleton                # drawn only by AgentProfilePage, AgentRoles, AgentRoster, AgentSpending, AgentStandingRules, AgentWorkList, PeopleAgentsWaitOn
+
+## pins
+pin Admitted -> RolesBoard
+pin AgentHref -> ManagementLinks
+pin AgentProfileOf -> AgentProfile
+pin AllowAloneFromManagement -> RulesBoard
+pin ChargedWords -> ManagementWords
+pin Dated -> ManagementWords
+pin DatedWithTime -> ManagementWords
+pin DayStart -> ManagementPeriods
+pin Declared -> AgentProfile
+pin DoesWords -> ManagementWords
+pin EndedAs -> WorkLine
+pin HandWorkToPerson -> WorkControls
+pin HandedOverSubject -> WorkControls
+pin HowLong -> ManagementWords
+pin InWords -> ManagementWords
+pin InstructionsHref -> ManagementLinks
+pin IsAnActor -> AgentControls
+pin LowerFirstWord -> ManagementWords
+pin Money -> ManagementWords
+pin MonthStart -> ManagementPeriods
+pin Named -> ManagementWords
+pin PauseFromManagement -> AgentControls
+pin PeopleAdmittedTo -> RolesBoard
+pin Plural -> ManagementWords
+pin ResumeFromManagement -> AgentControls
+pin RetryFromManagement -> WorkControls
+pin RoleOf -> RolesBoard
+pin RolesBoardOf -> RolesBoard
+pin RolesHref -> ManagementLinks
+pin RosterHref -> ManagementLinks
+pin RosterOf -> Roster
+pin RuleLineOf -> RuleLine
+pin RulesBoardOf -> RulesBoard
+pin RulesHref -> ManagementLinks
+pin RunFormOf -> AgentControls
+pin RunFromManagement -> AgentControls
+pin Shares -> SpendingBoard
+pin SkillOf -> AgentControls
+pin SpendingBoardOf -> SpendingBoard
+pin SpendingHref -> ManagementLinks
+pin SponsorFromManagement -> AgentControls
+pin StandsAs -> ManagementWords
+pin StateOf -> Roster
+pin StopAllWorkOf -> AgentControls
+pin StopWorkFromManagement -> WorkControls
+pin TakeBackRule -> RulesBoard
+pin ToneOf -> ManagementWords
+pin ToneOfState -> ManagementWords
+pin TookWords -> WorkLine
+pin ToolLabel -> RulesBoard
+pin UnderWayWords -> ManagementWords
+pin WaitingBoardOf -> WaitingBoard
+pin WaitingHref -> ManagementLinks
+pin WindowWords -> SpendingBoard
+pin WorkBoardOf -> WorkBoard
+pin WorkControlsOf -> WorkControls
+pin WorkHref -> ManagementLinks
+pin WorkLineOf -> WorkLine
+pin WorkListHref -> ManagementLinks
+keep AgentChoice
+keep AgentCount
+keep HandsOnWords
+keep LimitLine
+keep PersonChoice
+keep RoleLine
+keep RosterLine
+keep SeatLine
+keep SkillWords
+keep SpendLine
+keep SpendSum
+keep SponsorLine
+keep StoppedLine
+keep ToolWords
+keep WaitedLine
+keep WaitedPerson
+keep WidenLine
+keep WorkFilter
+private Admitted
+private RoleOf
+private Shares
+private TookWords
+internal ToolLabel
+private WindowWords
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+Admitted                    RolesBoard.Admitted                  RolesBoard.Admitted
+AgentHref                   ManagementLinks.AgentHref            ManagementLinks.ToAgent              # yours
+AgentProfileOf              AgentProfile.AgentProfileOf          AgentProfile.Read                    # needs a name: a lone preposition (`Of`); yours
+AllowAloneFromManagement    RulesBoard.AllowAloneFromManagement  RulesBoard.AllowAlone                # yours
+ChargedWords                ManagementWords.ChargedWords         ManagementWords.ChargedTo            # yours
+Dated                       ManagementWords.Dated                ManagementWords.Dated
+DatedWithTime               ManagementWords.DatedWithTime        ManagementWords.DatedWithTime
+DayStart                    ManagementPeriods.DayStart           ManagementPeriods.DayStart
+Declared                    AgentProfile.Declared                AgentProfile.DeclarationOf           # yours
+DoesWords                   ManagementWords.DoesWords            ManagementWords.ToolDoes             # yours
+EndedAs                     WorkLine.EndedAs                     WorkLine.EndedAs
+HandWorkToPerson            WorkControls.HandWorkToPerson        WorkControls.HandToPerson            # yours
+HandedOverSubject           WorkControls.HandedOverSubject       WorkControls.HandedOverSubject
+HowLong                     ManagementWords.HowLong              ManagementWords.HowLong
+InWords                     ManagementWords.InWords              ManagementWords.InWords
+InstructionsHref            ManagementLinks.InstructionsHref     ManagementLinks.ToInstructions       # yours
+IsAnActor                   AgentControls.IsAnActor              AgentControls.IsAnActor
+LowerFirstWord              ManagementWords.LowerFirstWord       ManagementWords.LowerFirstWord
+Money                       ManagementWords.Money                ManagementWords.Amount               # yours
+MonthStart                  ManagementPeriods.MonthStart         ManagementPeriods.MonthStart
+Named                       ManagementWords.Named                ManagementWords.Named
+PauseFromManagement         AgentControls.PauseFromManagement    AgentControls.Pause                  # yours
+PeopleAdmittedTo            RolesBoard.PeopleAdmittedTo          RolesBoard.PeopleAdmittedTo
+Plural                      ManagementWords.Plural               ManagementWords.Plural
+ResumeFromManagement        AgentControls.ResumeFromManagement   AgentControls.Resume                 # yours
+RetryFromManagement         WorkControls.RetryFromManagement     WorkControls.TryAgain                # yours
+RoleOf                      RolesBoard.RoleOf                    RolesBoard.LineOf                    # yours
+RolesBoardOf                RolesBoard.RolesBoardOf              RolesBoard.Read                      # needs a name: a lone preposition (`Of`); yours
+RolesHref                   ManagementLinks.RolesHref            ManagementLinks.ToRoles              # yours
+RosterHref                  ManagementLinks.RosterHref           ManagementLinks.ToRoster             # yours
+RosterOf                    Roster.RosterOf                      Roster.Read                          # needs a name: a lone preposition (`Of`); yours
+RuleLineOf                  RuleLine.RuleLineOf                  RuleLine.Describe                    # needs a name: a lone preposition (`Of`); yours
+RulesBoardOf                RulesBoard.RulesBoardOf              RulesBoard.Read                      # needs a name: a lone preposition (`Of`); yours
+RulesHref                   ManagementLinks.RulesHref            ManagementLinks.ToRules              # yours
+RunFormOf                   AgentControls.RunFormOf              AgentControls.RunForm                # yours
+RunFromManagement           AgentControls.RunFromManagement      AgentControls.RunSkill               # yours
+Shares                      SpendingBoard.Shares                 SpendingBoard.Shares
+SkillOf                     AgentControls.SkillOf                AgentControls.SkillOf
+SpendingBoardOf             SpendingBoard.SpendingBoardOf        SpendingBoard.Read                   # needs a name: a lone preposition (`Of`); yours
+SpendingHref                ManagementLinks.SpendingHref         ManagementLinks.ToSpending           # yours
+SponsorFromManagement       AgentControls.SponsorFromManagement  AgentControls.Sponsor                # yours
+StandsAs                    ManagementWords.StandsAs             ManagementWords.StandsAs
+StateOf                     Roster.StateOf                       Roster.StateOf
+StopAllWorkOf               AgentControls.StopAllWorkOf          AgentControls.StopAllWork            # yours
+StopWorkFromManagement      WorkControls.StopWorkFromManagement  WorkControls.StopWork                # yours
+TakeBackRule                RulesBoard.TakeBackRule              RulesBoard.TakeBack                  # yours
+ToneOf                      ManagementWords.ToneOf               ManagementWords.ToneOfStatus         # yours
+ToneOfState                 ManagementWords.ToneOfState          ManagementWords.ToneOfState
+TookWords                   WorkLine.TookWords                   WorkLine.TookWords
+ToolLabel                   RulesBoard.ToolLabel                 RulesBoard.ToolLabel
+UnderWayWords               ManagementWords.UnderWayWords        ManagementWords.WorkUnderWay         # yours
+WaitingBoardOf              WaitingBoard.WaitingBoardOf          WaitingBoard.Read                    # needs a name: a lone preposition (`Of`); yours
+WaitingHref                 ManagementLinks.WaitingHref          ManagementLinks.ToWaiting            # yours
+WindowWords                 SpendingBoard.WindowWords            SpendingBoard.WindowWords
+WorkBoardOf                 WorkBoard.WorkBoardOf                WorkBoard.Read                       # needs a name: a lone preposition (`Of`); yours
+WorkControlsOf              WorkControls.WorkControlsOf          WorkControls.Read                    # needs a name: a lone preposition (`Of`); yours
+WorkHref                    ManagementLinks.WorkHref             ManagementLinks.ToWork               # yours
+WorkLineOf                  WorkLine.WorkLineOf                  WorkLine.Describe                    # needs a name: a lone preposition (`Of`); yours
+WorkListHref                ManagementLinks.WorkListHref         ManagementLinks.ToWorkList           # yours

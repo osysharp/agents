@@ -1,0 +1,97 @@
+namespace Osysharp.Agents.Management;
+
+using Osysharp.Agents;
+using Osysharp.Llm;
+
+// What the Agents screens read: every agent of the app as whoever is looking may read it (here), one agent in full
+// (`AgentProfile`); what a person in charge does to an agent is `AgentControls`'.
+
+/// Every agent of the app, for the roster.
+public class Roster {
+  /// Whoever is looking reads every piece of work, so every figure is the whole of it. Otherwise the figures count
+  /// the work they asked for.
+  public bool ReadsAll = false;
+  public List<RosterLine> Agents = [];
+  public int Working = 0;
+  public int Waiting = 0;
+  public int Paused = 0;
+  public int Unsponsored = 0;
+  public string Today = "";
+  public string Month = "";
+
+  /// "No sponsor", "Paused", "Working", "Waiting" or "Idle": where an agent stands, from its seat and its work.
+  internal static string StateOf(AgentSeat? seat, int working, int waiting) {
+    if (seat == null || seat!.Sponsor == null) { return "No sponsor"; }
+    if (seat!.Paused) { return "Paused"; }
+    return working > 0 ? "Working" : waiting > 0 ? "Waiting" : "Idle";
+  }
+
+  /// ⭐ EVERY AGENT OF THE APP, for the roster: who answers for it, whether it is working, what it has under way,
+  /// what it has spent and how often people corrected it — counted over the work whoever is looking may read.
+  [Server, Authorize(IsAuthenticated)]
+  public static Roster Read() {
+    var me = Session.CurrentUser;
+    var roster = new Roster { ReadsAll = Security.Authorize(me, ReadsAllAgentWork) };
+    var now = DateTime.UtcNow;
+    var today = ManagementPeriods.DayStart(now);
+    var month = ManagementPeriods.MonthStart(now);
+    var thirty = now.AddDays(-30);
+    var seats = AgentSeat.Include(s => s.Sponsor).ToList();
+    // Counted where the receipts are stored: a line a group, never a row a piece of work.
+    var underWay = AgentTask.Where(t => t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting)
+      .GroupBy(t => new() { Agent = t.Agent, Status = t.Status })
+      .Select(g => new AgentCount { Agent = g.Key.Agent, Status = g.Key.Status, Count = g.Count() }).ToList();
+    var spentToday = AgentTask.Where(t => t.StartedAt >= today)
+      .GroupBy(t => t.Agent).Select(g => new AgentCount { Agent = g.Key, Micros = g.Sum(t => t.SpentMicros) }).ToList();
+    var spentMonth = AgentTask.Where(t => t.StartedAt >= month)
+      .GroupBy(t => t.Agent).Select(g => new AgentCount { Agent = g.Key, Micros = g.Sum(t => t.SpentMicros) }).ToList();
+    var started = AgentTask.Where(t => t.StartedAt >= thirty)
+      .GroupBy(t => t.Agent).Select(g => new AgentCount { Agent = g.Key, Count = g.Count() }).ToList();
+    var corrected = AgentCorrection.Where(c => c.At >= thirty && c.WithdrawnAt == null)
+      .GroupBy(c => c.Agent).Select(g => new AgentCount { Agent = g.Key, Count = g.Count() }).ToList();
+
+    long allToday = 0;
+    long allMonth = 0;
+    foreach (var agent in App.Setting<AgentsSetup>().Agents) {
+      var name = agent.GetType().FullName;
+      var seat = seats.FirstOrDefault(s => s.Agent == name);
+      var line = new RosterLine { Agent = name, Name = Osysharp.Agents.Agents.ShortName(name), Purpose = agent.Purpose };
+      foreach (var c in underWay) {
+        if (c.Agent != name) { continue; }
+        if (c.Status == AgentTaskStatus.Working) { line.Working = c.Count; } else { line.Waiting = c.Count; }
+      }
+      long day = 0;
+      long thisMonth = 0;
+      foreach (var c in spentToday) { if (c.Agent == name) { day = c.Micros; } }
+      foreach (var c in spentMonth) { if (c.Agent == name) { thisMonth = c.Micros; } }
+      foreach (var c in started) { if (c.Agent == name) { line.Work30 = c.Count; } }
+      foreach (var c in corrected) { if (c.Agent == name) { line.Corrections30 = c.Count; } }
+      line.Today = ManagementWords.Amount(day);
+      line.Month = ManagementWords.Amount(thisMonth);
+      allToday = allToday + day;
+      allMonth = allMonth + thisMonth;
+      var daily = agent.Limits.Daily;
+      if (daily != null) {
+        // What the limit is held against: the meter's own count for the agent today, every call of every piece of work.
+        var limit = (long)Math.Round(daily!.Value * 1000000m);
+        var against = (long)Math.Round(SpentAgainst("agent:" + name, LlmBudgetWindow.Day) * 1000000m);
+        line.DailyLimit = ManagementWords.Amount(limit);
+        line.AgainstLimit = ManagementWords.Amount(against);
+        line.LimitPercent = limit == 0 ? 100 : (int)Math.Min(100, against * 100 / limit);
+        line.AtLimit = against >= limit;
+      }
+      line.Sponsor = seat == null ? "" : ManagementWords.Named(seat!.Sponsor);
+      line.Paused = seat != null && seat!.Paused;
+      line.PausedWhy = seat == null ? "" : seat!.PausedWhy;
+      line.State = StateOf(seat, line.Working, line.Waiting);
+      roster.Working = roster.Working + line.Working;
+      roster.Waiting = roster.Waiting + line.Waiting;
+      if (line.Paused) { roster.Paused = roster.Paused + 1; }
+      if (line.Sponsor == "") { roster.Unsponsored = roster.Unsponsored + 1; }
+      roster.Agents.Add(line);
+    }
+    roster.Today = ManagementWords.Amount(allToday);
+    roster.Month = ManagementWords.Amount(allMonth);
+    return roster;
+  }
+}
