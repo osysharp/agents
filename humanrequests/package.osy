@@ -5,21 +5,21 @@
 // with its options — and their answer goes back to the work that waits for it:
 //
 //     app Purchasing {
-//       use Osysharp.Agents@4;
+//       use Osysharp.Agents@5;
 //       use Osysharp.HumanRequests@2;        // …and this bridge is there: nothing to wire.
 //     }
 //
 // ⚑ APPROVING IN THE INBOX IS APPROVING THE PROPOSAL: it runs as whoever approved, for what was shown, exactly as
-//   `ApproveAgentProposal` does — this kit carries the decision, it does not make one.
+//   `AgentProposal.Approve` does — this kit carries the decision, it does not make one.
 //
 // ⚑ AN INBOX ITEM CAN BE HANDED TO AN AGENT, AND TAKEN BACK: `AgentDesk.Hand(item, agent, skill, input)` gives the
 //   item to the agent's own account and the work to the agent; when the work ends the item comes back to whoever
 //   handed it over, with what the agent found. `AgentDesk.TakeBack(item)` calls the work off and takes the item.
 package Osysharp.Agents.HumanRequests {
-  version     "5.4.0";
-  minPlatform "0.29.3";
+  version     "5.5.0";
+  minPlatform "0.29.4";
   summary     "an agent's proposals and questions as requests in the work queue of the person they are for: the proposal shown as the exact call, why, and what the agent had looked at; approve, reject with a reason, or approve and let it do this alone from now on; the answer carried back to the waiting work; an inbox item handed to an agent and taken back; work an agent gave up on put to its sponsor; and the tree of a piece of agent work on its page — who is doing what, where each piece stands, whom it waits for and what it cost.";
-  completes   Osysharp.Agents@4, Osysharp.HumanRequests@2;
+  completes   Osysharp.Agents@5, Osysharp.HumanRequests@2;
 
   model "model/**/*.osy";
   layout "Osysharp.Agents.HumanRequests" members;
@@ -27,8 +27,7 @@ package Osysharp.Agents.HumanRequests {
   // Who handed an item to an agent.
   personal Identity;
   personal Content;
-  // 4.3: the proposal card reads SkillToolInfo.MayStandAlone, which 4.0–4.2 lack.
-  use Osysharp.Agents@4.3;
+  use Osysharp.Agents@5;
   use Osysharp.HumanRequests@2;
   use Osysharp.WorkQueues@2;
   use Osysharp.Llm@4;

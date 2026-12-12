@@ -18,7 +18,7 @@ public class ProposalCard {
   public bool Changes = false;
   public bool Sends = false;
   public bool Spends = false;
-  /// What would run, as whoever decides reads it (`ShownProposal`): every value whole, the skill's words beside it.
+  /// What would run, as whoever decides reads it (`AgentProposal.Shown`): every value whole, the skill's words beside it.
   public ShownCall Call = new ShownCall();
   /// What the agent had looked at first: each tool, and what came back.
   public List<ProposalEvidence> Looked = [];
@@ -40,7 +40,7 @@ public class ProposalCard {
       Id = p!.Id, Agent = RequestBridge.AgentWords(p!.Agent), Label = p!.Label, Changes = p!.Changes, Sends = p!.Sends, Spends = p!.Spends,
       Status = p!.Status,
     };
-    card.Call = ShownProposal(p!);
+    card.Call = p!.Shown();
     card.Label = card.Call.Label;
     try { card.Looked = JsonSerializer.Deserialize<List<ProposalEvidence>>(p!.EvidenceJson); } catch (Exception e) { }
     card.Outcome = p!.Status == ProposalStatus.Done ? "It was done, as " + (p!.DecidedBy == null ? "the person who approved" : RequestBridge.NameIn(p!.DecidedBy!)) + "."
@@ -84,7 +84,7 @@ public class ProposalCard {
     var r = HumanRequest.Single(x => x.Id == request);
     if (r.SubjectType != RequestBridge.ProposalSubject || r.SubjectId != p.Id) { throw new AgentRefused("That request is not about this proposal."); }
     // No standing rule is made from a call nobody could read.
-    RequireShownWhole(p);
+    p.RequireShownWhole();
     var tool = Actions.Find(p.Action);
     if (tool == null) { throw new AgentRefused($"There is no action {AgentLoop.BareName(p.Action)} any more."); }
     AgentStandingRule.AllowAlone(p.Agent, tool!, p.Skill, fromProposal: p.Id);

@@ -222,7 +222,7 @@ void a_proposal_decided_outside_the_inbox_takes_its_request_with_it() {
   }
   // The lead decides it from the agents' own screen, not from Noor's inbox.
   runas (Tariq) {
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single()).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Approve().Status);
     GoOn(task);
     Assert.True(Dairy().Cleared);
   }

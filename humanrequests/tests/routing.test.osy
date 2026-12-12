@@ -62,7 +62,7 @@ void a_proposal_its_skill_sends_to_a_queue_lands_in_that_queues_inbox_and_runs_a
     Assert.Equal(0, Requests.Mine().Count);
     Assert.Equal(0, HumanRequest.Count());
     // …nor is the proposal hers to decide, though the work is for her.
-    var refused = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
+    var refused = Assert.Throws<AgentRefused>(() => AgentProposal.Single().Approve());
     Assert.StartsWith("This proposal is decided by the Finance queue:", refused.Message);
   }
   runas (Femi) {
@@ -136,7 +136,7 @@ void whoever_decides_agents_proposals_may_still_decide_one_that_was_sent_to_a_qu
     Background.Settle();
   }
   runas (Tariq) {
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single()).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Approve().Status);
     UnitOfWork.Commit();
   }
   runas (Tariq) { GoOn(task); }

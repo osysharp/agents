@@ -8,7 +8,7 @@ An agent that may not do something alone proposes it. An agent that needs a pers
 bridge between them: nothing to wire.
 
 ```osy
-use Osysharp.Agents@4;
+use Osysharp.Agents@5;
 use Osysharp.HumanRequests@2;
 use Osysharp.Agents.HumanRequests@5;
 
@@ -119,7 +119,7 @@ void a_long_value_is_shown_whole_before_the_yes() {
   runas (Noor) {
     var task = ProposeLetter("Your samples", letter);
     var proposal = AgentProposal.Single();
-    Assert.Equal(letter, ShownProposal(proposal).Lines.Single(l => l.Name == "letter").Value);
+    Assert.Equal(letter, proposal.Shown().Lines.Single(l => l.Name == "letter").Value);
     var card = ProposalCard.OfProposal(proposal.Id)!;
     Assert.Equal(letter, card.Call.Lines.Single(l => l.Name == "letter").Value);
     Assert.EndsWith("From Monday we stop every order with you.", card.Call.Lines.Single(l => l.Name == "letter").Value);

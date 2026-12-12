@@ -45,7 +45,7 @@ public static class RequestBridge {
     // SECURITY-INVARIANT(agents-a-yes-is-to-what-was-shown-whole): a call that cannot be shown whole is put as a
     // question whose one answer turns it down — no Approve, no "Approve all" — with why. Guarded by
     // tests/approval.test.osy `no_door_approves_a_call_with_hidden_characters`.
-    var shown = ShownProposal(p);
+    var shown = p.Shown();
     List<RequestOption> turnDownOnly = [new RequestOption { Key = HumanRequest.RejectKey(), Label = "Turn it down" }];
     var request = HumanRequest.Put(new NewRequest {
       Kind = shown.Whole ? RequestKind.Approval : RequestKind.Question, Options = shown.Whole ? [] : turnDownOnly,
@@ -64,7 +64,7 @@ public static class RequestBridge {
       Within = setup.DecideWithin, ExpireAfter = setup.GiveUpAfter, Hours = ServiceHoursOf(setup),
     });
     // Its answer is given in this request, and nowhere else: a `GivenAnswer` rolls up to the request it was given in.
-    AwaitProposalAnswerIn(p, request);
+    AgentProposalPut.AwaitAnswerIn(p, request);
   }
 
   /// What a proposal would do, as facts for a request: what it does, for whom the work is, each argument as the skill
@@ -73,9 +73,9 @@ public static class RequestBridge {
     List<RequestFact> facts = [];
     facts.Add(new RequestFact("What it does", p.Spends ? "Spends money" : p.Sends ? "Sends something to somebody" : p.Changes ? "Changes data" : "Reads only"));
     if (p.Task.Requester != null) { facts.Add(new RequestFact("The work is for", NameIn(p.Task.Requester!))); }
-    // What would run, whole, from the one place every surface reads it (`ShownProposal`): the skill's words beside a
+    // What would run, whole, from the one place every surface reads it (`AgentProposal.Shown`): the skill's words beside a
     // value, never instead of it.
-    var shown = ShownProposal(p);
+    var shown = p.Shown();
     if (!shown.Whole) { facts.Add(new RequestFact("It cannot be approved", shown.WhyNot)); }
     // The skill's words and the value that runs are two facts, never one string: neither can turn the other around.
     foreach (var line in shown.Lines) {
@@ -132,9 +132,9 @@ public static class RequestBridge {
       var given = GivenAnswer.FirstOrDefault(g => g.Request == r);
       if (r.Choice == HumanRequest.ApproveKey()) {
         if (given == null || given!.AnsweredBy == null) { return; }
-        RelayProposalDecision(proposal!, true, "", given);
+        proposal!.RelayDecision(true, "", given);
       } else {
-        RelayProposalDecision(proposal!, false, r.Comment.Trim() == "" ? ShownProposal(proposal!).WhyNot : r.Comment, given);
+        proposal!.RelayDecision(false, r.Comment.Trim() == "" ? proposal!.Shown().WhyNot : r.Comment, given);
       }
       return;
     }
@@ -142,8 +142,8 @@ public static class RequestBridge {
       var question = AgentHelp.FirstOrDefault(h => h.Id == r.SubjectId);
       if (question == null || question!.Status != HelpStatus.Waiting) { return; }
       var said = AnswerWords(r);
-      if (said == "") { RelayNoAnswerToAgent(question!, "The answer was empty."); return; }
-      RelayAnswerToAgent(question!, said, r.AnsweredBy);
+      if (said == "") { question!.RelayNoAnswer("The answer was empty."); return; }
+      question!.RelayAnswer(said, r.AnsweredBy);
     }
   }
 
@@ -168,11 +168,11 @@ public static class RequestBridge {
     if (r.SubjectId == null) { return; }
     if (r.SubjectType == ProposalSubject) {
       var proposal = AgentProposal.FirstOrDefault(p => p.Id == r.SubjectId);
-      if (proposal != null && proposal!.Status == ProposalStatus.Waiting) { RelayProposalDecision(proposal!, false, why); }
+      if (proposal != null && proposal!.Status == ProposalStatus.Waiting) { proposal!.RelayDecision(false, why); }
     }
     if (r.SubjectType == QuestionSubject) {
       var question = AgentHelp.FirstOrDefault(h => h.Id == r.SubjectId);
-      if (question != null && question!.Status == HelpStatus.Waiting) { RelayNoAnswerToAgent(question!, why); }
+      if (question != null && question!.Status == HelpStatus.Waiting) { question!.RelayNoAnswer(why); }
     }
   }
 

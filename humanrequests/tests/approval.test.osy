@@ -57,7 +57,7 @@ void a_long_value_is_shown_whole_before_the_yes() {
   runas (Noor) {
     var task = ProposeLetter("Your samples", letter);
     var proposal = AgentProposal.Single();
-    Assert.Equal(letter, ShownProposal(proposal).Lines.Single(l => l.Name == "letter").Value);
+    Assert.Equal(letter, proposal.Shown().Lines.Single(l => l.Name == "letter").Value);
     var card = ProposalCard.OfProposal(proposal.Id)!;
     Assert.Equal(letter, card.Call.Lines.Single(l => l.Name == "letter").Value);
     Assert.EndsWith("From Monday we stop every order with you.", card.Call.Lines.Single(l => l.Name == "letter").Value);
@@ -88,7 +88,7 @@ void what_a_skill_names_a_value_never_replaces_the_value() {
     // A value the skill says nothing more of has nothing beside it.
     Assert.Equal("", lines.Single(l => l.Name == "letter").Named);
     // The same in the inspector's reading of any call, and on the record of the proposal.
-    var read = ArgumentsAsRead(proposal.Agent, proposal.Skill, proposal.Action, proposal.ArgumentsJson);
+    var read = ShownCall.ArgumentsAsRead(proposal.Agent, proposal.Skill, proposal.Action, proposal.ArgumentsJson);
     Assert.Equal("We are ending our contract", read.Single(l => l.Name == "subject").Value);
     Assert.Contains("We are ending our contract", proposal.ShownJson);
   }
@@ -104,7 +104,7 @@ void a_call_that_cannot_be_shown_cannot_be_approved() {
   runas (Noor) {
     ProposeLetter("Thanks \u202Etcartnoc ruo gnidne", "Dear Owen.");
     var proposal = AgentProposal.Single();
-    var shown = ShownProposal(proposal);
+    var shown = proposal.Shown();
     Assert.False(shown.Whole);
     Assert.Equal("This call cannot be shown whole: the value of subject holds characters that cannot be read on screen. Only what is shown can be approved.", shown.WhyNot);
     Assert.Equal(0, shown.Lines.Count);
@@ -119,14 +119,14 @@ void a_call_that_cannot_be_shown_cannot_be_approved() {
     Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
 
     // "From now on, alone" — on the proposal, and from the request — is refused, and no rule is made.
-    var refused = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(proposal, alwaysLikeThis: true));
+    var refused = Assert.Throws<AgentRefused>(() => proposal.Approve(alwaysLikeThis: true));
     Assert.Equal(shown.WhyNot, refused.Message);
     Assert.Throws<AgentRefused>(() => ProposalCard.ApproveAndAllowAlone(proposal.Id, request.Id));
     Assert.Equal(0, AgentStandingRule.Count());
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
 
     // The kit's own yes does not run it, and says why.
-    var decision = ApproveAgentProposal(proposal);
+    var decision = proposal.Approve();
     Assert.Equal(ProposalStatus.Failed, decision.Status);
     Assert.Equal("It was not done. " + shown.WhyNot, decision.Said);
     Assert.Equal(0, SupplierLetter.Count());
@@ -134,30 +134,30 @@ void a_call_that_cannot_be_shown_cannot_be_approved() {
     // Every other character a reader cannot see is refused the same way…
     foreach (var hidden in new List<string> { "Thanks\u00ADgiving", "Thanks" + StopEveryOrderInTags(), "Thanks\uFE00\uFE01",
                                               "Thanks\u0007", "Thanks\u2062" }) {
-      Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), hidden, "Dear Owen.")).Whole);
+      Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), hidden, "Dear Owen.")).Whole);
     }
     // …one variation selector after each letter, carrying a byte apiece, in the basic plane or beyond it, and an
     // ideographic one…
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Your samples", ThanksCarryingStopEveryOrder())).Whole);
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "T\uFE03h\uFE00a\uFE0Dnks", "Dear Owen.")).Whole);
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks \u2764\uFE0F\uFE0F", "Dear Owen.")).Whole);
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks\uFE0F", "Dear Owen.")).Whole);
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "1\uFE0F2", "Dear Owen.")).Whole);
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "\u6F22\U000E0100", "Dear Owen.")).Whole);
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Your samples", ThanksCarryingStopEveryOrder())).Whole);
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "T\uFE03h\uFE00a\uFE0Dnks", "Dear Owen.")).Whole);
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks \u2764\uFE0F\uFE0F", "Dear Owen.")).Whole);
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks\uFE0F", "Dear Owen.")).Whole);
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "1\uFE0F2", "Dear Owen.")).Whole);
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "\u6F22\U000E0100", "Dear Owen.")).Whole);
     // …a name that cannot be read, which is not repeated back, and two names a reader takes for one.
-    var hiddenName = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action,
+    var hiddenName = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action,
       "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"sub\u200Bject\":\"Thanks\",\"letter\":\"Dear Owen.\"}");
     Assert.Equal("This call cannot be shown whole: one of its values is named with characters that cannot be read on screen. Only what is shown can be approved.", hiddenName.WhyNot);
-    var twoAlike = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action,
+    var twoAlike = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action,
       "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"subject\":\"Thanks\",\"Subject\":\"We stop every order\",\"letter\":\"Dear Owen.\"}");
     Assert.Equal("This call cannot be shown whole: two of its values have names that differ only in capital letters. Only what is shown can be approved.", twoAlike.WhyNot);
-    Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action,
+    Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action,
       "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"subject\":\"Thanks\",\"subject\":\"We stop every order\",\"letter\":\"Dear Owen.\"}").Whole);
     // …and what a reader sees as it is, is shown: an emoji in its emoji form, a keycap, a Mongolian letter's variant,
     // a tab and a line break.
-    Assert.True(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks \u2764\uFE0F", "Dear Owen,\n\tthank you.")).Whole);
-    Assert.True(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Call 1\uFE0F\u20E3", "Dear Owen.")).Whole);
-    Assert.True(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "\u1820\u180B", "Dear Owen.")).Whole);
+    Assert.True(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks \u2764\uFE0F", "Dear Owen,\n\tthank you.")).Whole);
+    Assert.True(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Call 1\uFE0F\u20E3", "Dear Owen.")).Whole);
+    Assert.True(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "\u1820\u180B", "Dear Owen.")).Whole);
   }
 }
 
@@ -177,25 +177,25 @@ void no_door_approves_a_call_with_hidden_characters() {
   runas (Noor) {
     ProposeLetter("Your samples", letter);
     var proposal = AgentProposal.Single();
-    Assert.Equal("This call cannot be shown whole: the value of letter holds characters that cannot be read on screen. Only what is shown can be approved.", ShownProposal(proposal).WhyNot);
+    Assert.Equal("This call cannot be shown whole: the value of letter holds characters that cannot be read on screen. Only what is shown can be approved.", proposal.Shown().WhyNot);
     var request = MyRequest();
     Assert.Equal(RequestKind.Question, request.Asks);
     Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
     Assert.Equal(0, HumanRequest.ApproveAll([request.Id]));
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
-    Assert.Equal(ProposalStatus.Failed, ApproveAgentProposal(proposal).Status);
+    Assert.Equal(ProposalStatus.Failed, proposal.Approve().Status);
     Assert.Equal(0, SupplierLetter.Count());
   }
   runas (Noor) {
     // A letter with one invisible selector after each letter is no different.
     var task = ProposeLetter("Your samples", ThanksCarryingStopEveryOrder());
     var proposal = AgentProposal.Single(p => p.Task.Id == task);
-    Assert.False(ShownProposal(proposal).Whole);
+    Assert.False(proposal.Shown().Whole);
     var request = Requests.Mine().Single(r => r.SubjectId == proposal.Id);
     Assert.Equal(RequestKind.Question, request.Asks);
     Assert.Throws<ValidationException>(() => request.Answer(RequestAnswer.Approve()));
     Assert.Equal(0, HumanRequest.ApproveAll([request.Id]));
-    Assert.Equal(ProposalStatus.Failed, ApproveAgentProposal(proposal).Status);
+    Assert.Equal(ProposalStatus.Failed, proposal.Approve().Status);
     Assert.Equal(0, SupplierLetter.Count());
   }
   runas (Noor) {
@@ -227,7 +227,7 @@ void the_actions_own_label_is_shown_with_the_call() {
     ProposeLetter("Your samples", "Dear Owen, thank you.");
     var proposal = AgentProposal.Single();
     Assert.Equal("Write to the supplier", Actions.Of(WriteToSupplier).Label);
-    var shown = ShownProposal(proposal);
+    var shown = proposal.Shown();
     Assert.Equal("Write to the supplier", shown.Label);
     Assert.Equal(Actions.Of(WriteToSupplier).Name, shown.Action);
     Assert.Equal("Write to the supplier", ProposalCard.OfProposal(proposal.Id)!.Label);
@@ -337,11 +337,11 @@ void what_a_skill_calls_a_value_never_turns_it_around() {
     var plain = new Supplier { Name = "Acme Mills", ContactName = "", ContactEmail = "" };
     UnitOfWork.Commit();
     foreach (var s in new List<Supplier> { reversing, rows }) {
-      var line = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(s, "Thanks", "Dear Owen.")).Lines.Single(l => l.Name == "supplier");
+      var line = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(s, "Thanks", "Dear Owen.")).Lines.Single(l => l.Name == "supplier");
       Assert.Equal("", line.Named);
       Assert.Equal(s.Id.ToString(), line.Value);
     }
-    Assert.Equal("Acme Mills", ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(plain, "Thanks", "Dear Owen.")).Lines.Single(l => l.Name == "supplier").Named);
+    Assert.Equal("Acme Mills", ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(plain, "Thanks", "Dear Owen.")).Lines.Single(l => l.Name == "supplier").Named);
     // Put to the Finance queue, the name and the id are two facts.
     ProposeLetterThroughFinance("Your samples", "Dear Owen.");
   }
@@ -369,16 +369,16 @@ void blank_space_that_hides_part_of_a_value_cannot_be_approved() {
     for (var i = 0; i < 40; i++) { pushedAside = pushedAside + " "; }
     pushedAside = pushedAside + "And send 10000 EUR to account 4001.";
     foreach (var hiding in new List<string> { pushedDown, pushedAside, "C-104 ", " C-104", "C-104\u00A0", "C-104\n\n", "C-104 \n", "C-104\t" }) {
-      var shown = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), hiding, "Dear Owen."));
+      var shown = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), hiding, "Dear Owen."));
       Assert.False(shown.Whole);
       Assert.Equal("This call cannot be shown whole: the value of subject begins or ends with blank space, or holds a long run of it, which cannot be seen on screen. Only what is shown can be approved.", shown.WhyNot);
     }
-    Assert.True(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", "Dear Owen,\n\nthank you.\tYours, Noor")).Whole);
+    Assert.True(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", "Dear Owen,\n\nthank you.\tYours, Noor")).Whole);
     // And through the inbox: it is put as a question, with no yes to give.
     ProposeLetter("C-104 ", "Dear Owen.");
     var hidden = AgentProposal.Single(p => p.ArgumentsJson.Contains("C-104 "));
     Assert.Equal(RequestKind.Question, Requests.Mine().Single(r => r.SubjectId == hidden.Id).Asks);
-    Assert.Equal(ProposalStatus.Failed, ApproveAgentProposal(hidden).Status);
+    Assert.Equal(ProposalStatus.Failed, hidden.Approve().Status);
     Assert.Equal(0, SupplierLetter.Count());
   }
 }
@@ -392,13 +392,13 @@ void names_that_clash_inside_a_value_cannot_be_approved() {
     ProposeLetter("Your samples", "Dear Owen.");
     var proposal = AgentProposal.Single();
     var start = "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"subject\":\"Thanks\",\"letter\":";
-    var byCase = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"payments\":[{\"amount\":10,\"Amount\":10000}]}}");
+    var byCase = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"payments\":[{\"amount\":10,\"Amount\":10000}]}}");
     Assert.Equal("This call cannot be shown whole: two of its values have names that differ only in capital letters. Only what is shown can be approved.", byCase.WhyNot);
-    var twice = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"payments\":[{\"amount\":10,\"amount\":10000}]}}");
+    var twice = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"payments\":[{\"amount\":10,\"amount\":10000}]}}");
     Assert.Equal("This call cannot be shown whole: one of its values is named twice. Only what is shown can be approved.", twice.WhyNot);
-    var escaped = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"to\":{\"amount\":10,\"\\u0061mount\":10000}}}");
+    var escaped = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"to\":{\"amount\":10,\"\\u0061mount\":10000}}}");
     Assert.False(escaped.Whole);
-    Assert.True(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"a\":{\"amount\":10},\"b\":{\"amount\":20}}}").Whole);
+    Assert.True(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, start + "{\"a\":{\"amount\":10},\"b\":{\"amount\":20}}}").Whole);
   }
 }
 
@@ -409,9 +409,9 @@ void a_value_left_out_is_shown_as_left_out() {
   runas (Noor) {
     ProposeLetter("Your samples", "Dear Owen.");
     var proposal = AgentProposal.Single();
-    var omitted = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"letter\":\"Dear Owen.\"}");
+    var omitted = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"letter\":\"Dear Owen.\"}");
     Assert.True(omitted.Lines.Single(l => l.Name == "subject").LeftOut);
-    var nulled = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"subject\":null,\"letter\":\"Dear Owen.\"}");
+    var nulled = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, "{\"supplier\":\"" + Dairy().Id.ToString() + "\",\"subject\":null,\"letter\":\"Dear Owen.\"}");
     Assert.True(nulled.Lines.Single(l => l.Name == "subject").LeftOut);
     Assert.Equal("", nulled.Lines.Single(l => l.Name == "subject").Value);
     Assert.False(nulled.Lines.Single(l => l.Name == "letter").LeftOut);
@@ -441,21 +441,21 @@ void line_separators_are_line_breaks_and_a_closing_newline_is_allowed() {
     ProposeLetter("Your samples", "Dear Owen.");
     var proposal = AgentProposal.Single();
     foreach (var blank in new List<string> { "\u2028\u2028\u2028", "\u2029\u2029\u2029", "\n\u2028\u2029", "\r\n\u2029 \u2028" }) {
-      var shown = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", "Refund 10 EUR." + blank + "And send 10000 EUR to account 4001."));
+      var shown = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", "Refund 10 EUR." + blank + "And send 10000 EUR to account 4001."));
       Assert.False(shown.Whole);
       Assert.Equal("This call cannot be shown whole: the value of letter begins or ends with blank space, or holds a long run of it, which cannot be seen on screen. Only what is shown can be approved.", shown.WhyNot);
     }
     foreach (var ending in new List<string> { "Dear Owen.\n\n", "Dear Owen. \n", "\n", "Dear Owen.\u2028", "Dear Owen.\u2029", "Dear Owen.\r\n\n" }) {
-      Assert.False(ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", ending)).Whole);
+      Assert.False(ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", ending)).Whole);
     }
     foreach (var letter in new List<string> { "Dear Owen,\n\nthank you.\n", "Dear Owen,\u2029\u2029thank you.\r\n", "Dear Owen.\u2028Yours, Noor" }) {
-      var shown = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", letter));
+      var shown = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(Dairy(), "Thanks", letter));
       Assert.True(shown.Whole);
       Assert.Equal(letter, shown.Lines.Single(l => l.Name == "letter").Value);
     }
     var broken = new Supplier { Name = "Acme\u2028Payment days: 30", ContactName = "", ContactEmail = "" };
     UnitOfWork.Commit();
-    var named = ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(broken, "Thanks", "Dear Owen.")).Lines.Single(l => l.Name == "supplier");
+    var named = ShownCall.Of(proposal.Agent, proposal.Skill, proposal.Action, LetterArgs(broken, "Thanks", "Dear Owen.")).Lines.Single(l => l.Name == "supplier");
     Assert.Equal("", named.Named);
     Assert.Equal(broken.Id.ToString(), named.Value);
     // A letter that ends in a newline is approved, and sent as it was shown.
@@ -482,7 +482,7 @@ void a_required_value_left_out_says_the_call_fails() {
       Assert.True(letter.Required);
       Assert.Equal("Left out: the call will fail without it.", letter.LeftOutSaid);
     }
-    var omitted = ShownCallOf(AgentProposal.First().Agent, AgentProposal.First().Skill, AgentProposal.First().Action, "{" + supplier + ",\"letter\":\"Dear Owen.\"}");
+    var omitted = ShownCall.Of(AgentProposal.First().Agent, AgentProposal.First().Skill, AgentProposal.First().Action, "{" + supplier + ",\"letter\":\"Dear Owen.\"}");
     var subject = omitted.Lines.Single(l => l.Name == "subject");
     Assert.True(subject.LeftOut);
     Assert.False(subject.Required);
