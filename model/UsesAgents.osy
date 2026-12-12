@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+// What the app says: which agents it has, what a piece of work may spend by default, and who may do what.
+
+/// Who gives agents work and reads the runs they asked for. Nobody, until the app says: `policy UsesAgents => IsStaff;`.
+virtual policy UsesAgents => false;

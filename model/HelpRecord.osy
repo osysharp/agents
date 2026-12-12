@@ -1,0 +1,21 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What a request for help is recorded from.
+public class HelpRecord {
+  public string Agent = "";
+  public Guid? Task;
+  public Guid? Requester;
+  public HelpFrom From = HelpFrom.Model;
+  public HelpReason Why = HelpReason.Chosen;
+  public string AskedModel = "";
+  public string Question = "";
+  public string Context = "";
+  public List<string> Options = [];
+  public string AskedThrough = "";
+  public HelpStatus Status = HelpStatus.Answered;
+  public string Answer = "";
+  public long CostMicros = 0;
+  public Guid? Call;
+}

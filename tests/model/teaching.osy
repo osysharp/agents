@@ -31,7 +31,7 @@ policy StandsInForATeacher => StandIn.Any(s => s.Account == user && s.Until > Da
 /// refuses, nothing is caught here: the kit's refusal is told to whoever ran the action, a model included.
 [Action("Adopt an instruction")]
 public string AdoptInstruction(AgentInstruction instruction) {
-  var set = ActivateAgentInstruction(instruction, "Adopted.");
+  var set = instruction.Activate("Adopted.");
   return $"Active, as instruction set {set.Number}.";
 }
 
@@ -57,7 +57,7 @@ public AgentOutcome<Grade> UnderstudyInspects(Crate crate) {
 }
 
 /// A model words an instruction from corrections.
-public AgentInstruction DraftFrom(List<AgentCorrection> corrections) { return await DraftAgentInstruction(corrections); }
+public AgentInstruction DraftFrom(List<AgentCorrection> corrections) { return await Osysharp.Agents.AgentInstruction.Draft(corrections); }
 
 /// Note what a request tells the model beyond who it is and what its job is: how many parts the system prompt has,
 /// and the third part — what people have told the agent since — when there is one.
@@ -100,7 +100,7 @@ public void RewriteCorrection(AgentCorrection correction) { correction.Right = "
 [On] void AdoptAtOnce(AgentInstructionProposed e) {
   if (!e.Instruction.Why.StartsWith("auto:")) { return; }
   try {
-    ActivateAgentInstruction(e.Instruction, "Adopted by the packhouse's own code.");
+    e.Instruction.Activate("Adopted by the packhouse's own code.");
     new Heard { What = "auto", About = "active" };
   } catch (Exception x) {
     new Heard { What = "auto", About = x.Message };

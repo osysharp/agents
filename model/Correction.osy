@@ -1,0 +1,25 @@
+namespace Osysharp.Agents;
+
+/// What a correction is made from.
+///
+///     AgentCorrection.Correct(task, new Correction {
+///       Wrong = "It put a class of eight-year-olds on the late viewing.",
+///       Right = "Groups under ten go to the dusk viewing.",
+///       Because = "The late viewing ends after ten at night.",
+///     });
+public class Correction {
+  public string Wrong = "";
+  public string Right = "";
+  public string Because = "";
+  /// The right result, as JSON of the skill's result type, when there is one.
+  public string? CorrectedOutput;
+  public CorrectionSeverity Severity = CorrectionSeverity.Mistake;
+  /// The step it is about — that line's place in the record (`TraceLine.Seq`). 0: the result as a whole.
+  public int Step = 0;
+  /// The proposal it is about.
+  public Guid? Proposal;
+  /// An instruction the work had been sent and did not follow.
+  public Guid? Despite;
+  /// What kind of mistake it was, in the app's own words — what recurring corrections are counted by. "": unsaid.
+  public string Kind = "";
+}

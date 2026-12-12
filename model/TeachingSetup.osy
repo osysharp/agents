@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+/// How this app teaches its agents — `app.AgentTeaching = new TeachingSetup { MostInstructions = 12 };`.
+[AppSetting("AgentTeaching")]
+public class TeachingSetup {
+  /// The most instructions one piece of work is sent, and the most characters of them in all. An instruction that
+  /// would take the work it is for past either is refused when somebody tries to make it active.
+  public int MostInstructions = 20;
+  public int MostCharacters = 6000;
+  /// The model that words an instruction from corrections (`AgentInstruction.Draft`), by the app's name for it.
+  /// "": the app's router decides.
+  public string DraftsWith = "";
+  /// How many corrections of one kind (`AgentCorrection.Kind`) of one agent's work, not yet drawn into an instruction,
+  /// propose one drawn from them all — proposed, never active. While it waits for a person no second is proposed for
+  /// that kind. 0: never.
+  public int ProposeAfter = 3;
+}

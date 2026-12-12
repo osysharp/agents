@@ -1,0 +1,21 @@
+namespace Osysharp.Agents;
+
+/// ⭐ THE HOSTS, AS THE APP KNOWS THEM: which host a request comes from, and whether it may take a delegation.
+///
+/// Derived by the app and named in `app.Agents` (`Hosts = new BuildHosts()`):
+///
+///     public class BuildHosts : DelegationHosts {
+///       public override string Calling() { return "host:" + CallingHost().Id; }    // the key this request came with
+///       public override bool MayTake(Guid delegation, string host) { return HostTaskFor(delegation)?.Host == host; }
+///     }
+///
+/// ⚑ THE APP'S CODE IS THE TRUST BOUNDARY. `Calling` answers from what the app authenticated (a host key, a signed
+///   request) — never from anything the request body says, which a host could set to another's.
+public class DelegationHosts {
+  /// The host the request being served comes from, as the app authenticated it on its own channel: one line, at most
+  /// 200 characters. "": none — the call is refused.
+  public virtual string Calling() { return ""; }
+  /// Whether that host may take this delegation — whether the app's own transport offered it there. Yes, until the
+  /// app says: a delegation nobody has claimed is taken by the first host `HandlesDelegations` admits.
+  public virtual bool MayTake(Guid delegation, string host) { return true; }
+}

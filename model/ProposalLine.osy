@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+/// One argument of a proposed call, as a person reads it: its name, its value exactly as the tool would be run with it
+/// — whole — and what the skill calls that value (`SkillBase.Names`), "" when it says nothing more than the value.
+public class ProposalLine {
+  public string Name = "";
+  /// The argument's name as words: "paymentDays" → "Payment days".
+  public string Label = "";
+  public string Value = "";
+  public string Named = "";
+  /// The call leaves this parameter out (or gives it as null).
+  public bool LeftOut = false;
+  /// Left out, and the action cannot run without it (`ActionParameter.Optional` is false): the call will fail.
+  public bool Required = false;
+  /// What a left-out value reads as, wherever it is shown: the action's default runs, or the call fails.
+  public string LeftOutSaid => Required ? "Left out: the call will fail without it." : "Left out: the action's own default is used.";
+}

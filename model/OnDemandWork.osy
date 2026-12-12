@@ -17,7 +17,7 @@ public static class OnDemandWork {
     List<SkillInputField> fields = [];
     foreach (var name in properties.Keys) {
       var member = JsonSerializer.Deserialize<Dictionary<string, Json>>(properties[name].ToString());
-      fields.Add(new SkillInputField { Name = name, Label = DescriptionIn(member, Words(name)), Kind = KindIn(member), Required = required.Contains(name) });
+      fields.Add(new SkillInputField { Name = name, Label = DescriptionIn(member, Skills.Words(name)), Kind = KindIn(member), Required = required.Contains(name) });
     }
     return fields;
   }
@@ -71,9 +71,9 @@ public static class OnDemandWork {
   ///   its proposals come to them, and its cost is the agent's and theirs — the same as `Agents.Of<T>().Do(…)`.
   [Server, Authorize(UsesAgents)]
   public static Guid Run(string agent, string skill, string inputJson, string about = "") {
-    var definition = Definition(agent);
+    var definition = AgentLoop.Definition(agent);
     SkillBase? held = null;
-    foreach (var s in definition.Skills) { if (SkillNameOf(s) == skill) { held = s; } }
+    foreach (var s in definition.Skills) { if (SkillBase.NameOf(s) == skill) { held = s; } }
     if (held == null) { throw new SkillNotHeld($"{AgentLoop.BareName(agent)} does not hold the skill {AgentLoop.BareName(skill)}."); }
     var account = Actor.Of(definition.GetType());
     var me = Session.CurrentUser;
@@ -86,7 +86,7 @@ public static class OnDemandWork {
       throw new ValidationException($"{Agents.ShortName(agent)} cannot be given that: {e.Message}");
     }
     var who = new AgentRef { Name = agent, Actor = account };
-    var run = AgentLoop.StartWork(who, held!, "", about == "" ? Words(AgentLoop.BareName(skill)) : about, null, 1, null, brief);
+    var run = AgentLoop.StartWork(who, held!, "", about == "" ? Skills.Words(AgentLoop.BareName(skill)) : about, null, 1, null, brief);
     AgentLoop.DriveWork(run, held!);
     return run.Task;
   }

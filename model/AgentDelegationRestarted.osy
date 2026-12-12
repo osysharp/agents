@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// A delegation was started again: `Fresh`, as its next attempt for any host; else resumed by the host that holds it.
+/// The app's transport carries it there.
+[Event("Agent work handed outside started again")]
+public sealed class AgentDelegationRestarted {
+  public AgentDelegation Delegation;
+  public bool Fresh;
+}

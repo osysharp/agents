@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// An agent asked for help — of a more capable model, or of a person.
+[Event("Agent asked for help")]
+public sealed class AgentAskedForHelp { public AgentHelp Help; }

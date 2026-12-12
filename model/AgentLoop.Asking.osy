@@ -1,0 +1,102 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+// What an agent asks of people: an instruction it suggests for itself, checked as a person will read it, and a
+// question it puts to a person, answered back into its work.
+public static partial class AgentLoop {
+  /// The words of a draft, checked: an agent the app lists, a skill it holds, and guidance short enough to be sent.
+  internal static InstructionDraft CheckedDraft(InstructionDraft draft) {
+    var definition = Definition(draft.Agent);
+    if (draft.Skill != "") {
+      var held = false;
+      foreach (var s in definition.Skills) { if (SkillBase.NameOf(s) == draft.Skill) { held = true; } }
+      if (!held) { throw new ValidationException($"{AgentLoop.BareName(draft.Agent)} does not hold the skill {AgentLoop.BareName(draft.Skill)}."); }
+    }
+    var guidance = draft.Guidance.Trim();
+    var why = draft.Why.Trim();
+    if (guidance == "") { throw new ValidationException("Say what the agent is to do, in the words it will be sent."); }
+    if (guidance.Length > 600) {
+      throw new ValidationException($"An instruction is at most 600 characters, and this is {guidance.Length}. Say one thing; propose a second for the next.");
+    }
+    if (why == "") { throw new ValidationException("Say why: whoever reads it before it is made active decides from that."); }
+    // SECURITY-INVARIANT(agents-an-instruction-reads-as-it-is-sent): whoever makes an instruction active reads the words
+    // the agent is sent, whole; words holding a character that changes how they read (a right-to-left override, an
+    // invisible mark) are refused, on proposing and on changing them. Guarded by tests/teaching.test.osy
+    // `an_instruction_that_does_not_read_as_it_is_sent_is_refused`.
+    if (ShownCall.HidesHowItReads(guidance) || ShownCall.HidesHowItReads(why)) {
+      throw new ValidationException("These words hold characters that cannot be read on screen, so nobody could read what the agent would be sent. Write them plainly.");
+    }
+    if (draft.OnScope.Trim() != "" && !draft.OnScope.Contains(":")) {
+      throw new ValidationException("Work is charged to a kind and a subject: `\"team:\" + team.Id`.");
+    }
+    return new InstructionDraft { Guidance = guidance, Why = AgentLoop.Clipped(why, 2000) };
+  }
+
+  /// The tool as the model is offered it.
+  internal static AgentTool SuggestInstructionTool() {
+    return new AgentTool {
+      Name = SuggestTool, SchemaJson = Json.SchemaOf<InstructionSuggestion>(), ReadsOnly = true, Does = "suggests an instruction",
+      Description = "Suggest ONE standing instruction for yourself, when this piece of work showed you something that would help "
+        + "with the next one. A person reads it; nothing you are told changes unless they agree. At most 600 characters, "
+        + "naming no person. Then carry on with the work as you were told.",
+    };
+  }
+
+  /// The model suggested an instruction: it is proposed — never more — and the record says so.
+  internal static LlmContentBlock SuggestedInstruction(AgentRun run, string input, LlmContentBlock back) {
+    if (run.Suggested >= 2) {
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize("This piece of work has suggested the two instructions it may. Carry on with the work.");
+      return back;
+    }
+    try {
+      var said = JsonSerializer.Deserialize<InstructionSuggestion>(input);
+      AgentInstruction.ProposeFromWork(new WorkInstruction { Task = run.Task, Agent = run.Agent, Skill = run.Skill, Guidance = said.Guidance, Why = said.Why });
+    } catch (Exception e) {
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize("That was not proposed: " + e.Message);
+      return back;
+    }
+    run.Suggested = run.Suggested + 1;
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.ToolCall, Tool = SuggestTool, PayloadJson = input,
+      Summary = "It suggested an instruction for itself. It is proposed: nothing it is told changes until a person makes it active." });
+    back.ResultJson = JsonSerializer.Serialize("Proposed. A person will read it; nothing you are told changes unless they make it active. Carry on with the work as you were told.");
+    return back;
+  }
+
+  /// The person answered: the line of the record, and what the model is told — as the answer of its `ask_person`
+  /// when it chose to ask; as advice before its next turn when it was stuck.
+  internal static void PersonAnswered(AgentRun run, AgentHelp question, long waitedSeconds) {
+    var who = question.AskedPerson == null ? "A person" : Agents.NameOf(question.AskedPerson!);
+    var came = question.Status == HelpStatus.Answered;
+    AgentLoop.Trace(run, new TraceEntry {
+      Kind = TraceKind.AskedForHelp, Help = question.Id,
+      Summary = came ? $"{who} answered after {WaitWords(waitedSeconds)}." : $"{who} did not answer: {AgentLoop.Clipped(question.Answer, 300)}",
+      PayloadJson = JsonSerializer.Serialize(question.Answer),
+    });
+    if (question.Why == HelpReason.Stuck) {
+      // Asked because the work was stuck, between two turns: the answer is advice, and the model tries again.
+      run.Failures = 0;
+      var advice = came ? $"{who} was asked because the last attempts failed, and says:\n{question.Answer}"
+                        : "A person was asked for help, and nobody answered. Finish as well as you can, or say what you cannot do.";
+      var last = run.Messages[run.Messages.Count - 1];
+      if (last.Role == "user") { last.Content.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = advice }); }
+      else { run.Messages.Add(AgentLoop.UserSays(advice)); }
+      return;
+    }
+    var back = new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = run.WaitingToolUse, IsError = !came };
+    back.ResultJson = JsonSerializer.Serialize(came ? question.Answer : "Nobody answered. Go on without, or say what you cannot do.");
+    if (came) { run.Failures = 0; }
+    AgentWait.AnswerPending(run, back);
+  }
+
+  /// How long somebody took, as a person says it: "4 minutes", "3 days".
+  internal static string WaitWords(long seconds) {
+    if (seconds < 90) { return seconds <= 1 ? "a moment" : seconds.ToString() + " seconds"; }
+    if (seconds < 5400) { return (seconds / 60).ToString() + " minutes"; }
+    if (seconds < 172800) { return (seconds / 3600).ToString() + " hours"; }
+    return (seconds / 86400).ToString() + " days";
+  }
+}

@@ -1,0 +1,15 @@
+namespace Osysharp.Agents;
+
+/// What one piece of work is told beyond its agent's and its skill's own instructions.
+public class InstructionsToWork {
+  /// The agent's instruction set as the work starts, and that set's hash.
+  public int Set = 0;
+  public string SetHash = "";
+  /// The instructions it is sent, in the order they are said: their ids, and the text itself. "": none.
+  public List<string> Ids = [];
+  public string Text = "";
+  /// The SHA-256 of `Text` — what the receipt records. "": none.
+  public string Hash = "";
+  /// How many applied and were left out because the work was at what one piece of work is sent.
+  public int LeftOut = 0;
+}

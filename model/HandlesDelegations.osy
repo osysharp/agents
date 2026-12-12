@@ -1,0 +1,29 @@
+namespace Osysharp.Agents;
+
+// Work handed OUTSIDE the app — to a build host, another system — and answered back over six calls: the contract
+// `agents.delegation/1`. The work stays the agent's: its receipt lists it, its spend counts against it, and nobody
+// but the host that claimed it answers it.
+//
+//     var d = DelegateOutsideFor(work.Task, new DelegationRequest {
+//       Kind = "prototype/1", Instruction = "Build the checkout as one page.", InputsJson = inputs,
+//       Timeout = TimeSpan.FromHours(2), StaleAfter = TimeSpan.FromMinutes(10), Budget = 3.00m });
+//     QueueHostTask(d.Id);                                  // the app's own transport
+//
+//     // …and on the app's own host channel, as the host that took it:
+//     var envelope = ClaimDelegation(id, attempt);
+//     ReportDelegationProgress(id, attempt, seq, new DelegationProgress { Step = "Edit", Now = "Laying out the cart." });
+//     CompleteDelegation(id, attempt, new DelegationResult { Json = "{…}", Text = "Done." });
+//
+// ⚑ WHO ANSWERS IS THE APP'S TO SAY, TWICE. `policy HandlesDelegations => IsBuildHost;` says who may call back at all
+//   (nobody, until the app says), and `AgentsSetup.Hosts` — the app's `DelegationHosts` — names, on every call, the host
+//   the request comes from as the app authenticated it on its own channel ("" — none). The first claim binds the
+//   delegation to that identity; every later call must name the same one, or it is refused.
+//
+// ⚑ EVERY WRITE IS THE AGENT'S. A host holds no right to any row of this file: each call checks who it is, then does
+//   its work as the agent whose work it is (`runas`), so the change trail names the agent and the rows are read by
+//   whoever reads the agent's work.
+
+/// ⭐ WHO MAY CALL BACK ON WORK HANDED OUTSIDE — claim it, report on it, hand its files and its result back, record what
+/// it spent. Nobody, until the app names its hosts: `policy HandlesDelegations => IsBuildHost;`. Nobody signed in —
+/// an anonymous request — is never admitted, whatever this says.
+virtual policy HandlesDelegations => false;

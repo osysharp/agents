@@ -1,0 +1,181 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// ⭐ ONE WAIT: a piece of work stopped on a person — a proposal to decide, a question to answer. Its own small run
+/// goes on with the work when the wait is over; nothing runs and no model is asked while it lasts.
+public entity AgentWait {
+  [Required, Immutable, Index] AgentTask Task;
+  /// What it waits on: a proposal, a question — or the work it handed on (`OnWork`).
+  [Immutable] AgentProposal? Proposal;
+  [Immutable] AgentHelp? Question;
+  [Immutable] bool OnWork = false;
+  /// …or work it handed outside: each piece, with where it stood as the work stopped, one a line (`OnOutside`).
+  [Immutable, MaxLength(4000)] string OnOutside = "";
+  [Immutable] DateTime Since = DateTime.UtcNow;
+  AgentWaitStatus Status;                               // no default — AgentWaitFlow owns it
+
+  security {
+    allow read when UsesAgents where Task.Requester == user || Task.StartedBy == user;
+    allow read when SupervisesAgents || AuditsAgents || DecidesAgentProposals;
+    // Whoever the wait is on reads it: deciding the proposal, or answering the question, is what tells the wait —
+    // and a wait its decider cannot see is never told, so the work would stay stopped on an answer it has.
+    allow read when IsAuthenticated where Proposal.DecideBy == user || Question.AskedPerson == user;
+    allow create when UsesAgents;
+    deny create except via AgentTaskParking.Park;
+    deny update;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentTask.Forget;
+  }
+
+  /// ⭐ A PIECE OF HANDED-ON WORK CAME BACK: the model is answered with its result — or, when it did not finish, with how
+  /// it ended, why, and what it had found — and the record says so, with what the piece cost in all.
+  internal static void PieceCameBack(AgentRun run, string toolUseId, Guid child, string agent, string skill, LentCalls lent) {
+    var end = AgentTask.ReceiptEndOf(child);
+    // What it was lent is given back, and what it counted — its own calls and everything under it — is taken instead.
+    WorkAbove.Lend(run, lent, -1);
+    var counted = end.Counted == "" ? new LentCalls { Calls = 0 } : JsonSerializer.Deserialize<LentCalls>(end.Counted)!;
+    if (counted.Calls > 0) { run.Counted = run.Counted + counted.Calls; }
+    foreach (var cap in counted.Tools) { CountOnCap(run, cap.Action, cap.Counted); }
+    var name = AgentLoop.BareName(agent);
+    var cost = AgentTask.TreeMicrosOf(child);
+    var back = new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = toolUseId };
+    var said = "";
+    if (end.Status == AgentTaskStatus.Done) {
+      back.ResultJson = end.ResultJson == "" ? JsonSerializer.Serialize("Done.") : end.ResultJson;
+      said = $"{name} handed back its result; that piece cost ${Dollars(cost)} in all.";
+      run.Failures = 0;
+    } else {
+      var how = end.Status == AgentTaskStatus.Stopped ? "was stopped" : end.Status == AgentTaskStatus.Cancelled ? "was called off" : "could not finish";
+      var found = TraceEvent.FoundBy(child);
+      back.IsError = true;
+      back.ResultJson = JsonSerializer.Serialize($"{name} {how}: {end.Outcome}" + (found == "" ? "" : " What it had found: " + found)
+        + " Go on without it, hand the work to somebody else, or hand back what you have and say what is missing.");
+      said = $"{name} {how}: {AgentLoop.Clipped(end.Outcome, 300)} That piece cost ${Dollars(cost)} in all.";
+    }
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.CameBack, Tool = agent + "|" + skill, Summary = said, PayloadJson = back.ResultJson });
+    WorkAbove.TakePending(run, toolUseId);
+    run.Answered.Add(back);
+  }
+
+  /// Every piece the work waited for has ended: each answers the call that handed it on.
+  internal static void GatherWaited(AgentRun run) {
+    var legs = run.Legs;
+    run.Legs = [];
+    foreach (var leg in legs) {
+      var status = AgentTask.ReceiptStatus(leg.Task);
+      if (status == AgentTaskStatus.Working || status == AgentTaskStatus.Waiting) { run.Legs.Add(leg); continue; }
+      PieceCameBack(run, leg.ToolUseId, leg.Task, leg.Agent, leg.Skill, leg.Lent);
+    }
+  }
+
+  /// Tell the waits of a piece of work that something happened. Each looks for itself, and goes on only when what it
+  /// waits for is over.
+  internal static void TellWaits(Guid task) {
+    foreach (var wait in AgentWait.Where(w => w.Task.Id == task && w.Status == AgentWaitStatus.Waiting).Take(5).ToList()) {
+      AgentWaitFlow.RaiseWake(wait);
+    }
+  }
+
+  /// Calls of one tool counted that the work did not make itself — on its own limit of that tool, when it has one.
+  internal static void CountOnCap(AgentRun run, string action, int calls) {
+    foreach (var cap in run.ToolCaps) { if (cap.Action == action) { cap.Counted = cap.Counted + calls; } }
+  }
+
+  /// ⭐ ONE ROAD FROM A TOOL'S ANSWER TO THE MODEL — a call the loop ran and a proposal a person approved alike: the file
+  /// bounds and kinds (`ToolAnswer.FilesOfAnswer`) and the app's `AfterTool` guards hold whichever way it ran.
+  internal static AnswerOfTool AnswerShown(AgentRun run, ActionInfo info, string toolName, string said, string valueJson) {
+    List<LlmContentBlock> files = [];
+    if (ToolAnswer.HandsBackFiles(info)) {
+      var answer = ToolAnswer.FilesOfAnswer(toolName, valueJson);
+      if (answer.Problem != "") {
+        return new AnswerOfTool { Ok = false, Problem = answer.Problem, Said = JsonSerializer.Serialize("Failed: " + answer.Problem) };
+      }
+      said = answer.Said;
+      files = answer.Shown;
+    }
+    // ⚑ THE GUARD SEES WHAT THE MODEL WILL BE SHOWN — the answer and every file with it, a text file as its text — or a
+    // file would reach the model past the guard that keeps a tool's answer from it.
+    var guarded = files.Count == 0 ? said : JsonSerializer.Serialize(new ShownAnswer { Answer = said, Shown = files });
+    var kept = GuardVerdict.AfterTool(run, info, guarded);
+    if (kept != null) { return new AnswerOfTool { Said = JsonSerializer.Serialize("It ran, and what it answered is kept from you: " + kept!.Why) }; }
+    foreach (var file in files) { run.Shown.Add(file); }
+    return new AnswerOfTool { Said = said };
+  }
+
+  /// Whether what a wait was on has been decided or answered — or the work has been called off meanwhile.
+  internal bool IsOver() {
+    if (this.Task.StopAsked) { return true; }
+    // Work it handed on: over when every piece has ended.
+    if (this.OnWork) { return !AgentTask.Any(t => t.Parent == this.Task && (t.Status == AgentTaskStatus.Working || t.Status == AgentTaskStatus.Waiting)); }
+    // Work it handed outside: over when a piece has ended, or gone quiet since the work stopped.
+    if (this.OnOutside != "") { return AgentDelegation.OutsideMoved(this.OnOutside); }
+    if (this.Proposal != null) { return this.Proposal!.Status != ProposalStatus.Waiting; }
+    if (this.Question != null) { return this.Question!.Status != HelpStatus.Waiting; }
+    return true;
+  }
+
+  /// Tell the wait a piece of work is stopped on that something happened. Safe to say at any time, by anybody: the
+  /// wait looks for itself.
+  internal static void Wake(Guid task) {
+    UnitOfWork.Commit();
+    foreach (var wait in AgentWait.Where(w => w.Task.Id == task && w.Status == AgentWaitStatus.Waiting).Take(5).ToList()) {
+      AgentWaitFlow.RaiseWake(wait);
+    }
+  }
+
+  /// ⭐ GO ON WITH A PIECE OF WORK its wait is over for: its state is taken back, what the person decided or answered
+  /// is given to the model as the answer of the tool it was waiting on, and the loop runs on — to its end, or to the
+  /// next thing it must wait for.
+  internal void Continue() {
+    var taskId = this.Task.Id;
+    var kept = AgentTaskParking.Unpark(taskId);
+    if (kept.State == "") { return; }
+    // A checkpoint written since this wait began: the wait's own going-on wrote it, and its run died part-way. What the
+    // work stopped on was told to the model then — it goes on from there, and nothing is told twice.
+    if (!kept.Parked && kept.At < this.Since) { return; }
+    var run = JsonSerializer.Deserialize<AgentRun>(kept.State);
+    run.Status = AgentTaskStatus.Working;
+    var definition = AgentLoop.Definition(run.Agent);
+    var skill = SkillOfRun(definition, run);
+    if (kept.Parked) {
+      if (!ToldWhatItWaitedFor(run, this)) { return; }
+    } else if (!AgentLoop.ResumedFrom(run)) {
+      return;
+    }
+    AgentLoop.DriveWork(run, skill);
+  }
+}
+
+/// A wait's own run. It holds no state of the work — that is on the receipt — and decides nothing from being raised:
+/// its arm looks at what is stored, and goes on only when the wait really is over.
+public workflow AgentWaitFlow {
+  Tracks    = AgentWait.Status;
+  Autostart = true;
+  Initial   = Waiting;
+
+  event Wake();
+
+  state Waiting {
+    // Decided before the wait was there to hear of it: it looks once, on a clock due at once, so going on with the
+    // work (a model call) happens after the commit that made the wait — never inside it. An `enter` would run in
+    // that commit, and whoever parked the work would wait on the model. The clock is spent once it has fired, so a
+    // wait that is not over yet just stays, until `Wake`.
+    Expire { Within = TimeSpan.Zero; Accrues = false; }
+    on Expire {
+      when (this.Item.IsOver()) {
+        this.Item.Continue();
+        goto Over;
+      }
+      default { }
+    }
+    on Wake {
+      when (this.Item.IsOver()) {
+        this.Item.Continue();
+        goto Over;
+      }
+      default { }
+    }
+  }
+  terminal success Over { }
+}

@@ -81,7 +81,7 @@ partial entity AgentTask {
     Close(task.Id, status, outcome, null, true);
     foreach (var p in AgentProposal.Where(p => p.Task == task && p.Status == ProposalStatus.Waiting).ToList()) { AgentWait.WithdrawProposal(p.Id); }
     foreach (var q in AgentHelp.Where(h => h.Task == task && h.Status == HelpStatus.Waiting).ToList()) {
-      CloseAgentQuestion(q.Id, HelpStatus.Unavailable, "The work it belonged to stopped without reporting back.", null);
+      AgentHelp.CloseQuestion(q.Id, HelpStatus.Unavailable, "The work it belonged to stopped without reporting back.", null);
     }
     // Whoever waits for this work — a workflow that gave it — is let go.
     AgentWorkWait.Release(task.Id);

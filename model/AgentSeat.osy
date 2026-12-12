@@ -1,0 +1,79 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+
+/// An agent's place in the app: who answers for it, and whether it is working.
+///
+/// ⚑ AN AGENT WITHOUT A SPONSOR DOES NOT RUN. The sponsor is the person accountable for what it does; whoever
+///   supervises the agents names one (`NameSponsor`), and until then every piece of work is refused.
+[Unique(Agent)]
+public entity AgentSeat {
+  /// The agent, by its class's full name.
+  [Required, Immutable, MaxLength(200)] string Agent;
+  /// The person accountable for it.
+  Principal? Sponsor;
+  /// Paused: it takes no new work until it is resumed. Work under way finishes.
+  bool Paused = false;
+  [MaxLength(300)] string PausedWhy = "";
+
+  security {
+    // Who answers for an agent, and whether it is working, is read by everybody who has anything to do with the agents.
+    allow read when UsesAgents || SupervisesAgents || AuditsAgents || SponsorsAgents || PausesAgents || TeachesAgents || ReadsAllAgentWork;
+    // SECURITY-INVARIANT(agents-a-seat-changes-only-by-who-the-app-names): who answers for an agent is written by
+    // `NameSponsor` alone, for a caller `SponsorsAgents` admits, and whether it works by `Pause` and
+    // `Resume` alone, for a caller `PausesAgents` admits — each leaving an `AgentSeatChange` that says who.
+    // Failure mode: somebody who may only give agents work names themselves sponsor (and is then put every proposal
+    // of work done for nobody), or resumes an agent its supervisor paused. Guarded by tests/roles.test.osy
+    // `pausing_and_sponsoring_are_for_who_the_app_names_and_each_is_written_down`.
+    allow create, update when SupervisesAgents || SponsorsAgents || PausesAgents;
+    deny create except via NameSponsor, Pause;
+    deny update Sponsor except via NameSponsor;
+
+    deny update Paused, PausedWhy except via Pause, Resume;
+    deny delete;
+  }
+
+  // ── in charge of an agent ───────────────────────────────────────────────────────────────────────────────────────────
+
+  internal static AgentSeat? OfAgent(string agent) { return AgentSeat.FirstOrDefault(s => s.Agent == agent); }
+
+  /// Name the person accountable for an agent — `NameSponsor(Agents.Of<Auditor>().Name, lead)`. Until an agent has
+  /// one, it does not run.
+  [Server, Authorize(SponsorsAgents)]
+  public static void NameSponsor(string agent, Principal sponsor) {
+    Agents.RequireListed(agent);
+    var seat = OfAgent(agent);
+    if (seat == null) { new AgentSeat { Agent = agent, Sponsor = sponsor }; }
+    else { seat.Sponsor = sponsor; }
+    AgentSeatChange.Record(agent, AgentSeatChangeKind.Sponsored, "", sponsor);
+  }
+
+  /// Pause an agent: it takes no new work until `Resume`. Work under way finishes; `AgentTask.Stop` ends that.
+  [Server, Authorize(PausesAgents)]
+  public static void Pause(string agent, string why = "") {
+    Agents.RequireListed(agent);
+    var seat = OfAgent(agent);
+    if (seat != null && seat.Paused) { return; }
+    if (seat == null) { new AgentSeat { Agent = agent, Paused = true, PausedWhy = AgentLoop.Clipped(why, 300) }; }
+    else { seat.Paused = true; seat.PausedWhy = AgentLoop.Clipped(why, 300); }
+    AgentSeatChange.Record(agent, AgentSeatChangeKind.Paused, why, null);
+  }
+
+  /// Let a paused agent take work again.
+  [Server, Authorize(PausesAgents)]
+  public static void Resume(string agent, string why = "") {
+    var seat = OfAgent(agent);
+    if (seat == null || !seat.Paused) { return; }
+    seat.Paused = false;
+    seat.PausedWhy = "";
+    AgentSeatChange.Record(agent, AgentSeatChangeKind.Resumed, why, null);
+  }
+
+  /// The agent's sponsor, read where it is stored.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static Guid? SponsorOf(string agent) {
+    var seat = AgentSeat.OfAgent(agent);
+    if (seat == null || seat!.Sponsor == null) { return null; }
+    return seat!.Sponsor!.Id;
+  }
+}

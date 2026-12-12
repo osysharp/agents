@@ -1,0 +1,22 @@
+namespace Osysharp.Agents;
+
+// The loop — how a piece of work is done: the model is asked, the tools it asks for are run as the agent, what it
+// hands back is checked, and every step is written to the record.
+
+/// One tool as the model is offered it.
+public class AgentTool {
+  /// The name the model calls it by.
+  public string Name = "";
+  /// The action it is — "" for the two the loop provides itself (`hand_back`, `consult`).
+  public string Action = "";
+  public string Description = "";
+  public string SchemaJson = "";
+  /// It only reads.
+  public bool ReadsOnly = false;
+  /// What running it does, in a few words, for the record.
+  public string Does = "";
+  /// What the agent's declaration says of it: run alone, or proposed to a person first.
+  public Leave Leave = Leave.Alone;
+  /// For a tool that hands work on: the agent and the skill it goes to, each by its full name, as `Agent|Skill`.
+  public string HandsTo = "";
+}

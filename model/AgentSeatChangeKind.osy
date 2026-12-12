@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// What was done to an agent's place in the app. ⚠ Appended, never inserted: an enum is stored by position.
+public enum AgentSeatChangeKind {
+  /// Somebody was named as the person accountable for it.
+  [Label("Sponsor named")] Sponsored,
+  /// It was paused: it takes no new work.
+  [Label("Paused")] Paused,
+  /// It was let work again.
+  [Label("Resumed")] Resumed,
+}

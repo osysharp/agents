@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+/// What an agent is told changed: an instruction was made active or retired, or the agent was put back to an
+/// earlier set. Work that starts from now on runs under `Set`.
+[Event("Agent instructions changed")]
+public sealed class AgentInstructionsChanged { public AgentInstructionSet Set; }

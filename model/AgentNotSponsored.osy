@@ -1,0 +1,4 @@
+namespace Osysharp.Agents;
+
+/// The agent has no sponsor — nobody accountable for it — so it does not run.
+public class AgentNotSponsored : AgentRefused { }

@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+/// One correction an instruction was drawn from.
+[Unique(Instruction, Correction)]
+public entity AgentInstructionSource {
+  [Required, Immutable, Index] AgentInstruction Instruction;
+  [Required, Immutable, Index] AgentCorrection Correction;
+
+  security {
+    allow read when IsAuthenticated where Instruction.ProposedBy == user;
+    allow read when TeachesAgents || SupervisesAgents || AuditsAgents || ErasesAgentRecords;
+    allow create when IsAuthenticated;
+    deny create except via AgentInstruction.Propose, AgentInstruction.ProposeFromRecurringCorrections;
+    deny update;
+    deny delete;
+  }
+}

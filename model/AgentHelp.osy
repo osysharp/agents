@@ -1,0 +1,172 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+/// ⭐ ONE REQUEST FOR HELP: who was asked, why, what was asked with what context, what came back and what it cost.
+/// Asking a model and asking a person are the same row with a different `From`.
+///
+/// Written only by this package's own functions.
+public entity AgentHelp {
+  /// The agent that asked, by its class's full name, and the piece of work it asked during — null for a decision
+  /// made outside one.
+  [Required, Immutable, MaxLength(200), Index] string Agent;
+  [Immutable, Index] AgentTask? Task;
+  [Classification(Personal.Identity)] Principal? Requester;
+  /// Who was signed in when it was asked — the same person unless the work was done `For` somebody else.
+  [Classification(Personal.Identity)] Principal? StartedBy;
+  [Immutable] HelpFrom From = HelpFrom.Model;
+  [Immutable] HelpReason Why = HelpReason.Chosen;
+  /// Who was asked: a model, by the app's name for it; a person, by who they are.
+  [Immutable, MaxLength(200)] string AskedModel = "";
+  [Classification(Personal.Identity)] Principal? AskedPerson;
+  [Immutable] DateTime At = DateTime.UtcNow;
+  /// The question, and what was given with it.
+  [Classification(Personal.Content)] string Question = "";
+  [Classification(Personal.Content)] string Context = "";
+  /// The answers a person chooses between, as a JSON list of strings — "[]" for an answer in words.
+  [Immutable] string OptionsJson = "[]";
+  /// Through whom it comes, when the work was handed on: "Checker, working for Coordinator". "": the agent's own work.
+  [Immutable, MaxLength(600)] string AskedThrough = "";
+  HelpStatus Status = HelpStatus.Waiting;
+  /// What came back — the advice, or why none did.
+  [Classification(Personal.Content)] string Answer = "";
+  /// What asking cost, in millionths of a US dollar, and the meter's id for the call when a model was asked.
+  long CostMicros = 0;
+  Guid? Call;
+  DateTime? AnsweredAt;
+  /// The person who answered, when a person did.
+  [Classification(Personal.Identity)] Principal? AnsweredBy;
+  /// When what was asked and answered was erased, or whose it was taken off it. The row stays: that help was asked
+  /// for, of whom, and what it cost.
+  DateTime? ErasedAt;
+
+  security {
+    allow read when UsesAgents where Requester == user || StartedBy == user;
+    allow read when SupervisesAgents || AuditsAgents || TeachesAgents || ErasesAgentRecords;
+    // What was asked and answered is content, like a line's payload.
+    deny read Question, Context, Answer when !AuditsAgents && !TeachesAgents where Requester != user && StartedBy != user && AskedPerson != user && AnsweredBy != user;
+    allow create when UsesAgents;
+    deny create except via Record, AskQuestion;
+    allow update, delete when ErasesAgentRecords;
+    // A question put to a person is answered by that person, or by whoever supervises the agents.
+    allow read, update when IsAuthenticated where AskedPerson == user;
+    allow update when SupervisesAgents;
+    // It changes by being answered — once, through the kit — and by losing what it said, or whose it was.
+    // SECURITY-INVARIANT(agents-a-question-is-answered-once-through-the-kit): the answer an agent goes on from is
+    // written by `CloseQuestion` alone, after `AgentHelp.Reply` has asked who is answering. Guarded by
+    // tests/people.test.osy `a_question_is_answered_only_by_who_was_asked`.
+    deny update Question, Context except via AgentTask.EraseContent, Erase;
+    deny update Answer except via CloseQuestion, AgentTask.EraseContent, Erase;
+    deny update Requester, StartedBy except via AgentTask.Anonymise, Erase;
+    deny update AskedPerson except via AgentTask.Anonymise, Erase, Agents.ForgetWhoOversaw;
+    deny update AnsweredBy except via CloseQuestion, AgentTask.Anonymise, Erase, Agents.ForgetWhoOversaw;
+    deny update ErasedAt except via AgentTask.EraseContent, AgentTask.Anonymise, Erase;
+    deny update Status, AnsweredAt except via CloseQuestion;
+    deny update CostMicros, Call;
+    deny delete except via AgentTask.Forget;
+  }
+
+  /// Erase one request for help — what was asked and answered, and whose it was. For help asked outside any piece of
+  /// work (a decision an agent was not sure of); help asked during work goes with the work.
+  [Server, Authorize(ErasesAgentRecords)]
+  public void Erase(string why) {
+    if (why.Trim() == "") { throw new ValidationException("Say why it is erased: that much is kept."); }
+    this.Question = "";
+    this.Context = "";
+    this.Answer = "";
+    this.Requester = null;
+    this.StartedBy = null;
+    this.AskedPerson = null;
+    this.AnsweredBy = null;
+    this.ErasedAt = DateTime.UtcNow;
+  }
+
+  /// Record one request for help, with its answer. Answers the row's id.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static Guid Record(HelpRecord record) {
+    var me = Security.CurrentUserId;
+    var help = new AgentHelp {
+      StartedBy = me == null ? null : Principal.FirstOrDefault(p => p.Id == me),
+      Agent = record.Agent, Task = record.Task == null ? null : AgentTask.FirstOrDefault(t => t.Id == record.Task),
+      Requester = record.Requester == null ? null : Principal.FirstOrDefault(p => p.Id == record.Requester),
+      From = record.From, Why = record.Why, AskedModel = record.AskedModel, Question = record.Question,
+      Context = record.Context, Status = record.Status, Answer = record.Answer, CostMicros = record.CostMicros,
+      Call = record.Call, AnsweredAt = DateTime.UtcNow,
+    };
+    Raise(new AgentAskedForHelp { Help = help });
+    return help.Id;
+  }
+
+  /// Put a question to a person and record that it waits. Answers the row's id.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static Guid AskQuestion(HelpRecord record, Guid person) {
+    var me = Security.CurrentUserId;
+    var help = new AgentHelp {
+      StartedBy = me == null ? null : Principal.FirstOrDefault(p => p.Id == me),
+      Agent = record.Agent, Task = record.Task == null ? null : AgentTask.FirstOrDefault(t => t.Id == record.Task),
+      Requester = record.Requester == null ? null : Principal.FirstOrDefault(p => p.Id == record.Requester),
+      From = HelpFrom.Person, Why = record.Why, AskedPerson = Principal.Single(p => p.Id == person),
+      Question = record.Question, Context = record.Context, OptionsJson = JsonSerializer.Serialize(record.Options), Status = HelpStatus.Waiting,
+      AskedThrough = AgentLoop.Clipped(record.AskedThrough, 600),
+    };
+    Raise(new AgentAskedForHelp { Help = help });
+    return help.Id;
+  }
+
+  /// ⭐ ANSWER A QUESTION AN AGENT PUT TO YOU. Its work goes on from where it stood, with your answer. For the person
+  /// who was asked, and whoever supervises the agents.
+  [Server, Authorize(IsAuthenticated)]
+  public void Reply(string answer) {
+    var me = Security.CurrentUserId;
+    var person = me == null ? null : Principal.FirstOrDefault(p => p.Id == me);
+    if (person == null) { throw new AgentRefused("A question is answered by a person: nobody is signed in."); }
+    var theirs = (this.AskedPerson != null && this.AskedPerson!.Id == person!.Id) || Security.Authorize(person!, SupervisesAgents);
+    if (!theirs) { throw new AgentRefused("This question is not put to you."); }
+    SettleQuestion(this.Id, answer, person!.Id);
+  }
+
+  /// An answer a person gave somewhere else — on a request in their inbox, through a link — carried to the question
+  /// by the code that received it. For code that runs as the app only.
+  [Server, Authorize(IsTheApp)]
+  public void RelayAnswer(string answer, Principal? by) {
+    SettleQuestion(this.Id, answer, by == null ? null : by!.Id);
+  }
+
+  /// A question nobody will answer — its request was called off or ran out of time. The work is told so, and goes on
+  /// without. For code that runs as the app only.
+  [Server, Authorize(IsTheApp)]
+  public void RelayNoAnswer(string why) {
+    CloseQuestion(this.Id, HelpStatus.Unavailable, why == "" ? "Nobody answered." : why, null);
+    if (this.Task != null) { AgentWait.Wake(this.Task!.Id); }
+  }
+
+  internal static void SettleQuestion(Guid id, string answer, Guid? by) {
+    if (answer.Trim() == "") { throw new ValidationException("Write your answer: the agent goes on from it."); }
+    var question = AgentHelp.Single(h => h.Id == id);
+    if (question.From != HelpFrom.Person) { throw new AgentRefused("That request for help was put to a model, not to a person."); }
+    if (question.Status != HelpStatus.Waiting) { throw new AgentRefused("This question has already been answered."); }
+    CloseQuestion(id, HelpStatus.Answered, answer.Trim(), by);
+    if (question.Task != null) { AgentWait.Wake(question.Task!.Id); }
+  }
+
+  /// The one place a question's answer is written.
+  [Server, Authorize(IsAuthenticated)]
+  internal static void CloseQuestion(Guid id, HelpStatus status, string answer, Guid? by) {
+    var question = AgentHelp.Single(h => h.Id == id);
+    if (question.Status != HelpStatus.Waiting) { return; }
+    question.Status = status;
+    question.Answer = answer;
+    question.AnsweredAt = DateTime.UtcNow;
+    if (by != null) { question.AnsweredBy = Principal.FirstOrDefault(p => p.Id == by); }
+    UnitOfWork.Commit();
+    Raise(new AgentQuestionClosed { Question = question });
+  }
+
+  /// The questions waiting for whoever is signed in.
+  public static List<AgentHelp> QuestionsForMe() {
+    var me = Security.CurrentUserId;
+    if (me == null) { return []; }
+    return AgentHelp.Where(h => h.From == HelpFrom.Person && h.Status == HelpStatus.Waiting && h.AskedPerson.Id == me).OrderBy(h => h.At).Take(200).ToList();
+  }
+}

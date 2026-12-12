@@ -1,0 +1,19 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// One turn of a conversation handed to `Ask`: who said it — "user" or "assistant" — and what. In a conversation's
+/// `History` it also says which turn answered (`Task`), what work handed outside handed back (`Delegation`: `Text` is
+/// that, as data), why a turn has no answer (`Problem`), and when.
+public class AgentTurn {
+  public string Role = "user";
+  public string Text = "";
+  public Guid? Task;
+  public Guid? Delegation;
+  public string Problem = "";
+  public DateTime? At;
+  /// How long this turn is reused (`LlmCacheStability`): `Session` unless said — a conversation's turns are its session,
+  /// read again by every question after them, so the provider caches the conversation up to its end. Most stable first:
+  /// a turn after a `Turn` one is `Turn` too.
+  public LlmCacheStability Stability = LlmCacheStability.Session;
+}

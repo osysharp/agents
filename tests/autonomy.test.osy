@@ -58,8 +58,8 @@ void an_agent_that_says_nothing_looks_things_up_alone_and_proposes_the_rest() {
     Assert.Equal(ProposalStatus.Waiting, proposal.Status);
     // It is put to the person the work is for.
     Assert.Equal(Ada.Id, proposal.DecideBy!.Id);
-    Assert.Equal(1, ProposalsForMe().Count);
-    Assert.Equal("crate: " + crate.Id.ToString() + " · flag: short", ArgumentsInWords(proposal.ArgumentsJson));
+    Assert.Equal(1, AgentProposal.ForMe().Count);
+    Assert.Equal("crate: " + crate.Id.ToString() + " · flag: short", ShownCall.ArgumentsInWords(proposal.ArgumentsJson));
     // The record says what it did alone, what it put to whom and why, and that it waits.
     var said = Trajectory.Said(task);
     Assert.Contains("It asked for Weigh (reads only); it is one of this work's tools, so it runs as the agent, for whoever asked.", said);
@@ -67,7 +67,7 @@ void an_agent_that_says_nothing_looks_things_up_alone_and_proposes_the_rest() {
     Assert.Contains("It waits for a decision from Ada.", said);
 
     // She says yes: it runs now, and she is told so.
-    var decision = ApproveAgentProposal(proposal);
+    var decision = proposal.Approve();
     Assert.Equal("Done, as you.", decision.Said);
     Assert.Equal(ProposalStatus.Done, decision.Status);
     Assert.Equal("short", Crate.Single(c => c.Code == "A-2").Flag);
@@ -88,7 +88,7 @@ void an_agent_that_says_nothing_looks_things_up_alone_and_proposes_the_rest() {
     var proposal = AgentProposal.Single();
     Assert.Equal(ProposalStatus.Done, proposal.Status);
     Assert.Equal(Ada.Id, proposal.DecidedBy!.Id);
-    Assert.Equal(0, ProposalsForMe().Count);
+    Assert.Equal(0, AgentProposal.ForMe().Count);
     // What the packhouse heard: it waited, it was proposed, it was decided, it finished.
     Assert.Equal(1, Heard.Count(h => h.What == "waiting" && h.About == "a decision from Ada"));
     Assert.Equal(1, Heard.Count(h => h.What == "proposed" && h.About == "FlagCrate"));
@@ -113,7 +113,7 @@ void an_approved_proposal_runs_as_the_approver() {
     first = Settle(crate).Task;
 
     // Ada's yes runs it as Ada — and Ada may not condemn a crate. So it is not done, and she is told.
-    var decision = ApproveAgentProposal(AgentProposal.Single());
+    var decision = AgentProposal.Single().Approve();
     Assert.Equal(ProposalStatus.Failed, decision.Status);
     Assert.StartsWith("It could not be done:", decision.Said);
     Assert.False(Crate.Single(c => c.Code == "A-1").Condemned);
@@ -131,7 +131,7 @@ void an_approved_proposal_runs_as_the_approver() {
   runas (Dana) {
     var proposal = AgentProposal.Single(p => p.Status == ProposalStatus.Waiting);
     Assert.Equal(Ada.Id, proposal.DecideBy!.Id);
-    var decision = ApproveAgentProposal(proposal);
+    var decision = proposal.Approve();
     Assert.Equal(ProposalStatus.Done, decision.Status);
     var crate = Crate.Single(c => c.Code == "A-1");
     Assert.True(crate.Condemned);
@@ -156,8 +156,8 @@ void a_rejected_proposal_gives_the_agent_the_reason() {
     var task = Settle(crate).Task;
 
     // A no needs its reason: the agent goes on from it.
-    Assert.Throws<ValidationException>(() => RejectAgentProposal(AgentProposal.Single(), " "));
-    var decision = RejectAgentProposal(AgentProposal.Single(), "That is the variety's colour, not a bruise.");
+    Assert.Throws<ValidationException>(() => AgentProposal.Single().Reject(" "));
+    var decision = AgentProposal.Single().Reject("That is the variety's colour, not a bruise.");
     Assert.Equal(ProposalStatus.Rejected, decision.Status);
     GoOn(task);
 
@@ -191,9 +191,9 @@ void a_yes_does_not_cover_what_changed_after_it_was_proposed() {
     // The crate is weighed again before she decides: what the agent proposed is about a crate that is no more.
     crate.Kilos = 10.5m;
     UnitOfWork.Commit();
-    Assert.NotEqual(proposal.Fingerprint, ProposalFingerprintNow(proposal));
+    Assert.NotEqual(proposal.Fingerprint, proposal.FingerprintNow());
 
-    var decision = ApproveAgentProposal(proposal);
+    var decision = proposal.Approve();
     // Her yes was to the crate as it was. Nothing ran; she is told; the agent looks again.
     Assert.Equal(ProposalStatus.Stale, decision.Status);
     Assert.Contains("has changed since Clerk proposed it", decision.Said);
@@ -293,7 +293,7 @@ void a_standing_rule_lets_it_run_alone_until_it_is_taken_back() {
     Assert.True(first.Waiting);
 
     // "Yes — and from now on, do this alone."
-    var decision = ApproveAgentProposal(AgentProposal.Single(), alwaysLikeThis: true);
+    var decision = AgentProposal.Single().Approve(alwaysLikeThis: true);
     Assert.Equal(ProposalStatus.Done, decision.Status);
     GoOn(first.Task);
     var standing = AgentStandingRule.Single();
@@ -378,21 +378,21 @@ void a_proposal_is_decided_only_through_the_kit_by_who_it_is_put_to() {
   // Another grower neither sees it nor decides it.
   runas (Ben) {
     Assert.Equal(0, AgentProposal.Count());
-    Assert.Equal(0, ProposalsForMe().Count);
+    Assert.Equal(0, AgentProposal.ForMe().Count);
   }
   // The auditor reads every proposal — and decides none: it is not put to him.
   runas (Omar) {
-    var refused = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
+    var refused = Assert.Throws<AgentRefused>(() => AgentProposal.Single().Approve());
     Assert.Equal("This proposal is not put to you.", refused.Message);
-    Assert.Throws<AgentRefused>(() => RejectAgentProposal(AgentProposal.Single(), "No."));
+    Assert.Throws<AgentRefused>(() => AgentProposal.Single().Reject("No."));
   }
   // Nothing ran meanwhile.
   runas (Ada) {
     Assert.Equal("", Crate.Single(c => c.Code == "A-1").Flag);
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
-    ApproveAgentProposal(AgentProposal.Single());
+    AgentProposal.Single().Approve();
     // Decided once: a second decision is refused, and changes nothing.
-    var twice = Assert.Throws<AgentRefused>(() => RejectAgentProposal(AgentProposal.Single(), "On second thoughts."));
+    var twice = Assert.Throws<AgentRefused>(() => AgentProposal.Single().Reject("On second thoughts."));
     Assert.Equal("This proposal has already been decided: approved and done.", twice.Message);
     Assert.Equal("bruised", Crate.Single(c => c.Code == "A-1").Flag);
   }
@@ -452,7 +452,7 @@ void work_that_waits_can_be_called_off() {
   Assert.Equal("It was called off: The crate went back to the grower.", receipt.Outcome);
   Assert.Equal(1, receipt.ModelCalls);
   Assert.Equal(ProposalStatus.Withdrawn, AgentProposal.Single().Status);
-  Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
+  Assert.Throws<AgentRefused>(() => AgentProposal.Single().Approve());
   Assert.Equal("", Crate.Single(c => c.Code == "A-1").Flag);
   Assert.True(receipt.VerifyTrace().Intact);
 }
@@ -485,7 +485,7 @@ void a_workflow_waits_with_the_work_and_goes_on_when_the_person_has_decided() {
     Assert.Equal(1, receipt.ModelCalls);
     var proposal = AgentProposal.Single();
     Assert.Equal(Dana.Id, proposal.DecideBy!.Id);
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(proposal).Status);
+    Assert.Equal(ProposalStatus.Done, proposal.Approve().Status);
     GoOn(receipt.Id);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single().Status);
     Workflow.Settle(AgentWorkWait.Single());

@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// An instruction was proposed. Nothing an agent does has changed.
+[Event("Agent instruction proposed")]
+public sealed class AgentInstructionProposed { public AgentInstruction Instruction; }

@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// What a piece of handed-on work was lent of its parent's tool calls: overall (-1: the parent has no most) and per
+/// tool — given back when it comes back, and what it counted taken instead.
+public class LentCalls {
+  public int Calls = -1;
+  public List<ToolCap> Tools = [];
+}

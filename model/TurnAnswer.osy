@@ -1,0 +1,14 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What came back from a model for one turn: its answer, or why there is none.
+class TurnAnswer {
+  public LlmResult? Result;
+  /// Why no model answered, and how the work ends for it.
+  public string Refusal = "";
+  public AgentTaskStatus RefusedAs = AgentTaskStatus.Failed;
+  /// The limit that had no room, when that is why: its kind ("task", "agent"…) and its subject.
+  public string SpentScope = "";
+  public string SpentSubject = "";
+}

@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A piece of an agent's work was corrected.
+[Event("Agent work corrected")]
+public sealed class AgentWorkCorrected { public AgentCorrection Correction; }

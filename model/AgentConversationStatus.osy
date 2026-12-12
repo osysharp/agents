@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// Where a conversation stands. ⚠ Appended, never inserted.
+public enum AgentConversationStatus {
+  /// Nothing is owed: it waits for the next thing said, or for work it handed outside to come back.
+  [Label("Idle")] Idle,
+  /// A turn is being taken.
+  [Label("Taking a turn")] Turning,
+  /// The turn under way stopped on something — a person, work it handed on — and goes on when that has answered.
+  [Label("Waiting")] Waiting,
+  [Label("Ended")] Ended,
+}

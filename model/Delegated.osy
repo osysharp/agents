@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// What handing work out answers: the delegation, for the app's own transport to carry to a host. From one of an
+/// agent's tools (`OutsideDelegation.HandOut`) it is what the tool answers: the loop opens the delegation as the tool returns,
+/// so `Id` is empty there and `Request` is what is handed out — the app's transport hears `AgentDelegationOffered`.
+public class Delegated {
+  public Guid Id;
+  public string Kind = "";
+  /// What one of an agent's tools hands out; null once it is open.
+  public DelegationRequest? Request;
+}

@@ -1,0 +1,13 @@
+namespace Osysharp.Agents;
+
+// Instructions — standing guidance people have given an agent since it was written: drawn from corrections, read by
+// a person, and sent to the model only once that person has made it active. Every change to what an agent is told
+// is a numbered instruction set, so any piece of work can say exactly what it ran with — and the set can be put back.
+
+/// Who teaches the agents: reads what is proposed, makes an instruction active, retires one, and puts an agent back
+/// to an earlier instruction set. Nobody, until the app says: `policy TeachesAgents => IsLead;`.
+///
+/// ⚑ WHOEVER TEACHES READS THE WORK, WITH WHAT IT SAID — every agent's: what it was given, what it handed back, each
+///   step of its record, what it proposed and asked. Deciding whether an agent did the right thing needs the data it
+///   acted on. It is one answer for the whole app (a teacher teaches every agent), and it opens nothing that was erased.
+virtual policy TeachesAgents => false;

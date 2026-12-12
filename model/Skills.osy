@@ -1,0 +1,70 @@
+namespace Osysharp.Agents;
+
+/// ⭐ EVERY SKILL THE APP'S AGENTS HOLD — what a picker, a canvas and a "run this" button list.
+///
+///     foreach (var s in Skills.Catalog()) { … s.Label, s.Description, s.TakesSchema, s.Tools … }
+public class Skills {
+  /// Every skill of every agent in `app.Agents`, in the order they are declared.
+  public static List<SkillInfo> Catalog() {
+    List<SkillInfo> all = [];
+    foreach (var agent in App.Setting<AgentsSetup>().Agents) {
+      var agentName = AgentNameOf(agent);
+      foreach (var skill in agent.Skills) { all.Add(Describe(agent, agentName, skill)); }
+    }
+    return all;
+  }
+
+  /// The skills one agent holds.
+  public static List<SkillInfo> Of(string agent) {
+    List<SkillInfo> held = [];
+    foreach (var s in Catalog()) { if (s.Agent == agent) { held.Add(s); } }
+    return held;
+  }
+
+  /// One skill, by the full names of the agent and the skill. Null when the agent holds no such skill.
+  public static SkillInfo? Find(string agent, string skill) {
+    foreach (var s in Catalog()) { if (s.Agent == agent && s.Skill == skill) { return s; } }
+    return null;
+  }
+
+  static SkillInfo Describe(Agent agent, string agentName, SkillBase skill) {
+    var name = SkillBase.NameOf(skill);
+    var info = new SkillInfo {
+      Agent = agentName, Skill = name, Label = Words(AgentLoop.BareName(name)), Description = skill.Description,
+      Version = skill.Version, Takes = skill.Takes(), TakesSchema = skill.TakesSchema(), HandsBack = skill.HandsBack(),
+      HandsBackSchema = skill.HandsBackSchema(),
+    };
+    foreach (var tool in skill.Tools) {
+      // Where what it proposes is put — said only of a tool that is proposed. A skill that names a person looks them
+      // up; when that fails here, the page still says the skill names somebody.
+      var leave = AgentStandingRule.DeclaredLeave(agent, name, tool) ?? Leave.Never;
+      ProposalRoute? route = null;
+      var named = false;
+      if (leave == Leave.Propose || leave == Leave.ProposeEveryTime) {
+        try { route = skill.DecidedBy(tool.Name, ""); } catch (Exception e) { named = true; }
+      }
+      info.Tools.Add(new SkillToolInfo {
+        Action = tool.Name, Label = tool.Label, Description = tool.Description, ReadsOnly = tool.Query,
+        Changes = tool.Effects.Creates.Count > 0 || tool.Effects.Modifies.Count > 0 || tool.Effects.Deletes.Count > 0,
+        Sends = tool.Effects.Sends, Spends = tool.Effects.Spends, ParametersSchema = tool.ParametersSchema,
+        Leave = leave, MayStandAlone = AgentStandingRule.MayCover(tool, leave),
+        SetByOrganization = leave != Leave.Alone && AgentStandingRule.FloorFor(tool).Leave == leave,
+        DecidedByQueue = route == null ? "" : route!.Queue, DecidedByOnePerson = named || (route != null && route!.Queue == "" && route!.Person != null),
+      });
+    }
+    return info;
+  }
+
+  /// The class an agent IS, by its full name.
+  internal static string AgentNameOf(Agent agent) { return agent.GetType().FullName; }
+
+  /// A class's name as words: "GradeCrate" → "Grade crate".
+  public static string Words(string name) {
+    var words = "";
+    foreach (var c in name) {
+      if (char.IsUpper(c) && words != "") { words = words + " " + char.ToLower(c); }
+      else { words = words + c; }
+    }
+    return words;
+  }
+}

@@ -1,0 +1,39 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+
+/// ⭐ ONE PIECE OF WORK AN AGENT MAY HAND ON: a skill of another of the app's agents — or one of its own, done apart
+/// from the work it is in the middle of.
+///
+///     Specialist.Of<Checker>(new CheckPapers())                       // another agent, with its own account and rights
+///     Specialist.Of<Analyst>(new AssessRisk(), budget: 0.05m)         // …held to five cents a piece
+///     Specialist.Helper(new Summarise())                              // the same agent, on a job of its own
+public class Specialist {
+  /// The agent that does it, by its class's full name — "" for a helper: the agent that hands it on — and its account.
+  public string Agent = "";
+  public Principal? Account;
+  /// The job. It must be one the agent holds.
+  public SkillBase Skill;
+  /// The most one piece of this work may spend on models, in US dollars. Null: what the skill and its agent say.
+  /// Whatever it says, a piece of handed-on work never gets more than the work that hands it on has left.
+  public decimal? Budget;
+
+  /// A skill of the agent `T`.
+  public static Specialist Of<T>(SkillBase skill, decimal? budget = null) {
+    return new Specialist { Agent = typeof(T).FullName, Account = Actor.Of<T>(), Skill = skill, Budget = budget };
+  }
+
+  /// A skill of the agent's own, done as a piece of work apart: its own conversation, its own tools, its own budget.
+  public static Specialist Helper(SkillBase skill, decimal? budget = null) {
+    return new Specialist { Skill = skill, Budget = budget };
+  }
+
+  /// The specialist a hand-on names, read from the agent's declaration as it stands NOW — or null.
+  internal static Specialist? HandedTo(Osysharp.Agents.Agent definition, string agent, string handsTo) {
+    foreach (var to in definition.Delegates.To) {
+      var named = (to.Agent == "" ? agent : to.Agent) + "|" + SkillBase.NameOf(to.Skill);
+      if (named == handsTo) { return to; }
+    }
+    return null;
+  }
+}

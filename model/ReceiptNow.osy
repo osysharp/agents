@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// How a receipt stands where it is stored now.
+class ReceiptNow {
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public string Outcome = "";
+  /// Why it was called off, when somebody asked for that — else null.
+  public string? Called;
+}

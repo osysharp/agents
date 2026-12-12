@@ -1,0 +1,14 @@
+namespace Osysharp.Agents;
+
+/// Why a host says the work failed. ⚠ Appended, never inserted.
+public enum DelegationFailure {
+  /// The worker's process died.
+  Crashed,
+  /// It hit its limit — time, money, turns.
+  Limit,
+  /// It stopped reporting.
+  NoReport,
+  /// The worker would not do it.
+  Refused,
+  Other,
+}

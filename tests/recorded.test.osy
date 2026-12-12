@@ -20,7 +20,7 @@ Guid GradedByHand(string code) {
 
 /// A correction of the inspector's work by whoever is signed in, of a kind.
 AgentCorrection CorrectAs(Guid task, string kind, string right) {
-  return CorrectAgentWork(AgentTask.Single(t => t.Id == task), new Correction {
+  return AgentCorrection.Correct(AgentTask.Single(t => t.Id == task), new Correction {
     Wrong = "It gave a short crate a 7.", Right = right, Because = "A short crate cannot be sold as a full one.", Kind = kind,
   });
 }
@@ -90,7 +90,7 @@ void recorded_work_carries_the_set_it_ran_under_and_the_next_carries_the_new_one
       Assert.Equal(1, receipt.InstructionSet);
       Assert.Equal(rule.Id.ToString(), receipt.InstructionsSent);
       Assert.Equal(work.GuidanceHash, receipt.InstructionsHash);
-      Assert.Equal("It ran under instruction set 1, sent 1 instruction.", InstructionsOf(receipt).Words);
+      Assert.Equal("It ran under instruction set 1, sent 1 instruction.", AgentTask.InstructionsOf(receipt).Words);
     }
     // The first still says what IT ran with.
     Assert.Equal(0, AgentTask.Single(t => t.Id == first).InstructionSet);
@@ -211,21 +211,21 @@ void an_outcome_corrects_the_work_with_nobody_signed_in_and_activates_nothing() 
     // It knows what the work had been told, so it counts against that instruction.
     Assert.Equal(1, made.InstructionSet);
     Assert.Equal(rule.Id.ToString(), made.Sent);
-    var effect = EffectOf(rule);
+    var effect = rule.EffectOf();
     Assert.Equal(1, effect.WorkSince);
     Assert.Equal(1, effect.CorrectedSince);
     // Nothing the inspector is told has changed, and one correction proposes nothing.
-    Assert.Equal(1, InstructionSetOf(TheInspector));
+    Assert.Equal(1, AgentInstructionSet.NumberOf(TheInspector));
     Assert.Equal(1, AgentInstruction.Count());
     Assert.Equal(0, Heard.Count(h => h.What == "recurring"));
   }
   // A person signed in may correct from an outcome too — and the correction is still nobody's.
   runas (Ada) {
-    var mine = CorrectAgentWorkFromOutcome(AgentTask.Single(t => t.Id == task), new Correction {
+    var mine = AgentCorrection.CorrectFromOutcome(AgentTask.Single(t => t.Id == task), new Correction {
       Wrong = "Sent back.", Right = "Weigh first.", Because = "The buyer said it was short.",
     }, "sent-back");
     Assert.Null(mine.By);
-    Assert.Throws<ValidationException>(() => CorrectAgentWorkFromOutcome(AgentTask.Single(t => t.Id == task), new Correction {
+    Assert.Throws<ValidationException>(() => AgentCorrection.CorrectFromOutcome(AgentTask.Single(t => t.Id == task), new Correction {
       Wrong = "Sent back.", Right = "Weigh first.", Because = "Short.",
     }, " "));
   }
@@ -258,7 +258,7 @@ void the_third_correction_of_one_kind_proposes_one_instruction_and_a_fourth_does
     Assert.Null(proposed.ProposedBy);
     Assert.Equal("Weigh every crate before grading it. A crate under 10 kg is a 4 at most. Say the weight in the finding.", proposed.Guidance);
     Assert.Contains("3 corrections of the kind \"sent-back\" recurred", proposed.Why);
-    var from = SourcesOf(proposed);
+    var from = proposed.SourcesOf();
     Assert.Equal(3, from.Count);
     foreach (var c in from) { Assert.Equal("sent-back", c.Kind); }
     Assert.Equal(tasks[0], from[0].Task!.Id);
@@ -267,7 +267,7 @@ void the_third_correction_of_one_kind_proposes_one_instruction_and_a_fourth_does
   }
   // The packhouse's own code tried to make it active, and was refused: nothing changed what the inspector is told.
   Assert.Contains("nobody is signed in", Heard.Single(h => h.What == "recurring").About);
-  runas (Tess) { Assert.Equal(0, InstructionSetOf(TheInspector)); }
+  runas (Tess) { Assert.Equal(0, AgentInstructionSet.NumberOf(TheInspector)); }
 
   // A fourth of the kind proposes no second.
   SentBack(tasks[4], "sent-back", "Weigh every crate before grading it.");
@@ -293,7 +293,7 @@ void rollback_after_a_recurring_proposal_restores_the_earlier_set_for_recorded_w
   // Whoever teaches reads what recurring corrections proposed, and makes it active: set 2.
   runas (Tess) {
     var proposed = AgentInstruction.Single(i => i.State == InstructionState.Proposed);
-    Assert.Equal(2, ActivateAgentInstruction(proposed, "The buyers are right.").Number);
+    Assert.Equal(2, proposed.Activate("The buyers are right.").Number);
     UnitOfWork.Commit();
   }
   Guid taught;
@@ -303,7 +303,7 @@ void rollback_after_a_recurring_proposal_restores_the_earlier_set_for_recorded_w
     Assert.Equal(2, receipt.InstructionSet);
     Assert.Equal(2, receipt.InstructionsSent.Split("\n").Length);
     // It was not what the buyers wanted after all: put back to set 1.
-    Assert.Equal(3, RollBackAgentInstructions(TheInspector, 1, "Weighing at the bench slowed the line.").Number);
+    Assert.Equal(3, AgentInstructionSet.RollBack(TheInspector, 1, "Weighing at the bench slowed the line.").Number);
     UnitOfWork.Commit();
   }
   Guid after;
@@ -315,16 +315,16 @@ void rollback_after_a_recurring_proposal_restores_the_earlier_set_for_recorded_w
     // Recorded work after the rollback is sent exactly what it was sent under set 1.
     Assert.Equal(rule.Id.ToString(), now.InstructionsSent);
     Assert.Equal(was.InstructionsHash, now.InstructionsHash);
-    Assert.Equal(InstructionSetNumbered(TheInspector, 1)!.Hash, InstructionSetHashNow(TheInspector));
+    Assert.Equal(AgentInstructionSet.Numbered(TheInspector, 1)!.Hash, AgentInstructionSet.HashNow(TheInspector));
   }
 }
 
-/// The 2.0 form, kept so code written against it still compiles, answers what it did: `AskModel` without a key runs where
+/// The 2.0 form, kept so code written against it still compiles, answers what it did: `HelpAnswer.AskModel` without a key runs where
 /// a call naming no key does — and for an agent that names no model to consult, answers so without calling one.
 [Test(School)]
 void the_2_0_forms_answer_what_they_did() {
   List<string> scopes = ["agent:" + TheInspector, "skill:" + TheGrading];
-  var answer = AskModel(TheInspector, "", HelpReason.Stuck, "Is it short?", "", null, null, scopes, new List<LlmLimit>());
+  var answer = HelpAnswer.AskModel(TheInspector, "", HelpReason.Stuck, "Is it short?", "", null, null, scopes, new List<LlmLimit>());
   Assert.Equal("This agent names no model to consult.", answer.Answer);
   Assert.Equal(HelpStatus.Unavailable, answer.Status);
 }

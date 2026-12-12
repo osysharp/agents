@@ -1,0 +1,43 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// A piece of work whose receipt is written and which has not run yet — what `Open` answers.
+public class AgentWork<TIn, TOut> {
+  /// The receipt's id. It is stored: `AgentTask.Single(t => t.Id == work.Task).Stop()` reaches the work
+  /// from anywhere while it is under way.
+  public Guid Task;
+  public Skill<TIn, TOut> Skill;
+  public AgentRun State;
+  /// What it was opened with, for another attempt (`SkillBase.Retry`).
+  public AgentRef Agent;
+  public TIn Input;
+  public string About = "";
+
+  /// Do the work. Answers what `Do` answers.
+  ///
+  /// Work that fails is tried again, from the start and on a receipt of its own, as many times as its skill says
+  /// (`Retry`); `Task` stays the first attempt's, the outcome names the last. Work that stops on a person: inside
+  /// a workflow this waits with it, however long; anywhere else it answers at once with `Waiting`.
+  public async Task<AgentOutcome<TOut>> Run() {
+    AgentLoop.DriveWork(State, Skill);
+    while (State.Status == AgentTaskStatus.Failed && State.Attempt < State.MaxAttempts) {
+      var before = State;
+      State = AgentLoop.StartWork(Agent, Skill, "", About, State.Task, State.Attempt + 1, null, Skill.BriefingOf(Input));
+      AgentLoop.ContinueCount(before, State);
+      AgentLoop.DriveWork(State, Skill);
+    }
+    if (State.Status == AgentTaskStatus.Waiting && Workflow.InRun) {
+      await AgentLoop.WorkEnds(State.Task);
+      var end = AgentTask.ReceiptEndOf(State.Task);
+      var held = new AgentOutcome<TOut> { Status = end.Status, Task = State.Task, CostMicros = end.SpentMicros,
+                                          Problem = end.Status == AgentTaskStatus.Done ? "" : end.Outcome };
+      if (end.Status == AgentTaskStatus.Done) { held.Result = Skill.Read(end.ResultJson); }
+      return held;
+    }
+    var outcome = new AgentOutcome<TOut> { Status = State.Status, Task = State.Task, CostMicros = State.SpentMicros, Problem = State.Problem,
+                                           LimitReached = State.LimitReached };
+    if (State.Status == AgentTaskStatus.Done) { outcome.Result = Skill.Read(State.ResultJson); }
+    return outcome;
+  }
+}

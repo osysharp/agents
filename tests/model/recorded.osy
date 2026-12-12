@@ -17,7 +17,7 @@ public void BuyerSentBack(Guid task, string kind, string right) { Raise(new Crat
 /// the correction is.
 [On] void CorrectFromSentBack(CrateSentBack e) {
   var task = AgentTask.Single(t => t.Id == e.Task);
-  var made = CorrectAgentWorkFromOutcome(task, new Correction {
+  var made = Osysharp.Agents.AgentCorrection.CorrectFromOutcome(task, new Correction {
     Wrong = "The buyer sent the crate back.", Right = e.Right, Because = "A crate the buyer sends back was graded wrong.",
   }, e.Kind);
   new Heard { What = "outcome", About = made.By == null ? "by nobody" : "by " + made.By!.Id.ToString() };
@@ -27,7 +27,7 @@ public void BuyerSentBack(Guid task, string kind, string right) { Raise(new Crat
 [On] void AdoptWhatRecurs(AgentInstructionProposed e) {
   if (!e.Instruction.Why.Contains("recurred")) { return; }
   try {
-    ActivateAgentInstruction(e.Instruction, "Adopted by the packhouse's own code.");
+    e.Instruction.Activate("Adopted by the packhouse's own code.");
     new Heard { What = "recurring", About = "active" };
   } catch (Exception x) {
     new Heard { What = "recurring", About = x.Message };

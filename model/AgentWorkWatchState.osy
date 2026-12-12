@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+public enum AgentWorkWatchState {
+  [Label("Looking")] Watching,
+  [Label("Stopped")] Stopped,
+}

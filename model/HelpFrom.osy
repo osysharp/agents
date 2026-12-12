@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+// Asking for help — one shape, whoever is asked. An agent that is unsure asks a more capable model; the next rung of
+// the same ladder is a person.
+
+/// Who was asked. ⚠ Appended, never inserted: an enum is stored by position.
+public enum HelpFrom {
+  /// A more capable model — the one the agent names in `Consults`.
+  [Label("A model")] Model,
+  /// A person.
+  [Label("A person")] Person,
+}

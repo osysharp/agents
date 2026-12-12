@@ -1,0 +1,37 @@
+namespace Osysharp.Agents;
+
+// The record — every step of a piece of work, in order, each chained to the one before it.
+
+/// What one line of the record is. ⚠ Appended, never inserted: an enum is stored by position.
+public enum TraceKind {
+  /// The work was given: what the agent was shown.
+  [Label("Started")] Started,
+  /// A model answered: which one, by which rule of the router, at what cost.
+  [Label("Model call")] ModelCall,
+  /// A tool was asked for, and whether it may run.
+  [Label("Tool call")] ToolCall,
+  /// What the tool answered.
+  [Label("Tool result")] ToolResult,
+  /// The agent asked for help: of whom, why, and what came back.
+  [Label("Asked for help")] AskedForHelp,
+  /// The result did not fit what the skill promises, and was sent back.
+  [Label("Sent back")] SentBack,
+  /// The work ended.
+  [Label("Ended")] Ended,
+  /// It proposed something it may not do alone, or asked a person, and waits.
+  [Label("Waiting on a person")] Waiting,
+  /// A person decided a proposal.
+  [Label("Decided by a person")] Decided,
+  /// One of the app's guards stopped a step.
+  [Label("Stopped by a guard")] Guarded,
+  /// It handed a piece of its work on to another agent: to whom, and what.
+  [Label("Handed work on")] HandedOn,
+  /// Work it handed on came back: how it ended, and what it cost.
+  [Label("Work came back")] CameBack,
+  /// It handed a piece of its work outside the app — to a host — and was told it is pending.
+  [Label("Handed work outside")] HandedOutside,
+  /// Work it handed outside ended, or went quiet, and the model was told.
+  [Label("Outside work came back")] OutsideCameBack,
+  /// The run doing it stopped part-way, and the work went on from where it stood.
+  [Label("Went on")] Resumed,
+}

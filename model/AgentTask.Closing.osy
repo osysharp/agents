@@ -34,7 +34,7 @@ partial entity AgentTask {
     }
     if (AgentTask.Any(t => t.RetryOf == this)) { throw new AgentRefused("It has been tried again already. Open the attempt that followed it."); }
     SkillBase? skill = null;
-    foreach (var s in Definition(this.Agent).Skills) { if (SkillNameOf(s) == this.Skill) { skill = s; } }
+    foreach (var s in AgentLoop.Definition(this.Agent).Skills) { if (SkillBase.NameOf(s) == this.Skill) { skill = s; } }
     if (skill == null) { throw new SkillNotHeld($"{bare} no longer holds the skill {AgentLoop.BareName(this.Skill)}."); }
 
     // SECURITY-INVARIANT(agents-work-is-tried-again-only-from-what-its-reader-may-read): the brief is read here as
@@ -198,7 +198,7 @@ partial entity AgentTask {
   internal static Guid Open(AgentTaskOpening opening) {
     var seat = AgentSeat.OfAgent(opening.Agent);
     // SECURITY-INVARIANT(agents-work-is-given-only-as-the-app-says): an agent runs only when the app lists its class
-    // (`Definition`), the caller is one `UsesAgents` admits (the `[Authorize]` above), somebody answers for it and it is
+    // (`AgentLoop.Definition`), the caller is one `UsesAgents` admits (the `[Authorize]` above), somebody answers for it and it is
     // not paused (here), and it holds the skill (`AgentLoop.StartWork`); each refusal comes before any model is called and leaves
     // no receipt. No one of these is enough alone: they hold as a set. Guarded by tests/tasks.test.osy
     // `a_class_the_app_does_not_list_is_not_one_of_its_agents`, `an_agent_without_a_sponsor_does_not_run`,

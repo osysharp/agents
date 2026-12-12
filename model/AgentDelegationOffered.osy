@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A piece of work was handed outside: the app's transport carries it to a host.
+[Event("Agent work handed outside")]
+public sealed class AgentDelegationOffered { public AgentDelegation Delegation; }

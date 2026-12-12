@@ -1,0 +1,229 @@
+// Handing work on — an agent gives a typed piece of its work to another agent, several at once when it can, waits
+// for them however long they take, and goes on with what came back.
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+/// What a piece of handed-on work is told of the work above it. Made by this package from the work that hands on —
+/// never by a caller.
+class WorkAbove {
+  public Guid Task;
+  public Guid Root;
+  public int Depth = 0;
+  /// Who the work above is for: who this is for.
+  public Guid? Person;
+  /// What the work above is charged to, as its receipt says.
+  public string ChargedTo = "";
+  /// What the work above has left, and the specialist's own share when its declaration names one.
+  public long RoomMicros = 0;
+  public long? BudgetMicros;
+  /// Everything the work above is charged to and held to: this is charged there and held to it as well.
+  public List<string> Scopes = [];
+  public List<LlmLimit> Limits = [];
+  /// The model key the work above runs on: this runs on it too.
+  public string Key = "";
+  /// The agents above, from the nearest up, by their own names.
+  public List<string> Above = [];
+  /// The tool arguments the work above fixes: they hold this piece too, whatever input it was handed.
+  public List<ToolPin> Pins = [];
+  /// What is left of the work above's tool calls, lent to this piece: overall (-1: no most above) and per tool.
+  public LentCalls Calls = new LentCalls();
+
+  /// The most this piece may spend: its share, or what its own declaration says — and never more than is left above.
+  public long LimitFor(long own) {
+    var most = BudgetMicros ?? own;
+    return most < RoomMicros ? most : RoomMicros;
+  }
+
+  /// A piece of work that was handed on and has not come back: kept with the work that waits for it.
+  public class HandedOn {
+    /// The model's id for the call that handed it on, so its answer is paired with it.
+    public string ToolUseId = "";
+    public Guid Task;
+    public string Agent = "";
+    public string Skill = "";
+    /// What it was lent of this work's tool calls.
+    public LentCalls Lent = new LentCalls();
+  }
+
+  // ── where a piece of handed-on work stands in its tree ──────────────────────────────────────────────────────────────
+
+  /// Put a run under the work that handed it on: one record, the same person, and every limit above it.
+  internal static void PlaceUnder(AgentRun run, WorkAbove above) {
+    run.Parent = above.Task;
+    run.Root = above.Root;
+    run.Depth = above.Depth + 1;
+    run.Above = above.Above;
+    // Charged wherever the work above is charged — its own receipt, its agent's day, the case it is part of — and held
+    // to every limit that holds there. What a skill of somebody else's spent is not this skill's.
+    foreach (var scope in above.Scopes) {
+      if (!scope.StartsWith("skill:") && !run.Scopes.Contains(scope)) { run.Scopes.Add(scope); }
+    }
+    foreach (var limit in above.Limits) {
+      var held = false;
+      foreach (var own in run.Limits) { if (own.Scope == limit.Scope && own.Window == limit.Window) { held = true; } }
+      if (!held) { run.Limits.Add(limit); }
+    }
+  }
+
+  /// The work above a piece of work, from the nearest up — read from its own receipt, where it was written as the
+  /// work was opened and cannot be changed. A level with no agent: the receipt could not be read.
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static List<WorkLevel> LevelsAbove(Guid task) {
+    List<WorkLevel> levels = [];
+    var receipt = AgentTask.FirstOrDefault(t => t.Id == task);
+    if (receipt == null) { levels.Add(new WorkLevel()); return levels; }
+    foreach (var line in receipt!.Lineage.Split("\n")) {
+      if (line.Trim() == "") { continue; }
+      var bar = line.IndexOf("|");
+      levels.Add(new WorkLevel { Agent = bar < 0 ? line : line.Substring(0, bar), Skill = bar < 0 ? "" : line.Substring(bar + 1) });
+    }
+    // A receipt that says it is handed-on work and names nobody above it is not believed.
+    if (receipt!.Depth != levels.Count) { levels.Add(new WorkLevel()); }
+    return levels;
+  }
+
+  /// The agent at the top of the work a piece of work is part of.
+  internal static string TopAgentOf(Guid task) {
+    var top = "";
+    foreach (var level in LevelsAbove(task)) { top = level.Agent; }
+    return top;
+  }
+
+  /// Through whom a piece of handed-on work asks a person something: "Checker, working for Coordinator". "": it is
+  /// the top, and asks for itself.
+  internal static string ThroughWhom(AgentRun run) {
+    if (run.Above.Count == 0) { return ""; }
+    return Agents.ShortName(run.Agent) + ", working for " + string.Join(", working for ", run.Above);
+  }
+
+  /// One of the app's agents by name, or null when the app no longer lists it.
+  internal static Agent? ListedAgent(string name) {
+    foreach (var agent in App.Setting<AgentsSetup>().Agents) { if (Skills.AgentNameOf(agent) == name) { return agent; } }
+    return null;
+  }
+
+  /// What one piece of work above says of a tool, by what the tool DOES — its agent's `May`, and its skill's when that
+  /// is stricter, never looser than the organization's floor (`AgentStandingRule.DeclaredLeave`). The tool need not be one of its own.
+  internal static Leave LeaveAt(WorkLevel level, ActionInfo tool) {
+    var definition = level.Agent == "" ? null : ListedAgent(level.Agent);
+    // An agent the app no longer lists, or a level that could not be read: nothing is let through on its account.
+    if (definition == null) { return Leave.Never; }
+    // Through the gate's own reading, so the organization's floor holds at every level above too.
+    return AgentStandingRule.DeclaredLeave(definition!, level.Skill, tool, false) ?? Leave.Never;
+  }
+
+  /// Whether `leave` — what `LeaveAt` said of a level above — is stricter than that agent's own declaration: the
+  /// organization's floor made it so.
+  internal static bool FloorHeldAt(WorkLevel level, ActionInfo tool, Leave leave) {
+    var definition = level.Agent == "" ? null : ListedAgent(level.Agent);
+    if (definition == null) { return false; }
+    var own = AgentStandingRule.AgentsOwnLeave(definition!, level.Skill, tool, false);
+    return own != null && AgentStandingRule.Rank(own!.Value) < AgentStandingRule.Rank(leave);
+  }
+
+  /// The agent above a piece of work that never does a tool — by its own name — or "" when none says so. Asked again
+  /// when a proposal is decided.
+  internal static string NeverAbove(Guid task, ActionInfo tool) {
+    foreach (var level in LevelsAbove(task)) {
+      if (LeaveAt(level, tool) == Leave.Never) { return level.Agent == "" ? "The work above it" : AgentLoop.BareName(level.Agent); }
+    }
+    return "";
+  }
+
+  /// Why a piece of work may not hand anything on from where it stands in its tree — or "" when it may.
+  internal static string DepthProblem(AgentRun run, Agent definition) {
+    var own = definition.Delegates.MaxDepth;
+    if (own < 1) { return $"{AgentLoop.BareName(run.Agent)} hands nothing on."; }
+    if (run.Parent == null) { return ""; }
+    // The new piece would be this many levels under each piece of work above: 2 under the nearest, and so on.
+    var under = 2;
+    foreach (var level in LevelsAbove(run.Task)) {
+      var above = level.Agent == "" ? null : ListedAgent(level.Agent);
+      var most = above == null ? 0 : above!.Delegates.MaxDepth;
+      if (under > most) {
+        var who = above == null ? "The work above it" : AgentLoop.BareName(level.Agent);
+        return $"{who} lets work be handed on {most} level{(most == 1 ? "" : "s")} deep, and this would be one more.";
+      }
+      under = under + 1;
+    }
+    return "";
+  }
+
+  /// Whether what a skill takes is written as a JSON object. Text, a number or a list is wrapped in one, as `input`:
+  /// a tool's input is an object.
+  internal static bool TakesAnObject(SkillBase skill) { return skill.HandedSchema().StartsWith("{\"type\":\"object\""); }
+
+  /// Whether what the model asked for hands work on.
+  internal static bool IsHandOn(AgentRun run, LlmContentBlock asked) {
+    foreach (var t in run.Tools) { if (t.Name == (asked.ToolName ?? "") && t.HandsTo != "") { return true; } }
+    return false;
+  }
+
+  /// What a piece of work has left of its own limit — everything under it counted, since every call under it names it.
+  internal static long RoomOf(AgentRun run) {
+    return run.LimitMicros - Agents.Micros(SpentAgainst("task:" + run.Task.ToString()));
+  }
+
+  /// The brief of a piece of handed-on work, made AS the agent that would do it and never past the person the work is
+  /// for — so a row the model names is found only when both may read it. Read-only: a skill's brief reads as the agent
+  /// but can't write; a write is a tool's, which the agent's gate allows (OP-FP3b-3b).
+  internal static string BriefAs(AgentRun run, Principal account, SkillBase skill, string inputJson) {
+    var task = AgentTask.Single(t => t.Id == run.Task);
+    var forWhom = AgentWorkFor.FirstOrDefault(w => w.Task == run.Task);
+    if (forWhom == null || forWhom!.ActsFor == null) {
+      runas (Actor.From(account), scope: task, readOnly: true) { return skill.BriefHanded(inputJson); }
+    }
+    runas (Actor.From(account), onBehalfOf: forWhom!.ActsFor, scope: task, readOnly: true) { return skill.BriefHanded(inputJson); }
+  }
+
+  /// The same, with the skill's own system tiers and messages (`SkillBase.BriefingHanded`): what handed-on work starts
+  /// from. Made as the agent, never past the person the work is for, and read-only, exactly as `BriefAs`.
+  internal static WorkBrief BriefingAs(AgentRun run, Principal account, SkillBase skill, string inputJson) {
+    var task = AgentTask.Single(t => t.Id == run.Task);
+    var forWhom = AgentWorkFor.FirstOrDefault(w => w.Task == run.Task);
+    if (forWhom == null || forWhom!.ActsFor == null) {
+      runas (Actor.From(account), scope: task, readOnly: true) { return skill.BriefingHanded(inputJson); }
+    }
+    runas (Actor.From(account), onBehalfOf: forWhom!.ActsFor, scope: task, readOnly: true) { return skill.BriefingHanded(inputJson); }
+  }
+
+  /// A hand-on that did not happen: the model is told why, and nothing was started.
+  internal static void NotHandedOn(AgentRun run, LlmContentBlock asked, string problem) {
+    AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.HandedOn, Tool = asked.ToolName ?? "", PayloadJson = asked.InputJson ?? "{}",
+      Summary = "It tried to hand work on, and nothing was started: " + AgentLoop.Clipped(problem, 400) });
+    AgentLoop.Missed(run, problem);
+    TakePending(run, asked.ToolUseId ?? "");
+    run.Answered.Add(new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = asked.ToolUseId, IsError = true,
+      ResultJson = JsonSerializer.Serialize(problem) });
+  }
+
+  /// ⭐ HANDED-ON WORK GETS WHAT IS LEFT OF ITS PARENT'S LIMITS, overall and per tool, shared among the pieces handed
+  /// on together (`sharing`, each the larger share of what is still left): lent to the piece while it is out (`Lend`),
+  /// and given back for what it counted when it comes back (`AgentWait.PieceCameBack`). `Calls` 0: nothing is left to lend.
+  internal static LentCalls CallsToLend(AgentRun run, int sharing) {
+    var share = sharing < 1 ? 1 : sharing;
+    var lent = new LentCalls();
+    if (run.MostToolCalls > 0) {
+      var left = run.MostToolCalls - AgentLoop.CallsCounted(run) - run.Lent;
+      lent.Calls = left <= 0 ? 0 : (left + share - 1) / share;
+    }
+    foreach (var cap in run.ToolCaps) {
+      var left = cap.Most - AgentLoop.CallsCountedOf(run, cap.Action) - cap.Lent;
+      lent.Tools.Add(new ToolCap { Action = cap.Action, Most = left <= 0 ? 0 : (left + share - 1) / share });
+    }
+    return lent;
+  }
+
+  // ── ending, stopping, running out ───────────────────────────────────────────────────────────────────────────────────
+
+
+  /// Who a piece of work asks: the person it is for; the agent's sponsor when it is for nobody. Work that was handed
+  /// on asks whoever the work at the TOP would: the person that is for, or the sponsor of the agent at the top.
+  internal static Guid? PersonToAsk(AgentRun run) {
+    if (run.Person != null) { return run.Person; }
+    return AgentSeat.SponsorOf(run.Above.Count == 0 ? run.Agent : WorkAbove.TopAgentOf(run.Task));
+  }
+}
+

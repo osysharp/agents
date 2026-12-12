@@ -74,7 +74,7 @@ void an_org_floor_makes_a_declared_alone_send_proposed() {
     Assert.Equal(["Propose"], Skills.Find("Packhouse.Courier", "Packhouse.TellGrower")!.Tools.Select(t => t.Leave.Name).ToList());
 
     // A yes sends it, as her.
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(proposal).Status);
+    Assert.Equal(ProposalStatus.Done, proposal.Approve().Status);
     Assert.Equal(2, Letter.Count());
   }
 }
@@ -251,7 +251,7 @@ string FloorRefusal(string key) {
 /// What "yes — and from now on, alone" answered: the decision, or the refusal's type and sentence.
 [SuppressWarning("observability-catch-without-log")]
 string ApprovedFromNowOn(AgentProposal proposal) {
-  try { return ApproveAgentProposal(proposal, alwaysLikeThis: true).Status.Name; }
+  try { return proposal.Approve(alwaysLikeThis: true).Status.Name; }
   catch (Exception e) { return e.Type + "|" + e.Message; }
 }
 
@@ -524,7 +524,7 @@ void a_never_floor_stales_a_waiting_proposal() {
     var proposal = AgentProposal.Single();
 
     SetFloor(Leave.Alone, Leave.Never, Leave.Alone, Leave.Alone);
-    Assert.Equal(ProposalStatus.Stale, ApproveAgentProposal(proposal).Status);
+    Assert.Equal(ProposalStatus.Stale, proposal.Approve().Status);
     Assert.Equal(0, Letter.Count());
   }
 }

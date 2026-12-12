@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+// The loop's side of work handed outside: a tool that answers `Delegated` is told at once that the work is pending;
+// the work goes on, or ends its turn and waits — holding nothing while it does; what comes back reaches the model as
+// data, never as an instruction; and while anything is out the model has four tools to look at it, wait for it, start
+// it again or call it off.
+
+/// What the model asks `delegation_status` and `delegation_wait` (`Minutes`: how much longer it will wait for a stalled
+/// one — 0: as long as it may), `delegation_restart` and `delegation_cancel` about.
+public class DelegationLook { public Guid Id; }

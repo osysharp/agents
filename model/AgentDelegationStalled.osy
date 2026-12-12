@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A delegation went quiet for longer than it may: whoever waits on it hears.
+[Event("Agent work handed outside stalled")]
+public sealed class AgentDelegationStalled { public AgentDelegation Delegation; }

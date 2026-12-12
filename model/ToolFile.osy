@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// One file a tool hands back: its name, its media type and its bytes, as base64.
+public class ToolFile {
+  public string Name = "";
+  public string MediaType = "";
+  public string DataBase64 = "";
+
+  public static ToolFile Of(string name, string mediaType, byte[] bytes) {
+    return new ToolFile { Name = name, MediaType = mediaType, DataBase64 = Convert.ToBase64String(bytes) };
+  }
+}

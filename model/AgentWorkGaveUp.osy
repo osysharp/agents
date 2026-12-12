@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// A piece of work failed for good: its last attempt did. What a "needs attention" list is filled from.
+[Event("Agent work gave up")]
+public sealed class AgentWorkGaveUp {
+  public AgentTask Task;
+  /// How many attempts were made.
+  public int Attempts = 1;
+  public string Problem = "";
+}

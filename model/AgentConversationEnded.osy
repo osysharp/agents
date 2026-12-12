@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A conversation ended.
+[Event("Agent conversation ended")]
+public sealed class AgentConversationEnded { public AgentConversation Conversation; }

@@ -1,0 +1,14 @@
+namespace Osysharp.Agents;
+
+/// What one step added to a receipt.
+public class AgentTaskUse {
+  public long Micros = 0;
+  /// Of `Agents.Micros`, what was spent outside, by a delegation's host.
+  public long OutsideMicros = 0;
+  public int ModelCalls = 0;
+  public int ToolCalls = 0;
+  public int Turns = 0;
+  public long InputTokens = 0;
+  public long OutputTokens = 0;
+  public long CacheReadTokens = 0;
+}

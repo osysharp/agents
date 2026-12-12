@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What one turn asks of a model.
+class TurnAsk {
+  public LlmRequest Request;
+  public LlmCall Call;
+}

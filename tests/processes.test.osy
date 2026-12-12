@@ -72,7 +72,7 @@ void work_that_goes_on_after_a_person_decided_is_still_charged_to_its_process() 
     Assert.Equal("ClaimFlow", receipt.RunWorkflow);
     Assert.Equal("Open", receipt.RunState);
     Assert.Equal(claim, receipt.RunItem);
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single()).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Approve().Status);
     // It goes on in the run of its own wait — and is charged where it was started.
     GoOn(receipt.Id);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single().Status);
@@ -169,7 +169,7 @@ void stopping_the_process_calls_off_the_work_it_was_waiting_for() {
     // Nothing more was asked of a model, the proposal can no longer be approved, and nothing it proposed was done.
     Assert.Equal(1, Heard.Count(h => h.What == "asked"));
     Assert.Equal(ProposalStatus.Withdrawn, AgentProposal.Single().Status);
-    Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
+    Assert.Throws<AgentRefused>(() => AgentProposal.Single().Approve());
     Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
     Assert.True(receipt.VerifyTrace().Intact);
   }

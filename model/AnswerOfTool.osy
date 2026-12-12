@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// What the model is shown of a tool that ran: its answer, and — for a tool that hands back files (`ToolAnswer`) — its
+/// words as the answer and its files after the turn's results (`run.Shown`), bounded and of kinds a model is shown, or
+/// none of them; all of it past the app's `AfterTool` guards first.
+class AnswerOfTool {
+  public string Said = "";
+  public bool Ok = true;
+  public string Problem = "";
+}

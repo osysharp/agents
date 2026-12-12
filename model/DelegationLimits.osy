@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+public class DelegationLimits {
+  public TimeSpan Timeout;
+  public TimeSpan StaleAfter;
+  public long BudgetMicros = 0;
+}

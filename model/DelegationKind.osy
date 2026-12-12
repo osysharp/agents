@@ -1,0 +1,39 @@
+namespace Osysharp.Agents;
+
+/// ⭐ ONE KIND OF WORK HANDED OUTSIDE — its name with its version ("prototype/1"), the schema of what it hands back,
+/// and the check a result must pass. Listed in `app.Agents` (`OutsideKinds = [new Prototype()]`); work of a kind the
+/// app does not list is refused before anything is written.
+public class DelegationKind {
+  /// "<name>/<version>": the version fixes the result's shape.
+  public virtual string Name => "";
+  /// The JSON Schema of `DelegationResult.Json`, as the host is handed it in the envelope.
+  public virtual string ResultSchema => "{}";
+  /// What is wrong with a result, in a sentence the delegation ends `Failed` with — or null: it fits.
+  public virtual string? Check(DelegationResult result, List<DelegationFile> files) { return null; }
+
+  /// A request to hand work outside, checked before anything is written: answers its kind.
+  internal static DelegationKind CheckedRequest(DelegationRequest request) {
+    var kind = Named(request.Kind);
+    if (request.Instruction.Trim() == "") { throw new ValidationException("Say what is to be done: `Instruction`."); }
+    if (request.Instruction.Length > 64000) { throw new ValidationException("An instruction is at most 64000 characters."); }
+    if (request.InputsJson.Length > 262144) { throw new ValidationException("A delegation's inputs are at most 256 KB of JSON."); }
+    if (request.Timeout <= TimeSpan.Zero || request.Timeout > TimeSpan.FromDays(7)) {
+      throw new ValidationException("A delegation's `Timeout` is more than nothing and at most 7 days.");
+    }
+    if (request.StaleAfter < TimeSpan.FromMinutes(1) || request.StaleAfter > request.Timeout) {
+      throw new ValidationException("A delegation's `StaleAfter` is at least a minute and at most its `Timeout`.");
+    }
+    if (request.Budget != null && request.Budget! < 0) { throw new ValidationException("A delegation's `Budget` is 0 or more."); }
+    if (request.Payer.Length > 200 || request.Payer.Contains("\n")) { throw new ValidationException("A payer is named on one line, in at most 200 characters."); }
+    return kind;
+  }
+
+  /// One of the app's kinds of outside work, by its name.
+  internal static DelegationKind Named(string name) {
+    foreach (var kind in App.Setting<AgentsSetup>().OutsideKinds) {
+      if (kind.Name == name) { return kind; }
+    }
+    throw new AgentRefused($"\"{name}\" is not a kind of work this app hands outside. List it where the app is configured: "
+      + "`app.Agents = new AgentsSetup { OutsideKinds = [new MyKind()] };`.");
+  }
+}

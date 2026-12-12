@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// Who pays — the key by the app's id for it, never the key itself — and the payer the app named.
+public class DelegationPays {
+  public string Key = "";
+  public string Payer = "";
+}

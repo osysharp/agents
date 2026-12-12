@@ -36,7 +36,7 @@ void a_person_answers_after_thirty_days_and_the_work_continues() {
     Assert.Equal(Ada.Id, question.AskedPerson!.Id);
     Assert.Equal("Is this crate from the north orchard?", question.Question);
     Assert.Equal("Crate A-1, 12.5 kg. North-orchard fruit is graded a point lower.", question.Context);
-    Assert.Equal(1, QuestionsForMe().Count);
+    Assert.Equal(1, AgentHelp.QuestionsForMe().Count);
     Assert.Contains("It asked Ada a question because it chose to.", Trajectory.Said(task));
   }
   // Thirty days. Nothing runs; nothing is asked of a model; nothing is spent.
@@ -46,7 +46,7 @@ void a_person_answers_after_thirty_days_and_the_work_continues() {
     Assert.Equal(AgentTaskStatus.Waiting, AgentTask.Single().Status);
     Assert.Equal(2, AgentTask.Single().ModelCalls);
 
-    AnswerAgentQuestion(AgentHelp.Single(), "Yes, the north orchard.");
+    AgentHelp.Single().Reply("Yes, the north orchard.");
     GoOn(task);
 
     // The work went on from where it stood: the model got her answer as what its question answered.
@@ -62,7 +62,7 @@ void a_person_answers_after_thirty_days_and_the_work_continues() {
     Assert.Contains("Ada answered after 30 days.", Trajectory.Said(task));
     Assert.Equal(2, Trajectory.Helps(task));
     Assert.True(receipt.VerifyTrace().Intact);
-    Assert.Equal(0, QuestionsForMe().Count);
+    Assert.Equal(0, AgentHelp.QuestionsForMe().Count);
   }
 }
 
@@ -79,16 +79,16 @@ void a_question_is_answered_only_by_who_was_asked() {
     // An answer written straight onto the question is refused where it is stored.
     Assert.Denied(() => { ForgeAnswer(AgentHelp.Single()); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
-    Assert.Throws<ValidationException>(() => AnswerAgentQuestion(AgentHelp.Single(), "  "));
+    Assert.Throws<ValidationException>(() => AgentHelp.Single().Reply("  "));
   }
   // Another grower does not see the question, and so cannot answer it.
   runas (Ben) {
     Assert.Equal(0, AgentHelp.Count());
-    Assert.Equal(0, QuestionsForMe().Count);
+    Assert.Equal(0, AgentHelp.QuestionsForMe().Count);
   }
   // The auditor reads everything the agents did — and answers nothing.
   runas (Omar) {
-    var refused = Assert.Throws<AgentRefused>(() => AnswerAgentQuestion(AgentHelp.Single(), "Compost."));
+    var refused = Assert.Throws<AgentRefused>(() => AgentHelp.Single().Reply("Compost."));
     Assert.Equal("This question is not put to you.", refused.Message);
   }
   runas (Ada) {
@@ -97,11 +97,11 @@ void a_question_is_answered_only_by_who_was_asked() {
   }
   // Whoever supervises the agents may answer for her.
   runas (Dana) {
-    AnswerAgentQuestion(AgentHelp.Single(), "Juice.");
+    AgentHelp.Single().Reply("Juice.");
     GoOn(task);
     Assert.Equal(Dana.Id, AgentHelp.Single().AnsweredBy!.Id);
     // Answered once.
-    Assert.Throws<AgentRefused>(() => AnswerAgentQuestion(AgentHelp.Single(), "Compost after all."));
+    Assert.Throws<AgentRefused>(() => AgentHelp.Single().Reply("Compost after all."));
     Assert.Equal("Juice.", AgentHelp.Single().Answer);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single().Status);
   }
@@ -116,9 +116,9 @@ void work_puts_only_so_many_questions_to_a_person() {
     Says.HandBack(new Grade { Score = 5 }));
   ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
   var task = Settle(crate).Task;
-  AnswerAgentQuestion(AgentHelp.Single(h => h.Status == HelpStatus.Waiting), "One.");
+  AgentHelp.Single(h => h.Status == HelpStatus.Waiting).Reply("One.");
   GoOn(task);
-  AnswerAgentQuestion(AgentHelp.Single(h => h.Status == HelpStatus.Waiting), "Two.");
+  AgentHelp.Single(h => h.Status == HelpStatus.Waiting).Reply("Two.");
   GoOn(task);
 
   // The clerk may put two questions to a person for one piece of work. The third was not put: the model was told so
@@ -151,7 +151,7 @@ void stuck_work_asks_a_person_once_before_it_gives_up() {
   Assert.Contains("What went wrong last:", question.Context);
   Assert.Contains("It asked Ada for help because it was stuck.", Trajectory.Said(outcome.Task));
 
-  AnswerAgentQuestion(question, "Hand the grade back with the tool, do not write it out.");
+  question.Reply("Hand the grade back with the tool, do not write it out.");
   GoOn(outcome.Task);
 
   // Her advice reached the model before its next turn, and it finished.
@@ -167,7 +167,7 @@ void stuck_work_that_a_person_could_not_help_fails() {
     Says.Words("Fine."), Says.Words("Fine."), Says.Words("Fine."), Says.Words("Fine."), Says.Words("Fine."));
   ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
   var task = Settle(crate).Task;
-  AnswerAgentQuestion(AgentHelp.Single(), "Try once more.");
+  AgentHelp.Single().Reply("Try once more.");
   GoOn(task);
 
   // It asked once. Stuck again, it gives up — and the packhouse hears that this work needs somebody.

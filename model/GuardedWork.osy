@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// The piece of work a guard is asked about.
+public class GuardedWork {
+  /// The agent and the skill, each by its full name ("" for work that was only asked).
+  public string Agent = "";
+  public string Skill = "";
+  public Guid Task;
+  /// Who the work is for. Null: nobody.
+  public Guid? Person;
+}

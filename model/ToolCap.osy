@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// The most calls of one tool, as the run keeps it: the action's full name.
+public class ToolCap {
+  /// The action's full name, or the provider's web tool as `provider:WebSearch` (`ToolCallLimit.CountedAs`).
+  public string Action = "";
+  public int Most = 1;
+  /// Its calls counted that this attempt did not make itself: earlier attempts', handed-on work's that came back, and
+  /// the provider's uses of a web tool. And what is lent to handed-on work still out.
+  public int Counted = 0;
+  public int Lent = 0;
+}

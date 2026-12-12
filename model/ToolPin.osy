@@ -1,0 +1,16 @@
+namespace Osysharp.Agents;
+
+/// ⭐ ONE TOOL ARGUMENT A PIECE OF WORK FIXES (`Skill.Pinned`): the action, the argument by its parameter's name, and the
+/// value the tool is run with, as JSON.
+///
+///     ToolPin.Of(Actions.Of(EditSection), "design", d.Id)
+public class ToolPin {
+  public string Action = "";
+  public string Argument = "";
+  public string ValueJson = "null";
+
+  /// The argument `argument` of `action`, fixed to `value`.
+  public static ToolPin Of<T>(ActionInfo action, string argument, T value) {
+    return new ToolPin { Action = action.Name, Argument = argument, ValueJson = JsonSerializer.Serialize(value) };
+  }
+}

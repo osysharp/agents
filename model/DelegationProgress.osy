@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// One report, as the host's watcher said it. Each is clipped to its length: step 80, now 140, why/next/worry 420.
+public class DelegationProgress {
+  public string Step = "";
+  public string Now = "";
+  public string Why = "";
+  public string Next = "";
+  public string Worry = "";
+  /// When it was so, as the host says. Null: when it was heard.
+  public DateTime? At;
+}

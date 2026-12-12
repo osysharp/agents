@@ -1,0 +1,25 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Storage;
+
+/// One file a host handed back on a delegation: readable exactly where its delegation is.
+public entity AgentDelegationFile {
+  [Required, Immutable, Index] AgentDelegation Delegation;
+  [Immutable] int Attempt = 1;
+  [Required, Immutable, MaxLength(200)] string Name;
+  [Required, Immutable, MaxLength(100)] string ContentType;
+  [Immutable] long Size = 0;
+  /// The SHA-256 of the bytes as base64: the same upload twice is one file.
+  [Immutable, MaxLength(64)] string Digest = "";
+  [Required, Immutable, Attachment] FileAsset File;
+
+  security {
+    allow read when UsesAgents where Delegation.Task.Requester == user || Delegation.Task.StartedBy == user;
+    allow read when SupervisesAgents || AuditsAgents || TeachesAgents;
+    allow read, create, delete when IsAuthenticated where Delegation.Actor == user;
+    deny create except via OutsideDelegation.FiledAs;
+    deny update;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentTask.Forget;
+  }
+}

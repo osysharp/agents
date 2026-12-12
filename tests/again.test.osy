@@ -81,7 +81,7 @@ void work_is_tried_again_only_by_who_may_read_what_it_was_given() {
     var twice = Assert.Throws<AgentRefused>(() => AgentTask.Single(t => t.Id == first).Retry());
     Assert.Equal("It has been tried again already. Open the attempt that followed it.", twice.Message);
     // She says yes; it finishes — and work that finished is not tried again.
-    ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting));
+    AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).Approve();
     Workflow.Settle(AgentWait.Where(w => w.Task.Id == again).OrderByDescending(w => w.Since).First());
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == again).Status);
     var done = Assert.Throws<AgentRefused>(() => AgentTask.Single(t => t.Id == again).Retry());

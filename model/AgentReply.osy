@@ -1,0 +1,19 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What an agent answered when it was asked.
+public class AgentReply {
+  public string Text = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public Guid Task;
+  public long CostMicros = 0;
+  public string Problem = "";
+  /// ⭐ ITS TURNS RAN OUT, and `Text` is what it had when it was asked once more, offered no tool (or too many of its
+  /// calls were refused) — `StopWhen.LastTurnInWords`. `Done`, and not finished: say so where the answer is shown.
+  public bool LimitReached = false;
+
+  public bool Done => Status == AgentTaskStatus.Done;
+  /// It stopped on a person, and goes on when they have decided or answered: the answer will be on the receipt.
+  public bool Waiting => Status == AgentTaskStatus.Waiting;
+}

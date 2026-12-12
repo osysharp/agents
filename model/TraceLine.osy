@@ -1,0 +1,26 @@
+namespace Osysharp.Agents;
+
+/// One line of a record as plain values — what an export carries, and what `AgentTask.CheckChain` checks.
+public class TraceLine {
+  public Guid Task;
+  public Guid Root;
+  public int Seq = 0;
+  public TraceKind Kind = TraceKind.Started;
+  public DateTime At;
+  public string Summary = "";
+  public string SummaryHash = "";
+  /// Its sentence was erased: `Summary` is `AgentTask.ErasedSummary()`.
+  public bool Erased = false;
+  public string Model = "";
+  public string RouteRule = "";
+  public int Attempts = 0;
+  public Guid? Call;
+  public long CostMicros = 0;
+  public string Tool = "";
+  public Guid? Help;
+  /// The content — null when the line has none or the reader may not see it; "" when it was erased.
+  public string? Payload;
+  public string PayloadHash = "";
+  public string PrevHash = "";
+  public string Hash = "";
+}

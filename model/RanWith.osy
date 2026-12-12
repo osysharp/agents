@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+/// What a piece of work ran with, and what has changed since.
+public class RanWith {
+  /// The set it started under, and the hash of exactly what it was sent ("" — nothing).
+  public int Set = 0;
+  public string Hash = "";
+  /// The instructions it was sent, in the order they were said.
+  public List<AgentInstruction> Sent = [];
+  /// The agent's set now; instructions that apply to this agent and skill now that it was NOT sent; and ones it was
+  /// sent that have been retired since.
+  public int SetNow = 0;
+  public List<AgentInstruction> NotYet = [];
+  public List<AgentInstruction> RetiredSince = [];
+  /// The same, in a sentence or two.
+  public string Words = "";
+}

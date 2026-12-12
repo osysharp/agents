@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// What a host hands back: the result as JSON of the kind's schema, its words, and its files by their upload ids.
+public class DelegationResult {
+  public string Json = "";
+  public string Text = "";
+  public List<Guid> Files = [];
+}

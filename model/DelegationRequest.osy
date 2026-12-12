@@ -1,0 +1,16 @@
+namespace Osysharp.Agents;
+
+/// What a piece of work is handed out with.
+public class DelegationRequest {
+  /// One of the app's `OutsideKinds`, by its name: "prototype/1".
+  public string Kind = "";
+  public string Instruction = "";
+  public string InputsJson = "{}";
+  /// How long it may take in all, and be quiet; a stall nobody acts on fails after twice as long again.
+  public TimeSpan Timeout = TimeSpan.FromHours(1);
+  public TimeSpan StaleAfter = TimeSpan.FromMinutes(10);
+  /// The most it may spend, in US dollars — never more than its work has left. Null: what its work has left.
+  public decimal? Budget;
+  /// Who pays, as the app names its payer ("product:" + p.Id); "": the app's own.
+  public string Payer = "";
+}

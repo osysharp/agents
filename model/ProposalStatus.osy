@@ -1,0 +1,20 @@
+namespace Osysharp.Agents;
+
+// Proposals — what an agent wants to do and may not do alone: the exact call, what it would change, why — put to a
+// person, and run as that person when they say yes.
+
+/// Where a proposal stands. ⚠ Appended, never inserted: an enum is stored by position.
+public enum ProposalStatus {
+  /// It waits for a person.
+  [Label("Waiting")] Waiting,
+  /// A person said yes and it ran, as them.
+  [Label("Approved and done")] Done,
+  /// A person said yes and it did not run: what they may do did not cover it, or the action failed.
+  [Label("Approved, and it could not be done")] Failed,
+  /// A person said no, with a reason the agent is given.
+  [Label("Rejected")] Rejected,
+  /// What it was about changed after it was proposed, so a yes no longer covers it. The agent looks again.
+  [Label("Out of date")] Stale,
+  /// The work it belonged to ended before anybody decided.
+  [Label("Withdrawn")] Withdrawn,
+}

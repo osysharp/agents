@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// Who pauses an agent and lets it work again (`AgentSeat.Pause`, `AgentSeat.Resume`). Whoever supervises the agents, until
+/// the app says otherwise: `policy PausesAgents => SupervisesAgents || IsOnCall;`.
+virtual policy PausesAgents => SupervisesAgents;

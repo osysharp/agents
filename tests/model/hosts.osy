@@ -39,7 +39,7 @@ policy RecordsModelCalls => ManagesModelSpend || IsHost;
 /// Lay a crate's labels out on one of the machines: the tool answers at once, and the sheet comes back later.
 [Action("Lay out the crate's labels on a machine")]
 public Delegated LayOutLabels(Crate crate) {
-  return DelegateOutside(new DelegationRequest {
+  return OutsideDelegation.HandOut(new DelegationRequest {
     Kind = "label-sheet/1", Instruction = $"Lay out the labels for crate {crate.Code}.", InputsJson = "{\"crate\":\"" + crate.Code + "\"}",
     Timeout = TimeSpan.FromHours(2), StaleAfter = TimeSpan.FromMinutes(10),
   });

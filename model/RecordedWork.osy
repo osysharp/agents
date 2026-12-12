@@ -5,7 +5,7 @@ public static class RecordedWork {
   /// does not hold it.
   internal static SkillBase? SkillOf(Agent definition, string agent, string skill) {
     if (skill == "") { return null; }
-    foreach (var s in definition.Skills) { if (SkillNameOf(s) == skill) { return s; } }
+    foreach (var s in definition.Skills) { if (SkillBase.NameOf(s) == skill) { return s; } }
     throw new SkillNotHeld($"{AgentLoop.BareName(agent)} does not hold the skill {AgentLoop.BareName(skill)}. Work is recorded as the agent's only "
       + $"for a skill its class lists: `public override List<SkillBase> Skills => [new {AgentLoop.BareName(skill)}()];`");
   }
@@ -35,7 +35,7 @@ public static class RecordedWork {
   /// instant its receipt is written: an instruction made active in between would otherwise be in one and not the other.
   [Server, Authorize(UsesAgents)]
   public static InstructionsToWork GuidanceFor(string agent, string skill = "", List<string>? chargedTo = null) {
-    SkillOf(Definition(agent), agent, skill);
+    SkillOf(AgentLoop.Definition(agent), agent, skill);
     return InstructionsFor(agent, skill, Security.CurrentUserId, AgentLoop.WorkScopes(agent, skill, Charge(chargedTo ?? [])));
   }
 
@@ -60,7 +60,7 @@ public static class RecordedWork {
   /// whoever is signed in; nobody when the app's own code records it.
   [Server, Authorize(UsesAgents)]
   public static RecordedWorkStart Begin(string agent, string skill, string about = "", string given = "", List<string>? chargedTo = null) {
-    var definition = Definition(agent);
+    var definition = AgentLoop.Definition(agent);
     var held = SkillOf(definition, agent, skill);
     var person = Security.CurrentUserId;
     var charged = Charge(chargedTo ?? []);
@@ -93,7 +93,7 @@ public static class RecordedWork {
     });
     TraceEvent.Chain(task, task, new TraceEntry {
       Kind = TraceKind.Started,
-      Summary = $"{AgentLoop.BareName(agent)} was given {(skill == "" ? "work" : Words(AgentLoop.BareName(skill)).ToLower())}" + (about == "" ? "" : $": {about}")
+      Summary = $"{AgentLoop.BareName(agent)} was given {(skill == "" ? "work" : Skills.Words(AgentLoop.BareName(skill)).ToLower())}" + (about == "" ? "" : $": {about}")
         + ", done outside the kit and recorded." + ToldWords(told),
     });
     return new RecordedWorkStart { Task = task, InstructionSet = told.Set, Instructions = told.Ids, Guidance = told.Text, GuidanceHash = told.Hash };
@@ -111,5 +111,63 @@ public static class RecordedWork {
     var work = Begin(agent, skill, about, given, chargedTo);
     AgentTask.Finish(work.Task, resultJson, outcome, failed);
     return work.Task;
+  }
+
+  /// The line every piece of taught work's instructions begin with.
+  internal static string ToldHeading() {
+    return "People who are in charge of your work have told you the following since. Follow each of them. Where one differs from "
+         + "what you were told above, it is the one that holds; where two differ, the later one does.";
+  }
+
+  /// ⭐ WHAT A PIECE OF WORK IS SENT, as things are stored now: the agent's ACTIVE instructions that apply to it — for
+  /// everything the agent does, for this skill, for what the work is charged to, for the person it is for — said in
+  /// that order, the most specific last, and within each by when it was made active. Never more than `TeachingSetup`
+  /// allows: past it the least specific are left out, and the work's record says how many.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static InstructionsToWork InstructionsFor(string agent, string skill, Guid? person, List<string> scopes) {
+    var told = new InstructionsToWork();
+    var last = AgentInstructionSet.Where(s => s.Agent == agent).OrderByDescending(s => s.Number).FirstOrDefault();
+    if (last != null) { told.Set = last!.Number; told.SetHash = last!.Hash; }
+    List<AgentInstruction> apply = [];
+    foreach (var i in AgentInstruction.ActiveOf(agent)) {
+      if (i.Skill != "" && i.Skill != skill) { continue; }
+      if (i.For != null && (person == null || i.For!.Id != person)) { continue; }
+      if (i.OnScope != "" && !scopes.Contains(i.OnScope)) { continue; }
+      apply.Add(i);
+    }
+    if (apply.Count == 0) { return told; }
+    var ordered = apply.OrderBy(i => i.Specific()).ThenBy(i => i.ActiveSince).ToList();
+    // The bound: kept from the most specific down.
+    var setup = App.Setting<TeachingSetup>();
+    var keepFrom = ordered.Count;
+    var characters = 0;
+    while (keepFrom > 0 && ordered.Count - keepFrom < setup.MostInstructions
+           && characters + ordered[keepFrom - 1].Guidance.Length <= setup.MostCharacters) {
+      keepFrom = keepFrom - 1;
+      characters = characters + ordered[keepFrom].Guidance.Length;
+    }
+    told.LeftOut = keepFrom;
+    var text = ToldHeading();
+    var n = 0;
+    var at = 0;
+    foreach (var i in ordered) {
+      if (at >= keepFrom) {
+        n = n + 1;
+        text = text + $"\n{n}. {i.Guidance}";
+        told.Ids.Add(i.Id.ToString());
+      }
+      at = at + 1;
+    }
+    if (told.Ids.Count == 0) { return told; }
+    told.Text = text;
+    told.Hash = Crypto.Sha256Hex(text);
+    return told;
+  }
+
+  /// The sentence a record's first line says about what the work was sent.
+  internal static string ToldWords(InstructionsToWork told) {
+    if (told.Ids.Count == 0) { return told.Set == 0 ? "" : $" It runs under instruction set {told.Set}, none of which is for this work."; }
+    var left = told.LeftOut == 0 ? "" : $"; {told.LeftOut} more applied and did not fit";
+    return $" It runs under instruction set {told.Set}, and was sent {told.Ids.Count} instruction{(told.Ids.Count == 1 ? "" : "s")}{left}.";
   }
 }

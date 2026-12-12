@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// What the model is asked with `consult`.
+public class ConsultAsk {
+  /// The one question to answer.
+  public string Question = "";
+  /// Everything needed to answer it: whoever is asked sees nothing else.
+  public string Context = "";
+}

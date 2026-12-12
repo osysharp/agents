@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What a tool that hands back files answered, as the loop uses it: what the model reads as the answer, the blocks it is
+/// shown after the turn's results, and — when the files cannot be shown — why, in a sentence (`Problem`).
+class FilesAnswer {
+  public string Said = "";
+  public List<LlmContentBlock> Shown = [];
+  public string Problem = "";
+}

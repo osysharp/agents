@@ -1,0 +1,18 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// Where a delegation stands. Its own run (`AgentDelegationFlow`) moves it. ⚠ Appended, never inserted.
+public enum AgentDelegationStatus {
+  /// Handed out; no host has claimed it yet.
+  [Label("Offered")] Offered,
+  /// A host claimed it and reports on it.
+  [Label("Running")] Running,
+  /// Nothing has been heard of it for longer than it may be quiet.
+  [Label("Stalled")] Stalled,
+  [Label("Completed")] Completed,
+  [Label("Failed")] Failed,
+  [Label("Cancelled")] Cancelled,
+  /// Its time ran out before it ended.
+  [Label("Timed out")] TimedOut,
+}

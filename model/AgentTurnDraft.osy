@@ -1,0 +1,42 @@
+namespace Osysharp.Agents;
+
+/// What a turn's model has written so far, while it writes — for a page to show live. At most four writes a second; gone
+/// when the turn's answer is in the conversation.
+[Unique(Task)]
+public entity AgentTurnDraft {
+  [Required, Immutable, Index] AgentConversation Conversation;
+  [Required, Immutable] Guid Task;
+  [Classification(Personal.Content)] string Text = "";
+  DateTime At = DateTime.UtcNow;
+
+  security {
+    allow read when UsesAgents where Conversation.Person == user;
+    allow read when SupervisesAgents || AuditsAgents || TeachesAgents;
+    allow create, update, delete when UsesAgents where Conversation.Person == user;
+    allow create, update, delete when SupervisesAgents;
+    allow delete when ErasesAgentRecords;
+    deny create except via Write;
+    deny update except via Write;
+    deny delete except via DropDraftRow, AgentConversation.Forget, AgentConversation.EraseContent;
+  }
+
+  /// Keep what a turn's model has written so far.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void Write(Guid conversation, Guid task, string text) {
+    var draft = AgentTurnDraft.FirstOrDefault(d => d.Task == task);
+    if (draft == null) {
+      new AgentTurnDraft { Conversation = AgentConversation.Single(c => c.Id == conversation), Task = task, Text = text };
+      return;
+    }
+    draft!.Text = text;
+    draft!.At = DateTime.UtcNow;
+  }
+
+  /// The draft of a turn whose answer is in the conversation goes.
+  internal static void DropDraft(Guid task) { foreach (var d in AgentTurnDraft.Where(x => x.Task == task).ToList()) { DropDraftRow(d.Id); } }
+
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void DropDraftRow(Guid id) {
+    foreach (var d in AgentTurnDraft.Where(x => x.Id == id).ToList()) { d.Delete(); }
+  }
+}

@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+// Erasing what a piece of work said, and whose it was. The receipt and the record's chain stay, and still check.
+
+/// Who may erase what an agent's record said, take a person off it, and delete work whose time is up. Nobody, until
+/// the app says: `policy ErasesAgentRecords => IsRecordsOfficer;`. A privacy request's own run needs nobody: it
+/// erases as the app itself.
+virtual policy ErasesAgentRecords => false;

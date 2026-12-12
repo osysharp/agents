@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+// Waiting on a person — how a piece of work stops where it stands, costs nothing while it waits, and goes on from
+// the same point when the person has decided or answered, a minute or a month later.
+
+/// Where one wait stands.
+public enum AgentWaitStatus { Waiting, Over }

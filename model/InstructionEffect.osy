@@ -1,0 +1,15 @@
+namespace Osysharp.Agents;
+
+/// Whether an instruction helped, as plain counts.
+public class InstructionEffect {
+  /// Since when it has been active. Null: it is not.
+  public DateTime? Since;
+  /// The corrections it was drawn from.
+  public int DrawnFrom = 0;
+  /// Pieces of work that were sent it — of those whoever is looking may read.
+  public int WorkSince = 0;
+  /// Of that work, how many pieces a person still corrected; and how many corrections say this is the instruction the
+  /// work did not follow.
+  public int CorrectedSince = 0;
+  public int NotFollowed = 0;
+}

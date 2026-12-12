@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// How a delegation was ended by a call — what its run moves it to. ⚠ Appended, never inserted.
+public enum AgentDelegationEnd { None, Completed, Failed, Cancelled }

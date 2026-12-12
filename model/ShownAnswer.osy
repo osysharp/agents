@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What a guard's `AfterTool` is shown of a tool that handed back files: its answer (JSON, as the model reads it) and the
+/// blocks shown after the turn's results — each file's line, a text file's text, a picture's or a PDF's bytes.
+class ShownAnswer {
+  public string Answer = "";
+  public List<LlmContentBlock> Shown = [];
+}

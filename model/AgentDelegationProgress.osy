@@ -1,0 +1,26 @@
+namespace Osysharp.Agents;
+
+/// One report on a delegation — the newest 200 are kept.
+public entity AgentDelegationProgress {
+  [Required, Immutable, Index] AgentDelegation Delegation;
+  [Immutable] int Attempt = 1;
+  long Seq = 0;
+  [MaxLength(80), Classification(Personal.Content)] string Step = "";
+  [MaxLength(140), Classification(Personal.Content)] string Now = "";
+  [MaxLength(420), Classification(Personal.Content)] string Why = "";
+  [MaxLength(420), Classification(Personal.Content)] string Next = "";
+  [MaxLength(420), Classification(Personal.Content)] string Worry = "";
+  /// When the host says it was so, and when it was heard.
+  DateTime? At;
+  DateTime HeardAt = DateTime.UtcNow;
+
+  security {
+    allow read when UsesAgents where Delegation.Task.Requester == user || Delegation.Task.StartedBy == user;
+    allow read when SupervisesAgents || AuditsAgents || TeachesAgents;
+    allow read, create, update, delete when IsAuthenticated where Delegation.Actor == user;
+    deny create except via AgentLoop.HeardAs;
+    deny update except via AgentLoop.HeardAs, AgentTask.EraseContent;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentLoop.HeardAs, AgentTask.Forget;
+  }
+}

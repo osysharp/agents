@@ -1,0 +1,47 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+
+/// ⭐ ONE CHANGE TO AN AGENT'S PLACE: who paused it, resumed it or named its sponsor, when, and why. Written by the
+/// three functions that make the change, in the same unit of work, and never changed.
+public entity AgentSeatChange {
+  /// The agent, by its class's full name.
+  [Required, Immutable, MaxLength(200), Index] string Agent;
+  [Immutable] AgentSeatChangeKind What = AgentSeatChangeKind.Paused;
+  /// Who did it. Nobody: code that runs as the app — or they have been taken off it (`Agents.ForgetWhoOversaw`).
+  [Classification(Personal.Identity)] Principal? By;
+  [Immutable] DateTime At = DateTime.UtcNow;
+  [Immutable, MaxLength(300)] string Why = "";
+  /// The sponsor that was named, when that is what happened. Nobody, on such a change: they have been taken off it.
+  [Classification(Personal.Identity)] Principal? Sponsor;
+
+  security {
+    allow read when UsesAgents || SupervisesAgents || AuditsAgents || SponsorsAgents || PausesAgents || TeachesAgents || ReadsAllAgentWork;
+    // Whoever takes a person off these reads them: what they may change they must be able to find.
+    allow read when ErasesAgentRecords;
+    allow create when SupervisesAgents || SponsorsAgents || PausesAgents;
+    deny create except via Record;
+    // Never changed — except that a person is taken off it, when they ask to be.
+    allow update when ErasesAgentRecords;
+    deny update By, Sponsor except via Agents.ForgetWhoOversaw;
+    deny delete;
+  }
+
+  /// Write down a change to an agent's place, as whoever is signed in. Only `AgentSeat.NameSponsor`, `AgentSeat.Pause` and `AgentSeat.Resume`
+  /// call it: it is this package's own, and each of them has already asked who is calling.
+  [Server, Authorize(IsAuthenticated)]
+  internal static void Record(string agent, AgentSeatChangeKind what, string why, Principal? sponsor) {
+    var me = Security.CurrentUserId;
+    var by = me == null ? null : Principal.FirstOrDefault(p => p.Id == me);
+    if (by == null || !(Security.Authorize(by!, SupervisesAgents) || Security.Authorize(by!, SponsorsAgents) || Security.Authorize(by!, PausesAgents))) {
+      throw new AgentRefused("An agent's place is changed by whoever supervises, sponsors or pauses the agents.");
+    }
+    var change = new AgentSeatChange { Agent = agent, What = what, By = by, Why = AgentLoop.Clipped(why, 300), Sponsor = sponsor };
+    Raise(new AgentSeatChanged { Change = change });
+  }
+
+  /// Every change to an agent's place, newest first.
+  public static List<AgentSeatChange> ChangesOf(string agent) {
+    return AgentSeatChange.Where(c => c.Agent == agent).OrderByDescending(c => c.At).Take(200).ToList();
+  }
+}

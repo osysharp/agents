@@ -1,0 +1,4 @@
+namespace Osysharp.Agents;
+
+/// Where a caller's wait on a piece of work stands.
+public enum AgentWorkWaitStatus { Pending, Released, CalledOff }

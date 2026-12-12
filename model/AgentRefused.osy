@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// Work an agent was not given, before anything ran — tell it apart from work that ran and failed (an
+/// `AgentOutcome` whose `Status` is `Failed`).
+/// A `ValidationException`, so whoever asked is told why in the kit's own words: a person on a page, a caller of an
+/// endpoint, and a model whose tool ran into it (an exception that says nothing about its kind is told to nobody).
+public class AgentRefused : ValidationException { }

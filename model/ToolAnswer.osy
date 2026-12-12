@@ -1,0 +1,102 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// ⭐ WHAT A TOOL ANSWERS WHEN IT HANDS THE MODEL FILES TO LOOK AT — a picture, a PDF, a text file — beside its words. An
+/// `[Action]` an agent may use declares it as what it answers:
+///
+///     [Action("Read a material", Query)]
+///     public ToolAnswer ReadMaterial(Material m) => ToolAnswer.With($"{m.Name}, as uploaded.", ToolFile.Of(m.Name, m.MimeType, File.ReadAllBytes(m.File)));
+///
+/// The model reads `Text` as the tool's answer, and is shown each file after the turn's tool results, introduced by its
+/// name. A picture (PNG, JPEG, WebP, GIF) and a PDF go to the model as files — only to a model whose provider reads that
+/// kind (`LlmModel.Files()`): a call no model that may serve it can read is refused, naming what each lacked, and the work
+/// ends `Failed` with that. A text file (`text/…`, JSON, XML) goes as its text. Each file is at most `ToolAnswer.MostFileBytes`
+/// and one answer's files together at most `ToolAnswer.MostBytes`; a tool that hands back more, or a kind no model reads,
+/// is answered to the model as a failure naming the file, and none of its files is shown. The record keeps each file's
+/// name, kind and size — never its bytes.
+public class ToolAnswer {
+  /// What the tool says, as the model reads it.
+  public string Text = "";
+  public List<ToolFile> Files = [];
+
+  /// Words, and the files that go with them.
+  public static ToolAnswer With(string text, params ToolFile[] files) {
+    var answer = new ToolAnswer { Text = text };
+    foreach (var f in files) { answer.Files.Add(f); }
+    return answer;
+  }
+
+  /// The most bytes one file a tool hands back may have — 5 MB, what a provider takes in one picture — and all the files
+  /// of one answer together: 10 MB.
+  internal static int MostFileBytes() { return 5 * 1024 * 1024; }
+
+  internal static int MostBytes() { return 10 * 1024 * 1024; }
+
+  /// Whether an action hands back files: it is declared to answer a `ToolAnswer` — what its result's schema says.
+  internal static bool HandsBackFiles(ActionInfo action) { return action.ResultSchema != "" && action.ResultSchema == Json.SchemaOf<ToolAnswer>(); }
+
+  /// ⭐ READ A TOOL'S `ToolAnswer`: its words become the answer, each file is bounded, and each becomes what the model is
+  /// shown — a picture or a PDF as a file block (the provider's own check of the kind is the Llm kit's, as the call leaves),
+  /// a text file as its text — introduced by a line naming it. A file too large, an answer too large or a kind no model
+  /// reads: none of them is shown, and the answer is a failure naming the file.
+  [SuppressWarning("observability-catch-without-log")]
+  internal static FilesAnswer FilesOfAnswer(string toolName, string valueJson) {
+    var back = new FilesAnswer();
+    ToolAnswer answer;
+    try { answer = JsonSerializer.Deserialize<ToolAnswer>(valueJson); }
+    catch (Exception e) { back.Problem = $"{toolName} answered something that is not a ToolAnswer."; return back; }
+    var total = 0;
+    List<string> named = [];
+    foreach (var f in answer.Files) {
+      var name = f.Name.Trim() == "" ? "a file" : f.Name.Trim();
+      var type = f.MediaType.Trim().ToLower();
+      var bytes = BytesOf(f.DataBase64);
+      if (bytes > MostFileBytes()) {
+        back.Problem = $"{name} is {SizeInWords(bytes)}, and a file a tool hands back is at most {SizeInWords(MostFileBytes())}: none of its files was shown.";
+        return back;
+      }
+      total = total + bytes;
+      if (total > MostBytes()) {
+        back.Problem = $"The files {toolName} handed back are more than {SizeInWords(MostBytes())} together: none of them was shown.";
+        return back;
+      }
+      var label = $"{FileLabelHead()}{name} ({type}, {SizeInWords(bytes)}), handed back by {toolName}:";
+      if (type == "application/pdf" || type == "image/png" || type == "image/jpeg" || type == "image/webp" || type == "image/gif") {
+        back.Shown.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = label });
+        back.Shown.Add(new LlmContentBlock { Kind = type == "application/pdf" ? LlmBlockKind.Document : LlmBlockKind.Image,
+                                             MediaType = type, DataBase64 = f.DataBase64 });
+      } else if (type.StartsWith("text/") || type == "application/json" || type == "application/xml") {
+        string text;
+        try { text = Encoding.UTF8.GetString(Convert.FromBase64String(f.DataBase64)); }
+        catch (Exception e) { back.Problem = $"{name} is not text in UTF-8: none of the files was shown."; return back; }
+        back.Shown.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = label + "\n" + text });
+      } else {
+        back.Problem = $"{name} is '{f.MediaType}', and a model is shown a picture (PNG, JPEG, WebP, GIF), a PDF or a text file: none of the files was shown.";
+        return back;
+      }
+      named.Add($"{name} ({type}, {SizeInWords(bytes)})");
+    }
+    var said = answer.Text;
+    if (named.Count > 0) { said = (said == "" ? "" : said + "\n\n") + "Files shown after the tool results: " + string.Join(", ", named) + "."; }
+    back.Said = JsonSerializer.Serialize(said);
+    return back;
+  }
+
+  /// How the line that introduces a file begins — and how the record finds the file's name in it.
+  internal static string FileLabelHead() { return "File: "; }
+
+  /// How many bytes a base64 text holds.
+  internal static int BytesOf(string base64) {
+    var text = base64.Trim();
+    var padding = text.EndsWith("==") ? 2 : text.EndsWith("=") ? 1 : 0;
+    return text.Length / 4 * 3 - padding;
+  }
+
+  /// A number of bytes as a person reads it: "820 bytes", "120 KB", "7.2 MB".
+  internal static string SizeInWords(int bytes) {
+    if (bytes < 1024) { return $"{bytes} bytes"; }
+    if (bytes < 1024 * 1024) { return $"{(bytes + 512) / 1024} KB"; }
+    return $"{Math.Round(bytes / 1048576m, 1)} MB";
+  }
+}

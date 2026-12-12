@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// Whether an agent that names a model to consult may ask it. Yes, until the app says otherwise:
+/// `policy AgentsMayConsult => false;` switches the help of a stronger model off for everybody.
+virtual policy AgentsMayConsult => true;

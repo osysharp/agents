@@ -97,7 +97,7 @@ partial entity AgentConversation {
       }
       var stop = s.Stop;
       if (stop.MostToolCalls > largest) { largest = stop.MostToolCalls; }
-      foreach (var cap in stop.PerTool) { AgentLoop.HoldToCap(run, CountedAs(cap), cap.Most); }
+      foreach (var cap in stop.PerTool) { AgentLoop.HoldToCap(run, ToolCallLimit.CountedAs(cap), cap.Most); }
     }
     run.MostToolCalls = most > 0 ? most : largest;
     run.Tools = AgentLoop.ToolsOf(tools, run, skill);
@@ -106,7 +106,7 @@ partial entity AgentConversation {
   internal static AgentRun Opened(AgentRef agent, Osysharp.Agents.Agent definition, SkillBase skill, string skillName, AgentTaskCause cause, string about, string given, Guid? retryOf, int attempt, WorkAbove? above = null, Guid? conversation = null, string pinned = "") {
     var setup = App.Setting<AgentsSetup>();
     var dollars = skill.Budget ?? definition.Limits.PerTask ?? setup.TaskBudget;
-    var limit = Micros(dollars);
+    var limit = Agents.Micros(dollars);
     Guid? person = Security.CurrentUserId;
     if (agent.ForSomebody) {
       person = agent.Row != null ? Records.CreatedBy(agent.Row!) : agent.SameAs != null ? AgentWorkFor.ActsForOf(agent.SameAs!) : null;
@@ -128,7 +128,7 @@ partial entity AgentConversation {
     // anything is written — and each call again as it leaves (`AgentLoop.RequestOf`).
     RequireServerToolsAllowed(AgentLoop.NeedsFor(definition, skill, skillName).ServerTools);
     // What people have told the agent since it was written, as it stands now: the work is sent it, and records it.
-    var told = InstructionsFor(agent.Name, skillName, person, AgentLoop.WorkScopes(agent.Name, skillName, charged));
+    var told = RecordedWork.InstructionsFor(agent.Name, skillName, person, AgentLoop.WorkScopes(agent.Name, skillName, charged));
     var inRun = Workflow.Current;
     var task = AgentTask.Open(new AgentTaskOpening {
       Agent = agent.Name, Skill = skillName, SkillVersion = skillName == "" ? "" : skill.Version, Cause = cause,
@@ -150,17 +150,17 @@ partial entity AgentConversation {
       SameCall = stop.SameCall, ClearPast = stop.ClearResultsPast, StuckAfter = definition.StuckAfter,
       MostToolCalls = stop.MostToolCalls, MostRefused = stop.MostRefused < 1 ? 1 : stop.MostRefused, LastWords = stop.LastTurnInWords,
       // Nobody to consult when the agent names nobody — or the app does not let its agents ask, for whoever this is.
-      Consults = definition.Consults != "" && MayConsult() ? definition.Consults : "",
+      Consults = definition.Consults != "" && AgentRef.MayConsult() ? definition.Consults : "",
       PeopleMayChoose = people.MayChoose || people.About.Trim() != "", PeopleWhenStuck = people.WhenStuck, PeopleMost = people.Most,
-      Attempt = attempt, InstructionSet = told.Set, InstructionSetHash = told.SetHash, Told = told.Text, ToldWords = ToldWords(told),
+      Attempt = attempt, InstructionSet = told.Set, InstructionSetHash = told.SetHash, Told = told.Text, ToldWords = RecordedWork.ToldWords(told),
       Suggests = definition.SuggestsInstructions, Key = key, Conversation = above == null ? conversation : null,
     };
-    foreach (var cap in stop.PerTool) { AgentLoop.HoldToCap(run, CountedAs(cap), cap.Most); }
+    foreach (var cap in stop.PerTool) { AgentLoop.HoldToCap(run, ToolCallLimit.CountedAs(cap), cap.Most); }
     // Handed-on work is held, too, to what is left of the limits of the work above it.
     if (above != null) { WorkAbove.HoldToWhatIsLeftAbove(run, above!); }
     run.Scopes = ["agent:" + agent.Name, "task:" + task.ToString()];
     if (skillName != "") { run.Scopes.Add("skill:" + skillName); }
-    run.Limits = AgentLimitsOf(agent.Name, definition);
+    run.Limits = Agents.LimitsOf(agent.Name, definition);
     run.Limits.Add(new LlmLimit { Scope = "task:" + task.ToString(), LimitMicros = limit });
     // …and its model calls are charged to that workflow and that run, as any call made there is — named here, once,
     // because the work may go on in another run (the one that waits on a person for it).
@@ -184,7 +184,7 @@ partial entity AgentConversation {
     var who = $"You are {AgentLoop.BareName(agent.Name)}. {definition.Purpose}".Trim();
     if (definition.Instructions != "") { who = who + "\n\n" + definition.Instructions; }
     if (people.About.Trim() != "") {
-      who = who + $"\n\nThese decisions are a person's, not yours: {people.About.Trim()} Ask with `{AskPersonTool}` before you decide one.";
+      who = who + $"\n\nThese decisions are a person's, not yours: {people.About.Trim()} Ask with `{AgentLoop.AskPersonTool}` before you decide one.";
     }
     run.System.Add(new LlmSystemSegment { Content = who, Stability = LlmCacheStability.Shared, Name = AgentContextPart.KitAgentPart() });
     var job = skill.Description;

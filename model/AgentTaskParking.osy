@@ -1,0 +1,92 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHERE A PIECE OF WORK GOES ON FROM: the work as it stood — kept on the receipt, written and read only by this
+/// package. Written when the work stops on something (`Parked`), and — while it runs in a workflow's run — after every
+/// answer of the model and every tool it asked for: the work's checkpoint. A run that dies part-way goes on from the
+/// newest one, so nothing the model answered is asked again and no tool that answered runs twice. Gone when the work
+/// ends.
+public entity AgentTaskParking {
+  [Required, Immutable, Index] AgentTask Task;
+  /// The work as it stood, as JSON of `AgentRun`: the conversation so far, the tools still to answer.
+  [Classification(Personal.Content)] string State = "";
+  DateTime At = DateTime.UtcNow;
+  /// It stopped here on something — a person, work handed on or outside — and what that came to is still to be told
+  /// to the model. False: a checkpoint of work under way, told everything it has heard.
+  bool Parked = true;
+  /// The turn of the work it stood at, and how many times work nothing was doing was started again from here.
+  int Turn = 0;
+  int Resumes = 0;
+
+  security {
+    allow read, create, update, delete when UsesAgents where Task.Requester == user || Task.StartedBy == user;
+    allow read, create, update, delete when SupervisesAgents;
+    allow delete when ErasesAgentRecords;
+    // The work as it stood is what it said and was given — the conversation, the tools' answers, its pins: read as the
+    // record's content is (TraceEvent.Payload). A supervisor sees that work is parked, and when; never what it holds.
+    // (Going on with it runs in the wait's own run, as the system — or as whoever the work is for.)
+    deny read State when !AuditsAgents && !TeachesAgents where Task.Requester != user && Task.StartedBy != user;
+    deny create except via Park, Checkpoint;
+    deny update except via Park, Checkpoint, NoteResumedFrom;
+    deny delete except via AgentTask.Close, AgentTask.Forget;
+  }
+
+  /// Stop the work where it stands: its state is kept, the receipt says it is waiting and on what, and a wait is made.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void Park(Guid task, string stateJson, string waitingOn, Guid? proposal, Guid? question, bool onWork = false, string onOutside = "") {
+    var t = AgentTask.Single(x => x.Id == task);
+    var parking = AgentTaskParking.FirstOrDefault(p => p.Task == t);
+    if (parking == null) { new AgentTaskParking { Task = t, State = stateJson, Parked = true }; }
+    else { parking!.State = stateJson; parking!.At = DateTime.UtcNow; parking!.Parked = true; parking!.Resumes = 0; }
+    AgentTask.MarkWaiting(task, waitingOn);
+    new AgentWait {
+      Task = t, Proposal = proposal == null ? null : AgentProposal.FirstOrDefault(p => p.Id == proposal),
+      Question = question == null ? null : AgentHelp.FirstOrDefault(h => h.Id == question), OnWork = onWork, OnOutside = onOutside,
+    };
+    Raise(new AgentTaskWaiting { Task = t, On = waitingOn });
+  }
+
+  /// ⭐ THE WORK'S CHECKPOINT: the work as it stands now, written in a commit of its own — after a model's answer, after
+  /// each tool. Only work under way is kept so; work that has ended keeps nothing.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static void Checkpoint(Guid task, string stateJson, int turn) {
+    var t = AgentTask.Single(x => x.Id == task);
+    if (t.Status != AgentTaskStatus.Working) { return; }
+    var kept = AgentTaskParking.FirstOrDefault(p => p.Task == t);
+    if (kept == null) { new AgentTaskParking { Task = t, State = stateJson, Parked = false, Turn = turn }; return; }
+    // A new checkpoint is the work moving: whatever stopped it before is behind it.
+    kept!.Resumes = 0;
+    kept!.State = stateJson;
+    kept!.At = DateTime.UtcNow;
+    kept!.Parked = false;
+    kept!.Turn = turn;
+  }
+
+  /// Work goes on from its checkpoint once more: answers how many times it has, since the checkpoint was written.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static int NoteResumedFrom(Guid task) {
+    var t = AgentTask.Single(x => x.Id == task);
+    var kept = AgentTaskParking.FirstOrDefault(p => p.Task == t);
+    if (kept == null) { return 0; }
+    kept!.Resumes = kept!.Resumes + 1;
+    return kept!.Resumes;
+  }
+
+  /// What going on with a piece of work starts from: the work as it stood, and whether what it stopped on is still to be
+  /// told to the model.
+  internal class KeptWork {
+    public string State = "";
+    public bool Parked = false;
+    public DateTime At;
+  }
+
+  /// Take the kept state of a piece of work, for going on with it. It stays kept until the work's next checkpoint, or
+  /// its end — so a run that dies while it goes on starts again from the same point.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static KeptWork Unpark(Guid task) {
+    var t = AgentTask.Single(x => x.Id == task);
+    var parking = AgentTaskParking.FirstOrDefault(p => p.Task == t);
+    if (parking == null) { return new KeptWork(); }
+    AgentTask.MarkWorking(task);
+    return new KeptWork { State = parking!.State, Parked = parking!.Parked, At = parking!.At };
+  }
+}

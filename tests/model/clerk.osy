@@ -215,7 +215,7 @@ public void ForgeRule(Person me) { new AgentStandingRule { Agent = "Packhouse.Cl
 public sealed class YesToRelay { public AgentProposal Proposal; public Note Answer; }
 [On] void RelayTheYes(YesToRelay e) {
   try {
-    var decided = RelayProposalDecision(e.Proposal, true, "", e.Answer);
+    var decided = e.Proposal.RelayDecision(true, "", e.Answer);
     new Heard { What = "relayed", About = decided.Status.Name };
   } catch (AgentRefused refused) {
     new Heard { What = "relay refused", About = refused.Message };
@@ -225,8 +225,8 @@ public void RelayYes(AgentProposal proposal, Note answer) { Raise(new YesToRelay
 /// The packhouse puts a proposal on a slip, as an inbox puts one in a request: its answer is given there.
 [Event("A proposal put on a slip")]
 public sealed class PutOnSlip { public AgentProposal Proposal; public Slip Slip; }
-[On] void PutTheProposal(PutOnSlip e) { AwaitProposalAnswerIn(e.Proposal, e.Slip); }
+[On] void PutTheProposal(PutOnSlip e) { AgentProposalPut.AwaitAnswerIn(e.Proposal, e.Slip); }
 public void PutProposalOn(AgentProposal proposal, Slip slip) { Raise(new PutOnSlip { Proposal = proposal, Slip = slip }); }
 
 /// The app's own relay, called by somebody signed in — with any row as "the answer".
-public void RelayByHand(AgentProposal proposal, Entity answer) { RelayProposalDecision(proposal, true, "", answer); }
+public void RelayByHand(AgentProposal proposal, Entity answer) { proposal.RelayDecision(true, "", answer); }

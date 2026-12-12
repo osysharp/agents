@@ -196,8 +196,8 @@ void a_delegation_that_ends_after_the_turn_starts_the_next_turn() {
   }
 
   runas (Hal) {
-    ClaimDelegation(sheet, 1);
-    CompleteDelegation(sheet, 1, new DelegationResult { Json = "{\"labels\":12}", Text = "Twelve labels." });
+    OutsideDelegation.ClaimWork(sheet, 1);
+    OutsideDelegation.Complete(sheet, 1, new DelegationResult { Json = "{\"labels\":12}", Text = "Twelve labels." });
   }
   LetTheDeskGoOn();
 

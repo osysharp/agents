@@ -1,0 +1,90 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// ⭐ WHOM A PIECE OF WORK IS FOR, AS THE PLATFORM RECORDED IT — one row per receipt, made as the receipt is opened.
+/// `ActsFor` is a `[CreatedFor]` stamp: the platform writes it as the person the row's making was judged for, and no
+/// code writes it. It is the person every tool of the work runs on behalf of (`AgentLoop.RunAsAgent`, `WorkAbove.BriefAs`), read again
+/// from here at each — never from the receipt's own `Requester`, nor from the work's remembered state.
+///
+/// - `Agents.Of<X>()`: made in the caller's own context — the signed-in caller; in a workflow body that runs as its
+///   actor, the person who started the run; in a system body, nobody.
+/// - `For(row)`: made in a block acting for that row's `[CreatedBy]` creator (`Records.CreatedBy(row)`).
+/// - Work handed on: made in a block acting for whoever the work above is for, as ITS row records.
+/// - Null — or no row at all, as for work opened before this release — the agent acts alone, with its own roles.
+///
+/// Its own row rather than a field of `AgentTask` because the receipt is opened by whoever gives the work, and a
+/// block that acts as the agent may not open one; and because a person taken off the work (`AgentTask.Anonymise`)
+/// takes this with them, which a stamp no code may write could not.
+[Unique(Task)]
+public entity AgentWorkFor {
+  /// The receipt, by its id.
+  [Required, Immutable, Index] Guid Task;
+  /// The person the work is for: who the platform judged this row's making for. Null: nobody — the agent alone.
+  [CreatedFor, Classification(Personal.Identity)] Guid? ActsFor;
+
+  security {
+    // Read with the receipt: whoever reads whom a piece of work is for there (its `Requester`) reads it here.
+    allow read when UsesAgents where AgentTask.Any(t => t.Id == Task && (t.Requester == user || t.StartedBy == user));
+    allow read when SupervisesAgents || AuditsAgents || ReadsAllAgentWork || DecidesAgentProposals || ErasesAgentRecords || TeachesAgents;
+    allow read when IsAuthenticated where AgentProposal.Any(p => p.Task.Id == Task && p.DecideBy == user);
+    // Made by whoever opens the work, or in the block that acts for the person — the agent's account and that person
+    // — by the kit's two openers and nothing else.
+    allow create when IsAuthenticated || IsAnonymous;
+    // SECURITY-INVARIANT(agents-the-person-a-work-is-for-is-the-platforms-record): whom a piece of work acts for is
+    // `ActsFor`, a `[CreatedFor]` stamp the platform writes as the row is made, in the caller's own context or in a
+    // block acting for an attested person (`Records.CreatedBy(row)`, the work above's own `ActsFor`); the row is made
+    // only by `AgentTask.Open`/`Mark`, never changed, and goes only with the work. Every tool reads it again
+    // here. Failure mode: a value the kit or the app wrote — the remembered state, `Requester`, a person picked by code
+    // — decides whose rights an agent borrows. Guarded by tests/people.test.osy
+    // `work_for_a_row_acts_for_whoever_made_it` and `work_opened_before_its_person_was_recorded_acts_as_the_agent_alone`.
+    deny create except via AgentTask.Open, Mark;
+    deny update;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentTask.Anonymise, AgentTask.Forget;
+  }
+
+  /// Whom a piece of work is for, as its own record says — nobody when it records nobody.
+  internal static Guid? ActsForOf(Guid task) {
+    var record = AgentWorkFor.FirstOrDefault(w => w.Task == task);
+    return record == null ? null : record!.ActsFor;
+  }
+
+  /// Record whom a piece of work is for where its receipt could not: in a block acting for that person, as the agent,
+  /// so the platform writes them (`AgentWorkFor.ActsFor`). Work that cannot be recorded so does not start.
+  internal static void Record(Guid task, AgentRef agent, WorkAbove? above) {
+    try {
+      if (above != null) {
+        // SECURITY-INVARIANT(agents-handed-on-work-is-for-whoever-the-work-above-is-for): handed-on work is for whoever
+        // the work above is for — as THAT work's own record says, read here, never what the work remembers.
+        var aboveFor = AgentWorkFor.FirstOrDefault(w => w.Task == above!.Task);
+        if (aboveFor == null || aboveFor!.ActsFor == null) {
+          runas (Actor.From(agent.Actor)) { Mark(task); }
+        } else {
+          runas (Actor.From(agent.Actor), onBehalfOf: aboveFor!.ActsFor) { Mark(task); }
+        }
+      } else if (agent.Row != null) {
+        runas (Actor.From(agent.Actor), onBehalfOf: Records.CreatedBy(agent.Row!)) { Mark(task); }
+      } else {
+        // Work tried again: for whoever the first piece of work was for — as ITS record says, read here.
+        var firstFor = agent.SameAs == null ? null : AgentWorkFor.FirstOrDefault(w => w.Task == agent.SameAs);
+        if (firstFor == null || firstFor!.ActsFor == null) {
+          runas (Actor.From(agent.Actor)) { Mark(task); }
+        } else {
+          runas (Actor.From(agent.Actor), onBehalfOf: firstFor!.ActsFor) { Mark(task); }
+        }
+      }
+    } catch (Exception e) {
+      AgentTask.Close(task, AgentTaskStatus.Failed, "It could not be started for whoever it is for: " + e.Message, null);
+      throw new AgentRefused($"{AgentLoop.BareName(agent.Name)} cannot start this work for whoever it is for: {e.Message}");
+    }
+  }
+
+  /// Record whom a piece of work is for — called in a block acting for that person, so the platform stamps them.
+  [Server, Authorize(MayRecord), CommitsAlone]
+  internal static void Mark(Guid task) { new AgentWorkFor { Task = task }; }
+
+  /// Who may record whom a piece of work is for: whoever the block acts for — a person, or nobody — and the agent. The
+  /// kit calls `AgentWorkFor.Mark`, and only in that block.
+  public policy MayRecord => IsAuthenticated || IsAnonymous;
+}

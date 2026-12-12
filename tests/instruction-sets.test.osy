@@ -93,15 +93,15 @@ void a_piece_of_work_is_sent_no_more_than_the_bound() {
     // One that would take the work it is for past the bound is refused where somebody tries to make it active —
     // with what to do about it. A fourth for everything the inspector does is one too many.
     Teach("Grade apples before pears.");
-    var fourth = ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = "Grade pears before plums.", Why = "The lead asked." });
-    var refused = Assert.Throws<AgentRefused>(() => ActivateAgentInstruction(fourth));
+    var fourth = AgentInstruction.Propose(new InstructionDraft { Agent = TheInspector, Guidance = "Grade pears before plums.", Why = "The lead asked." });
+    var refused = Assert.Throws<AgentRefused>(() => fourth.Activate());
     Assert.Equal("Inspector would be sent 4 instructions for this work, and a piece of work is sent at most 3. Retire one it no longer needs first.", refused.Message);
     Assert.Equal(InstructionState.Proposed, fourth.State);
 
     // And an instruction is short: one thing, in at most 600 characters.
     var longOne = "";
     for (var i = 0; i < 61; i++) { longOne = longOne + "ten chars "; }
-    var tooLong = Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = longOne, Why = "x" }));
+    var tooLong = Assert.Throws<ValidationException>(() => AgentInstruction.Propose(new InstructionDraft { Agent = TheInspector, Guidance = longOne, Why = "x" }));
     Assert.Contains("at most 600 characters, and this is 609", tooLong.Message);
   }
 }
@@ -113,8 +113,8 @@ void retiring_an_instruction_ends_it_for_new_work_and_is_a_record() {
   runas (Tess) {
     var rule = Teach(ShortRule(), TheGrading);
     // Not without a reason; and only what is active is retired.
-    Assert.Throws<ValidationException>(() => RetireAgentInstruction(rule, " "));
-    var set = RetireAgentInstruction(rule, "The buyers take short crates at full price this season.");
+    Assert.Throws<ValidationException>(() => rule.Retire(" "));
+    var set = rule.Retire("The buyers take short crates at full price this season.");
     UnitOfWork.Commit();
     Assert.Equal(2, set.Number);
     Assert.Equal(InstructionChange.Retired, set.Change);
@@ -127,7 +127,7 @@ void retiring_an_instruction_ends_it_for_new_work_and_is_a_record() {
     Assert.Equal(InstructionState.Retired, retired.State);
     Assert.Equal(Tess.Id, retired.RetiredBy!.Id);
     Assert.NotNull(retired.RetiredAt);
-    Assert.Throws<AgentRefused>(() => RetireAgentInstruction(retired, "Again."));
+    Assert.Throws<AgentRefused>(() => retired.Retire("Again."));
   }
   runas (Ada) {
     var task = GradeNoting("A-1", "after");
@@ -140,7 +140,7 @@ void retiring_an_instruction_ends_it_for_new_work_and_is_a_record() {
   // The lead supervises; retiring is the teacher's.
   runas (Tess) {
     var again = Teach(WeightRule());
-    runas (Dana) { Assert.Denied(() => RetireAgentInstruction(again, "No.")); }
+    runas (Dana) { Assert.Denied(() => again.Retire("No.")); }
   }
 }
 
@@ -151,19 +151,19 @@ void a_rollback_restores_an_earlier_set_and_is_itself_a_record() {
   runas (Tess) {
     shortRule = Teach(ShortRule(), TheGrading).Id;                                                  // set 1: the short rule
     weightRule = Teach(WeightRule()).Id;                                                            // set 2: both
-    RetireAgentInstruction(AgentInstruction.Single(i => i.Id == shortRule), "Trying without it.");  // set 3: the weight rule
+    AgentInstruction.Single(i => i.Id == shortRule).Retire("Trying without it.");  // set 3: the weight rule
     UnitOfWork.Commit();
-    Assert.Equal(3, InstructionSetOf(TheInspector));
+    Assert.Equal(3, AgentInstructionSet.NumberOf(TheInspector));
   }
   runas (Ada) { GradeNoting("A-1", "on set 3"); }
   Assert.Equal("1. " + WeightRule(), LinesIn("on set 3"));
 
   runas (Tess) {
-    Assert.Throws<ValidationException>(() => RollBackAgentInstructions(TheInspector, 1, " "));
-    Assert.Throws<ValidationException>(() => RollBackAgentInstructions(TheInspector, 9, "No such set."));
+    Assert.Throws<ValidationException>(() => AgentInstructionSet.RollBack(TheInspector, 1, " "));
+    Assert.Throws<ValidationException>(() => AgentInstructionSet.RollBack(TheInspector, 9, "No such set."));
 
     // Back to set 1: what was active then is active again, and what came since is retired.
-    var back = RollBackAgentInstructions(TheInspector, 1, "Grades went wrong after the second rule.");
+    var back = AgentInstructionSet.RollBack(TheInspector, 1, "Grades went wrong after the second rule.");
     UnitOfWork.Commit();
     Assert.Equal(4, back.Number);
     Assert.Equal(InstructionChange.RolledBack, back.Change);
@@ -171,7 +171,7 @@ void a_rollback_restores_an_earlier_set_and_is_itself_a_record() {
     Assert.Equal(Tess.Id, back.By!.Id);
     Assert.Equal("Grades went wrong after the second rule.", back.Why);
     // It is the same set as set 1, and can be seen to be: the same instructions, the same hash.
-    var first = InstructionSetNumbered(TheInspector, 1)!;
+    var first = AgentInstructionSet.Numbered(TheInspector, 1)!;
     Assert.Equal(first.Members, back.Members);
     Assert.Equal(first.Hash, back.Hash);
     Assert.NotEqual("", back.Hash);
@@ -180,8 +180,8 @@ void a_rollback_restores_an_earlier_set_and_is_itself_a_record() {
     Assert.Equal(InstructionState.Retired, undone.State);
     Assert.Equal("Put back to instruction set 1: Grades went wrong after the second rule.", undone.RetiredWhy);
     // Already there: nothing to do, and no set is made for nothing.
-    Assert.Throws<AgentRefused>(() => RollBackAgentInstructions(TheInspector, 1, "Again."));
-    Assert.Equal(4, InstructionSetOf(TheInspector));
+    Assert.Throws<AgentRefused>(() => AgentInstructionSet.RollBack(TheInspector, 1, "Again."));
+    Assert.Equal(4, AgentInstructionSet.NumberOf(TheInspector));
   }
   // New work runs under the restored set.
   runas (Ada) {
@@ -192,27 +192,27 @@ void a_rollback_restores_an_earlier_set_and_is_itself_a_record() {
 
   runas (Tess) {
     // To set 2 — both — and its hash again.
-    var both = RollBackAgentInstructions(TheInspector, 2, "The second rule was not the cause.");
+    var both = AgentInstructionSet.RollBack(TheInspector, 2, "The second rule was not the cause.");
     UnitOfWork.Commit();
-    Assert.Equal(InstructionSetNumbered(TheInspector, 2)!.Hash, both.Hash);
+    Assert.Equal(AgentInstructionSet.Numbered(TheInspector, 2)!.Hash, both.Hash);
     Assert.Equal(2, both.Count);
     // One skill alone: the grading's own instructions go back to how they were before anybody taught it; the rest stay.
-    var skill = RollBackAgentInstructions(TheInspector, 0, "Grading goes back to the book.", skill: TheGrading);
+    var skill = AgentInstructionSet.RollBack(TheInspector, 0, "Grading goes back to the book.", skill: TheGrading);
     UnitOfWork.Commit();
     Assert.Equal(6, skill.Number);
     Assert.Equal(TheGrading, skill.Skill);
     Assert.Equal(weightRule.ToString(), skill.Members);
     // And everything: as it was before anybody taught it anything.
-    var nothing = RollBackAgentInstructions(TheInspector, 0, "Start again.");
+    var nothing = AgentInstructionSet.RollBack(TheInspector, 0, "Start again.");
     UnitOfWork.Commit();
     Assert.Equal(0, nothing.Count);
     Assert.Equal("", nothing.Hash);
-    Assert.Equal(7, InstructionSetsOf(TheInspector).Count);
+    Assert.Equal(7, AgentInstructionSet.AllOf(TheInspector).Count);
   }
   runas (Ada) { GradeNoting("A-1", "on set 7"); }
   Assert.Equal("2|", ToldIn("on set 7"));
   // The lead does not roll back; the teacher does.
-  runas (Dana) { Assert.Denied(() => RollBackAgentInstructions(TheInspector, 2, "No.")); }
+  runas (Dana) { Assert.Denied(() => AgentInstructionSet.RollBack(TheInspector, 2, "No.")); }
   Background.Settle();
   Assert.Equal(1, Heard.Count(h => h.What == "set" && h.About == "4 RolledBack"));
 }
@@ -236,7 +236,7 @@ void work_in_flight_finishes_under_the_set_it_started_with() {
   // While it waits, the clerk is taught something.
   runas (Tess) { Teach(WeightRule(), agent: "Packhouse.Clerk"); }
   runas (Ada) {
-    AnswerAgentQuestion(AgentHelp.Single(), "Yes, juice.");
+    AgentHelp.Single().Reply("Yes, juice.");
     GoOn(first);
     // The waiting work went on — and to its end — told what it was told when it started: nothing more.
     var receipt = AgentTask.Single(t => t.Id == first);
@@ -244,7 +244,7 @@ void work_in_flight_finishes_under_the_set_it_started_with() {
     Assert.Equal(0, receipt.InstructionSet);
     Assert.Equal("2|", ToldIn("first, turn 0"));
     Assert.Equal("2|", ToldIn("first, turn 1"));
-    Assert.Equal("It ran before anybody had taught Clerk anything. Since then 1 has been made active that it had not been sent.", InstructionsOf(receipt).Words);
+    Assert.Equal("It ran before anybody had taught Clerk anything. Since then 1 has been made active that it had not been sent.", AgentTask.InstructionsOf(receipt).Words);
 
     // Work that starts now is sent it.
     ScriptedAnswer.Stub((model, request) => { NoteTold(request, "second"); return Says.HandBack(new Grade { Score = 8 }); });
@@ -278,9 +278,9 @@ void a_yes_does_not_carry_from_one_instruction_set_to_another() {
   runas (Tess) { Teach(WeightRule(), agent: "Packhouse.Clerk"); }
   runas (Ada) {
     var proposal = AgentProposal.Single();
-    Assert.NotEqual(proposal.Fingerprint, ProposalFingerprintNow(proposal));
+    Assert.NotEqual(proposal.Fingerprint, proposal.FingerprintNow());
     // Her yes is to what the clerk proposed when it was told less. It does not run.
-    var decision = ApproveAgentProposal(proposal);
+    var decision = proposal.Approve();
     Assert.Equal(ProposalStatus.Stale, decision.Status);
     Assert.Equal("What Clerk is told has changed since it proposed this, so it was not done. Clerk is looking again, with what it is told now.", decision.Said);
     Assert.Equal("", Crate.Single(c => c.Code == "A-2").Flag);
@@ -293,11 +293,11 @@ void a_yes_does_not_carry_from_one_instruction_set_to_another() {
       + "it started under instruction set 0 and goes on under set 1, sent 1 instruction.", Trajectory.Said(task));
     var again = AgentProposal.Single(p => p.Status == ProposalStatus.Waiting);
     Assert.Equal(1, again.InstructionSet);
-    Assert.Equal(InstructionSetHashNow("Packhouse.Clerk"), again.InstructionSetHash);
-    Assert.Equal(again.Fingerprint, ProposalFingerprintNow(again));
+    Assert.Equal(AgentInstructionSet.HashNow("Packhouse.Clerk"), again.InstructionSetHash);
+    Assert.Equal(again.Fingerprint, again.FingerprintNow());
 
     // This yes is to what it proposes now: it runs, as her.
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(again).Status);
+    Assert.Equal(ProposalStatus.Done, again.Approve().Status);
     Assert.Equal("short", Crate.Single(c => c.Code == "A-2").Flag);
     GoOn(task);
     Assert.Equal(AgentTaskStatus.Done, AgentTask.Single(t => t.Id == task).Status);
@@ -315,13 +315,13 @@ void whether_an_instruction_helped_is_counted() {
     rule = Propose(correction.Id, ShortRule()).Id;
     UnitOfWork.Commit();
   }
-  runas (Tess) { ActivateAgentInstruction(AgentInstruction.Single(i => i.Id == rule)); UnitOfWork.Commit(); }
+  runas (Tess) { AgentInstruction.Single(i => i.Id == rule).Activate(); UnitOfWork.Commit(); }
   runas (Ada) {
     // Three pieces of work are sent it. One is corrected again — for the very thing the instruction says.
     GradeNoting("A-1", "one");
     GradeNoting("A-1", "two");
     var third = GradeNoting("A-2", "three");
-    CorrectAgentWork(AgentTask.Single(t => t.Id == third), new Correction {
+    AgentCorrection.Correct(AgentTask.Single(t => t.Id == third), new Correction {
       Wrong = "It gave a short crate a 7 again.", Right = "A 4 at most.", Because = "It had been told.", Despite = rule,
     });
     UnitOfWork.Commit();
@@ -329,7 +329,7 @@ void whether_an_instruction_helped_is_counted() {
   // The lead, who reads every run: drawn from one correction; three pieces of work since; one of them corrected,
   // and that correction names this instruction as the one not followed.
   runas (Dana) {
-    var effect = EffectOf(AgentInstruction.Single(i => i.Id == rule));
+    var effect = AgentInstruction.Single(i => i.Id == rule).EffectOf();
     Assert.Equal(1, effect.DrawnFrom);
     Assert.Equal(3, effect.WorkSince);
     Assert.Equal(1, effect.CorrectedSince);
@@ -338,7 +338,7 @@ void whether_an_instruction_helped_is_counted() {
   }
   // Tess teaches and does not supervise: whoever teaches reads the agents' work, so she counts what the lead counts.
   runas (Tess) {
-    var effect = EffectOf(AgentInstruction.Single(i => i.Id == rule));
+    var effect = AgentInstruction.Single(i => i.Id == rule).EffectOf();
     Assert.Equal(1, effect.CorrectedSince);
     Assert.Equal(1, effect.NotFollowed);
     Assert.Equal(3, effect.WorkSince);
@@ -359,7 +359,7 @@ void a_model_words_an_instruction_from_corrections_and_it_is_only_proposed() {
       new Heard { What = "drafting", About = Scripted.Asked(request) };
       return Scripted.Text("{\"Guidance\":\"Grade a crate under 10 kg 4 or lower.\",\"Why\":\"A short crate cannot be sold as a full one.\"}");
     });
-    var drafted = DraftFrom(CorrectionsOfAgent(TheInspector));
+    var drafted = DraftFrom(AgentCorrection.OfAgent(TheInspector));
     UnitOfWork.Commit();
 
     // The model was given the corrections, and nothing else of the work.
@@ -373,7 +373,7 @@ void a_model_words_an_instruction_from_corrections_and_it_is_only_proposed() {
     Assert.Equal(2, drafted.DrawnFrom);
     Assert.Equal(TheGrading, drafted.Skill);
     Assert.Equal(Dana.Id, drafted.ProposedBy!.Id);
-    Assert.Equal(2, SourcesOf(drafted).Count);
+    Assert.Equal(2, drafted.SourcesOf().Count);
     // The call is on the meter, charged to the inspector.
     Assert.Equal(1, ModelCall.Count(c => c.Purpose == "draft-instruction"));
   }
@@ -393,19 +393,19 @@ void what_an_agent_is_told_is_read_by_those_it_is_for_and_what_is_proposed_by_fe
   runas (Tess) {
     Teach(WeightRule());
     Teach(OrganicRule(), forPerson: Ada.Id);
-    Assert.Equal(3, InstructionsOfAgent(TheInspector).Count);
+    Assert.Equal(3, AgentInstruction.OfAgent(TheInspector).Count);
   }
   // Ada reads what the inspector is told for her work, and what she proposed herself.
-  runas (Ada) { Assert.Equal(3, InstructionsOfAgent(TheInspector).Count); }
+  runas (Ada) { Assert.Equal(3, AgentInstruction.OfAgent(TheInspector).Count); }
   // Ben reads what it is told for anybody's work — not what is for Ada, and not what is only proposed.
   runas (Ben) {
-    Assert.Equal(WeightRule(), InstructionsOfAgent(TheInspector).Single().Guidance);
+    Assert.Equal(WeightRule(), AgentInstruction.OfAgent(TheInspector).Single().Guidance);
     // That the set changed, and when, he can see; who changed it and why is for those in charge.
-    var sets = InstructionSetsOf(TheInspector);
+    var sets = AgentInstructionSet.AllOf(TheInspector);
     Assert.Equal(2, sets.Count);
     Assert.Null(sets[0].By);
   }
-  runas (Dana) { Assert.Equal(Tess.Id, InstructionSetsOf(TheInspector)[0].By!.Id); }
+  runas (Dana) { Assert.Equal(Tess.Id, AgentInstructionSet.AllOf(TheInspector)[0].By!.Id); }
 }
 
 // ── erasing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -420,15 +420,15 @@ void what_was_taught_can_be_erased_and_the_record_of_each_change_stays() {
     UnitOfWork.Commit();
   }
   runas (Tess) {
-    ActivateAgentInstruction(AgentInstruction.Single(i => i.Id == rule), "Agreed.");
+    AgentInstruction.Single(i => i.Id == rule).Activate("Agreed.");
     UnitOfWork.Commit();
     // Teaching is not erasing.
-    Assert.Denied(() => EraseAgentInstruction(AgentInstruction.Single(i => i.Id == rule), "No."));
-    Assert.Denied(() => EraseAgentCorrection(AgentCorrection.Single(), "No."));
+    Assert.Denied(() => AgentInstruction.Single(i => i.Id == rule).Erase("No."));
+    Assert.Denied(() => AgentCorrection.Single().Erase("No."));
   }
   runas (Rita) {
     // The correction's words go; that the work was corrected, by whom and how much it mattered stay.
-    EraseAgentCorrection(AgentCorrection.Single(), "Asked for by the grower.");
+    AgentCorrection.Single().Erase("Asked for by the grower.");
     UnitOfWork.Commit();
     var correction = AgentCorrection.Single();
     Assert.Equal("Erased.", correction.Wrong);
@@ -437,13 +437,13 @@ void what_was_taught_can_be_erased_and_the_record_of_each_change_stays() {
     Assert.Equal(CorrectionSeverity.Mistake, correction.Severity);
 
     // An active instruction that is erased is taken out of use first: the agent's next set, made by nobody.
-    EraseAgentInstruction(AgentInstruction.Single(i => i.Id == rule), "Asked for by the grower.");
+    AgentInstruction.Single(i => i.Id == rule).Erase("Asked for by the grower.");
     UnitOfWork.Commit();
     var erased = AgentInstruction.Single(i => i.Id == rule);
     Assert.Equal(InstructionState.Retired, erased.State);
     Assert.Equal("Erased.", erased.Guidance);
     Assert.Null(erased.ProposedBy);
-    var sets = InstructionSetsOf(TheInspector);
+    var sets = AgentInstructionSet.AllOf(TheInspector);
     Assert.Equal(2, sets.Count);
     Assert.Equal(InstructionChange.Erased, sets[0].Change);
     Assert.Null(sets[0].By);
@@ -454,13 +454,13 @@ void what_was_taught_can_be_erased_and_the_record_of_each_change_stays() {
 
     // Whoever taught is taken off what they taught; what was decided stays.
     // (Two records: the instruction she read and made active, and the set that made.)
-    Assert.Equal(2, ForgetWhoTaughtAgents(Tess));
+    Assert.Equal(2, Agents.ForgetWhoTaught(Tess));
     UnitOfWork.Commit();
-    Assert.Null(InstructionSetsOf(TheInspector)[1].By);
-    Assert.Equal("Agreed.", InstructionSetsOf(TheInspector)[1].Why);
+    Assert.Null(AgentInstructionSet.AllOf(TheInspector)[1].By);
+    Assert.Equal("Agreed.", AgentInstructionSet.AllOf(TheInspector)[1].Why);
 
     // The work's own record can be deleted when its time is up: the correction outlives it, without the work.
-    Assert.Equal(1, ForgetAgentWork(AgentTask.Single(t => t.Id == task)));
+    Assert.Equal(1, AgentTask.Forget(AgentTask.Single(t => t.Id == task)));
     UnitOfWork.Commit();
     Assert.Null(AgentCorrection.Single().Task);
     Assert.Equal("Erased.", AgentCorrection.Single().Right);
@@ -469,7 +469,7 @@ void what_was_taught_can_be_erased_and_the_record_of_each_change_stays() {
   runas (Ada) { GradeNoting("A-1", "after"); }
   Assert.Equal("2|", ToldIn("after"));
   runas (Tess) {
-    var refused = Assert.Throws<AgentRefused>(() => RollBackAgentInstructions(TheInspector, 1, "Bring it back."));
+    var refused = Assert.Throws<AgentRefused>(() => AgentInstructionSet.RollBack(TheInspector, 1, "Bring it back."));
     Assert.Contains("has since been erased", refused.Message);
   }
 }
@@ -481,17 +481,17 @@ void what_was_taught_can_be_erased_and_the_record_of_each_change_stays() {
 void an_instruction_is_withheld_only_by_whoever_erases_the_agents_records() {
   Guid rule = Guid.Empty;
   runas (Tess) { rule = Teach(ShortRule()).Id; UnitOfWork.Commit(); }
-  runas (Tess) { Assert.Denied(() => WithholdAgentInstruction(AgentInstruction.Single(i => i.Id == rule), "I changed my mind.")); }
-  runas (Dana) { Assert.Denied(() => WithholdAgentInstruction(AgentInstruction.Single(i => i.Id == rule), "It is the lead who says.")); }
+  runas (Tess) { Assert.Denied(() => AgentInstruction.Single(i => i.Id == rule).Withhold("I changed my mind.")); }
+  runas (Dana) { Assert.Denied(() => AgentInstruction.Single(i => i.Id == rule).Withhold("It is the lead who says.")); }
   runas (Tess) { Assert.Equal(InstructionState.Active, AgentInstruction.Single(i => i.Id == rule).State); }
   runas (Rita) {
-    WithholdAgentInstruction(AgentInstruction.Single(i => i.Id == rule), "Kept out of use at the request of the person it is for.");
+    AgentInstruction.Single(i => i.Id == rule).Withhold("Kept out of use at the request of the person it is for.");
     UnitOfWork.Commit();
   }
   runas (Tess) {
     var withheld = AgentInstruction.Single(i => i.Id == rule);
     Assert.Equal(InstructionState.Retired, withheld.State);
     Assert.StartsWith("Withheld: Kept out of use", withheld.RetiredWhy);
-    Assert.Equal(2, InstructionSetOf(TheInspector));
+    Assert.Equal(2, AgentInstructionSet.NumberOf(TheInspector));
   }
 }

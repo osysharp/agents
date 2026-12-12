@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A piece of work finished, and handed back what its skill promises.
+[Event("Agent work finished")]
+public sealed class AgentTaskFinished { public AgentTask Task; }

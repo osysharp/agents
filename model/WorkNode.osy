@@ -1,0 +1,27 @@
+namespace Osysharp.Agents;
+
+/// One piece of work in a tree, as a person reads it.
+public class WorkNode {
+  public Guid Task;
+  /// The piece that handed it on. Null: it is the top.
+  public Guid? Parent;
+  public int Depth = 0;
+  /// The agent and the skill, each by its own name — "Checker", "Check papers".
+  public string Agent = "";
+  public string Skill = "";
+  public string About = "";
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  /// What it waits on while it waits — a person, or the work it handed on.
+  public string WaitingOn = "";
+  /// How it ended, in a sentence.
+  public string Outcome = "";
+  /// What it spent itself, and what it and everything under it spent, in millionths of a US dollar.
+  public long OwnMicros = 0;
+  public long TreeMicros = 0;
+  /// The most it may spend, everything under it included.
+  public long LimitMicros = 0;
+  public int ModelCalls = 0;
+  public int Attempt = 1;
+  public DateTime StartedAt;
+  public DateTime? EndedAt;
+}

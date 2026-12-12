@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// One thing an agent had looked at before it proposed: the tool, and what came back.
+public class ProposalEvidence {
+  public string Tool = "";
+  public string Said = "";
+}

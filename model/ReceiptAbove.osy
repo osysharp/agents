@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+class ReceiptAbove {
+  public string About = "";
+  public string ChargedTo = "";
+  public string WaitingOn = "";
+}

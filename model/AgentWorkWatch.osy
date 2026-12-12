@@ -1,0 +1,72 @@
+namespace Osysharp.Agents;
+
+/// The one row the clock runs on — made with the first piece of work, when the app looks for abandoned work at all.
+public entity AgentWorkWatch {
+  AgentWorkWatchState State;
+  security {
+    allow read when SupervisesAgents;
+    allow create when IsAuthenticated;
+    deny create except via Start;
+  }
+
+  /// ⭐ CLOSE THE WORK NOTHING IS DOING ANY MORE — or, when a run of the kit's was doing it and it kept where it stood,
+  /// have that run go on with it (`AgentTask.StartedAgain`). Every other piece of work that says it is under way in a whole that
+  /// has written nothing for `AgentsSetup.AbandonedAfter` is closed — `Failed`, "It stopped without reporting back", or
+  /// `Cancelled` when somebody had called it off — and with it everything it handed on: a piece that waited for a
+  /// person is called off and its proposal withdrawn; a piece above that was waiting for it is told, and goes on.
+  /// Answers how many pieces were found.
+  ///
+  /// Run it from a schedule of the app's — a workflow on the row a `Schedule` makes; every few minutes is plenty — or
+  /// by hand: whoever supervises the agents may. Calling off one piece that was abandoned (`AgentTask.Stop`) closes
+  /// that piece and what is under it at once, for whoever may call it off.
+  [Server, Authorize(SupervisesAgents)]
+  public static int CloseAbandoned() { return AgentTask.SweepAbandonedWork(); }
+
+  [On]
+  internal static void HearWorkWasAbandoned(AgentWorkAbandoned e) { AgentTask.CloseAbandonedWork(e.Task.Id, e.QuietSince); }
+
+  [On] internal static void StartTheClock(AgentTaskStarted e) {
+    if (e.Task.Parent != null) { return; }
+    Start();
+  }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void Start() {
+    var setup = App.Setting<AgentsSetup>();
+    if (setup.AbandonedAfter <= TimeSpan.Zero || setup.AbandonedCheckEvery <= TimeSpan.Zero) { return; }
+    if (!AgentWorkWatch.Any()) { new AgentWorkWatch(); }
+  }
+
+  internal static TimeSpan AbandonedCheckEvery() {
+    var every = App.Setting<AgentsSetup>().AbandonedCheckEvery;
+    return every > TimeSpan.Zero ? every : TimeSpan.FromDays(36500);
+  }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void CloseWhatWasAbandoned() {
+    if (App.Setting<AgentsSetup>().AbandonedCheckEvery <= TimeSpan.Zero) { return; }
+    AgentTask.SweepAbandonedWork();
+  }
+}
+
+/// ⭐ EVERY `AgentWorkWatch.AbandonedCheckEvery` (ten minutes; zero: never) the kit closes work that was abandoned, as
+/// `AgentWorkWatch.CloseAbandoned` does — nobody has to remember to.
+public workflow AbandonedWorkClock {
+  Tracks    = AgentWorkWatch.State;
+  Autostart = true;
+  Initial   = Watching;
+
+  event Stop();
+
+  state Watching {
+    subscribe Stop() as Stopping {
+      Finished {
+        Within = TimeSpan.FromDays(36500);
+        Remind Look(After = AgentWorkWatch.AbandonedCheckEvery(), ThenEvery = AgentWorkWatch.AbandonedCheckEvery()) { AgentWorkWatch.CloseWhatWasAbandoned(); }
+        Unfinished { }
+      }
+    }
+    on Stopping() { goto Stopped; }
+  }
+  terminal cancel Stopped { }
+}

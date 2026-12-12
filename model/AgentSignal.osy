@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// One signal of a streamed answer.
+public class AgentSignal {
+  public AgentSignalKind Kind = AgentSignalKind.Text;
+  public string Text = "";
+  public string Tool = "";
+  public bool Failed = false;
+  public AgentReply? Reply;
+}

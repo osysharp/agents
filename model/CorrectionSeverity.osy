@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// How much it mattered. ⚠ Appended, never inserted.
+public enum CorrectionSeverity {
+  /// Right enough to use; it could have been better.
+  [Label("Could be better")] Minor,
+  /// Wrong: it had to be put right before it was used.
+  [Label("Wrong")] Mistake,
+  /// Wrong in a way that did, or would have done, harm.
+  [Label("Serious")] Serious,
+}

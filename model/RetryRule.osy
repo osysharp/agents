@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// How often a piece of work is tried.
+public class RetryRule {
+  /// The most attempts, the first included. Each is a piece of work of its own, with its own receipt and budget,
+  /// started from the beginning. Work that was stopped or called off, or that waited on a person, is not tried again.
+  public int Attempts = 1;
+}

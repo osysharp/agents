@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+/// The run that was waiting for a piece of work was stopped, or moved on without it: nobody will read what the work
+/// hands back. The kit calls the work off when it hears this.
+[Event("Agent work is no longer awaited")]
+public sealed class AgentWorkNoLongerAwaited { public AgentTask Task; }

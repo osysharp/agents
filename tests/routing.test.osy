@@ -51,19 +51,19 @@ void a_proposal_a_skill_sends_elsewhere_is_not_decided_by_who_the_work_is_for() 
     Assert.Null(proposal.DecideBy);
     Assert.Equal("a decision from the Quality queue", AgentTask.Single().WaitingOn);
     Assert.Contains("It asked for FlagCrate (changes data); its declaration says it is proposed first, so it was put to the Quality queue.", Trajectory.Said(task));
-    Assert.Equal("the Quality queue", RouteWords(proposal));
+    Assert.Equal("the Quality queue", proposal.RouteWords());
 
     // 2. Ada asked for the work. The decision is not hers — neither a yes nor a no.
-    var yes = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
+    var yes = Assert.Throws<AgentRefused>(() => AgentProposal.Single().Approve());
     Assert.Equal("This proposal is decided by the Quality queue: the skill that proposed it says so. The work is for you; the decision is not yours.", yes.Message);
-    Assert.Throws<AgentRefused>(() => RejectAgentProposal(AgentProposal.Single(), "I would rather not."));
+    Assert.Throws<AgentRefused>(() => AgentProposal.Single().Reject("I would rather not."));
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
     Assert.Equal(0, Crate.Count(c => c.Flag == "short"));
   }
   // 3. Whoever the app says decides agents' proposals still may: the lead says yes, and it runs as her.
   runas (Dana) {
     var flag = AgentProposal.Single().Id;
-    var decided = ApproveAgentProposal(AgentProposal.Single());
+    var decided = AgentProposal.Single().Approve();
     Assert.Equal(ProposalStatus.Done, decided.Status);
     Assert.Equal(Dana.Id, AgentProposal.Single(p => p.Id == flag).DecidedBy!.Id);
     UnitOfWork.Commit();
@@ -77,11 +77,11 @@ void a_proposal_a_skill_sends_elsewhere_is_not_decided_by_who_the_work_is_for() 
     Assert.Equal("", move.DecideQueue);
     Assert.Equal(Gus.Id, move.DecideBy!.Id);
     Assert.Equal("a decision from Gus", AgentTask.Single().WaitingOn);
-    var refused = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting)));
+    var refused = Assert.Throws<AgentRefused>(() => AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).Approve());
     Assert.Equal("This proposal is decided by Gus: the skill that proposed it says so. The work is for you; the decision is not yours.", refused.Message);
   }
   runas (Gus) {
-    var decided = ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting));
+    var decided = AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).Approve();
     Assert.Equal(ProposalStatus.Done, decided.Status);
     UnitOfWork.Commit();
   }

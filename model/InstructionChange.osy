@@ -1,0 +1,15 @@
+namespace Osysharp.Agents;
+
+/// What made an instruction set. ⚠ Appended, never inserted.
+public enum InstructionChange {
+  /// An instruction was made active.
+  [Label("Made active")] Activated,
+  /// An instruction was taken out of use.
+  [Label("Retired")] Retired,
+  /// The agent — or one of its skills — was put back to an earlier set.
+  [Label("Rolled back")] RolledBack,
+  /// An instruction was erased while it was active.
+  [Label("Erased")] Erased,
+  /// An instruction was taken out of use for the person it is for, at their request.
+  [Label("Withheld")] Withheld,
+}

@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// What the gate says about one tool for one piece of work, and why — in words for the record.
+public class GateVerdict {
+  public Leave Leave = Leave.Propose;
+  /// A standing rule let it run alone: which.
+  public Guid? Rule;
+  /// The standing rules given for agents ABOVE this work that let it run alone here — each lifted that agent's
+  /// "propose" for what it hands on.
+  public List<Guid> RulesAbove = [];
+  public string Why = "";
+}

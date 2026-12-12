@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+/// What a host is handed when it claims a delegation: `agents.delegation/1`.
+public class DelegationEnvelope {
+  public string Schema = "agents.delegation/1";
+  public Guid Id;
+  public int Attempt = 1;
+  public string Kind = "";
+  public string Instruction = "";
+  /// The inputs, as the JSON they were handed out with.
+  public string Inputs = "{}";
+  public DelegationLimits Limits;
+  public DelegationPays Pays;
+  public DelegationReporting Report;
+  /// The JSON Schema `DelegationResult.Json` is checked against.
+  public string ResultSchema = "{}";
+}

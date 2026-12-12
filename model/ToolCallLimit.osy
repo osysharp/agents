@@ -1,0 +1,26 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// The most times one tool is called in one piece of work — `StopWhen.PerTool`: one of the skill's actions, or one of
+/// the provider's own web tools (`ToolCallLimit.Of(LlmServerToolKind.WebSearch, 2)`), counted by the uses the provider
+/// reports.
+public class ToolCallLimit {
+  /// The tool: one of the skill's actions, `Actions.Of(ReadPage)`. Null: the provider's tool `WebTool` names.
+  public ActionInfo? Tool;
+  /// The provider's own web tool it holds, when `Tool` is null.
+  public LlmServerToolKind? WebTool;
+  /// The most calls. A call past it does not run; a web tool is offered for no more uses than are left.
+  public int Most = 1;
+
+  public static ToolCallLimit Of(ActionInfo tool, int most) { return new ToolCallLimit { Tool = tool, Most = most }; }
+  public static ToolCallLimit Of(LlmServerToolKind tool, int most) { return new ToolCallLimit { WebTool = tool, Most = most }; }
+
+  /// What a per-tool limit counts by: the action's full name, or the provider's tool as `provider:WebSearch`.
+  internal static string CountedAs(ToolCallLimit cap) {
+    if (cap.Tool != null) { return cap.Tool!.Name; }
+    return cap.WebTool == null ? "" : WebToolCountedAs(cap.WebTool!.Value);
+  }
+
+  internal static string WebToolCountedAs(LlmServerToolKind kind) { return "provider:" + kind.ToString(); }
+}

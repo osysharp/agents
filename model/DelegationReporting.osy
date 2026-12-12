@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// How the host reports: how often, and what files it may hand back.
+public class DelegationReporting {
+  public TimeSpan ProgressEvery = TimeSpan.FromSeconds(60);
+  public int MaxFiles = 20;
+  public long MaxFileBytes = 26214400;
+  public long MaxBytes = 104857600;
+  public List<string> Types = [];
+}

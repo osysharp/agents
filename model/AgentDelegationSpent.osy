@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// A call a delegation's host made was recorded on the meter.
+[Event("Agent work handed outside spent")]
+public sealed class AgentDelegationSpent {
+  public Guid Delegation;
+  public Guid Call;
+}

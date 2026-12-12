@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHO CHARGES RECORDED WORK TO A SCOPE THEY NAME — `RecordedWork.Begin(…, chargedTo: ["product:" + p.Id])` while signed
+/// in. A receipt's `ChargedTo` says who else reads it (`ReadsAgentWorkOf`) and which instructions it is sent, so a
+/// person charges work only where they could read it: whoever supervises the agents, and whoever reads the work
+/// charged to that scope, until the app says more — `policy ChargesAgentWorkTo(string scope) => scope.StartsWith("team:")
+/// && Team.Any(t => scope == "team:" + t.Id.ToString() && t.Members.Any(m => m == user));`. Work the app's own code
+/// records, with nobody signed in, is charged where that code says, as `AgentRef.On` is.
+virtual policy ChargesAgentWorkTo(string scope) => SupervisesAgents || ReadsAgentWorkOf(scope);

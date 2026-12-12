@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What a tool that handed work outside answers the model.
+class OutsideAnswer {
+  public string Said = "";
+  public bool Failed = false;
+}

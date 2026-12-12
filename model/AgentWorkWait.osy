@@ -1,0 +1,69 @@
+namespace Osysharp.Agents;
+
+/// What a workflow that gave an agent work is parked on while the work waits for a person: one row per piece of
+/// work, whose run the caller starts and the work ends when it has.
+[Unique(Task)]
+public entity AgentWorkWait {
+  [Required, Immutable] AgentTask Task;
+  AgentWorkWaitStatus Status = AgentWorkWaitStatus.Pending;
+  bool Held = false;
+
+  security {
+    allow read when UsesAgents || SupervisesAgents || AuditsAgents;
+    allow create when UsesAgents;
+    deny create except via ForTask;
+    deny update;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentTask.Forget;
+  }
+
+  /// Work nobody waits for any more is called off.
+  [On]
+  internal static void HearWorkIsNoLongerAwaited(AgentWorkNoLongerAwaited e) {
+    e.Task.CallOffWorkNobodyAwaits("The process that was waiting for it was stopped.");
+  }
+
+  /// The row a caller waits on for a piece of work.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static Guid ForTask(Guid task) {
+    var t = AgentTask.Single(x => x.Id == task);
+    var there = AgentWorkWait.FirstOrDefault(w => w.Task == t);
+    if (there != null) { return there!.Id; }
+    return new AgentWorkWait { Task = t }.Id;
+  }
+
+  /// Let go whoever waits on a piece of work that has ended.
+  internal static void Release(Guid task) {
+    foreach (var wait in AgentWorkWait.Where(w => w.Task.Id == task && w.Held && w.Status == AgentWorkWaitStatus.Pending).Take(1).ToList()) {
+      AgentWorkWaitFlow.RaiseRelease(wait);
+    }
+  }
+}
+
+public workflow AgentWorkWaitFlow {
+  Tracks    = AgentWorkWait.Status;
+  Autostart = false;
+  Initial   = Pending;
+
+  event Release();
+
+  state Pending {
+    enter {
+      this.Item.Held = true;
+      if (!this.Item.Task.StillGoing()) { goto Released; }
+    }
+    on Release {
+      when (!this.Item.Task.StillGoing()) { goto Released; }
+      default { }
+    }
+    // ⭐ WHOEVER WAITED IS GONE: the process that gave the work was stopped, or moved on without it. Nobody will read
+    // what the work hands back, so the work is called off — its proposal withdrawn, nothing more asked of a model.
+    // Said as an event, so that it is acted on once this run has ended — the work's own end lets go of whoever
+    // waits for it, and that is this run.
+    exit {
+      if (this.Item.Task.StillGoing()) { Raise(new AgentWorkNoLongerAwaited { Task = this.Item.Task }); }
+    }
+  }
+  terminal success Released { }
+  terminal cancel  CalledOff { Message = "nobody is waiting for this work"; }
+}

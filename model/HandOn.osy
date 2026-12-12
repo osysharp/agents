@@ -1,0 +1,18 @@
+namespace Osysharp.Agents;
+
+/// How another agent's model names what it hands on — the pieces a skill that takes a ROW builds its `HandedSchema`
+/// and its `Handed` from.
+public class HandOn {
+  /// The schema of "one row, by its id" — `what` says which, as the model reads it.
+  public static string ById(string what) {
+    return "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"description\":"
+         + JsonSerializer.Serialize(what) + "}},\"required\":[\"id\"],\"additionalProperties\":false}";
+  }
+
+  /// The id such an input names.
+  public static Guid IdIn(string inputJson) {
+    var values = JsonSerializer.Deserialize<Dictionary<string, Json>>(inputJson);
+    if (!values.ContainsKey("id")) { throw new ValidationException("Name the row by its id: `{\"id\": \"…\"}`."); }
+    return Guid.Parse(values["id"].ToString().Replace("\"", ""));
+  }
+}

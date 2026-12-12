@@ -1,0 +1,219 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+/// ⭐ ONE OF THE APP'S AGENTS, ready to be given work — what `Agents.Of<Auditor>()` answers.
+public class AgentRef {
+  /// The agent, by its class's full name — what receipts and budgets know it by.
+  public string Name = "";
+  /// Its own account: the principal its tools run as.
+  public Principal Actor;
+  /// Who the work is done for when the caller says — the row whose maker it is for (`For(row)`); otherwise whoever is
+  /// signed in.
+  public Entity? Row;
+  /// Work tried again (`AgentTask.Retry`): for whoever the first piece of work was for, as ITS record says.
+  public Guid? SameAs;
+  public bool ForSomebody = false;
+  /// What the caller charges the work to beside the agent and the piece of work itself — see `On`.
+  public List<LlmLimit> ChargedTo = [];
+  /// The model key every call of the work runs on, by the app's id for it — see `WithKey`. Null: the app's default.
+  public string? Key;
+
+  /// ⭐ THE SAME AGENT, WORKING FOR WHOEVER MADE `row` — and so never past what that person may do — rather than for
+  /// whoever is signed in. The person is the platform's own record of who made the row (its `[CreatedBy]` stamp,
+  /// `Records.CreatedBy(row)`), never one the code picks: for work the app starts itself — a workflow acting for the
+  /// customer who placed the order: `Agents.Of<Tracer>().For(order)`. A row whose type records no maker, or that
+  /// nobody made, is work for nobody: the agent alone.
+  ///
+  /// ⚑ A SIGNED-IN CALLER NAMES THEMSELVES, AND NOBODY ELSE — unless the app says they may:
+  ///   `policy DirectsAgentsForOthers => IsLead;`. Otherwise the work is refused before anything runs.
+  ///
+  /// ⚑ A PERSON IS NOT SUCH A ROW. `For(person)` is refused: it would be work for whoever made the person's account —
+  ///   somebody else, or nobody, and then the agent alone with its own rights.
+  public AgentRef For(Entity row) {
+    if (row is Principal) {
+      throw new ValidationException("For(row) takes the row the work is about (an order, a report), and the work is for whoever made it. A person is not such a row: pass the row they made, or leave For out to work for whoever is signed in.");
+    }
+    return new AgentRef { Name = Name, Actor = Actor, Row = row, ForSomebody = true, ChargedTo = ChargedTo, Key = Key };
+  }
+
+  /// ⭐ THE SAME AGENT, ITS WORK RUN ON ONE OF THE APP'S MODEL KEYS — by the app's id for it (`LlmSetup.Keys`). Every
+  /// model call of the work runs on that key and is recorded on it, and so does every call of the work it hands on and
+  /// every attempt that tries it again: the receipt keeps the key (`AgentTask.Key`). A key the app does not hold, or one
+  /// whoever gives the work may not spend (`UsesModelKey`), is refused before anything runs.
+  ///
+  ///     var outcome = await Agents.Of<Planner>().WithKey(key.Id.ToString()).On("item:" + i.Id).Do(new PlanItem(), i);
+  public AgentRef WithKey(string key) {
+    var id = key.Trim();
+    if (id == "" || id.Length > 200 || id.Contains("\n")) {
+      throw new ValidationException("A model key is named by the app's id for it: one line, at most 200 characters.");
+    }
+    return new AgentRef { Name = Name, Actor = Actor, Row = Row, SameAs = SameAs, ForSomebody = ForSomebody, ChargedTo = ChargedTo, Key = id };
+  }
+
+  /// ⭐ THE SAME AGENT, ITS WORK CHARGED TO SOMETHING OF THE CALLER'S — a case, an order, a project — and held to
+  /// what that may still spend. Every model call of the work names `scope` (`"case:" + c.Id`), so the cost is counted
+  /// there as it happens; with a `limit`, in US dollars, room is reserved against it before each call leaves and work
+  /// that would pass it is stopped where it stands. The receipt records what it was charged to (`AgentTask.ChargedTo`).
+  ///
+  ///     var outcome = await Agents.Of<Tracer>().On("case:" + c.Id, limit: 2.00m).Do(new TraceParcel(), order);
+  public AgentRef On(string scope, decimal? limit = null) {
+    return On(new LlmLimit { Scope = scope, LimitMicros = limit == null ? UnlimitedMicros() : Agents.Micros(limit!) });
+  }
+
+  /// The same, with the limit said in full — its window, its figure in millionths of a dollar, what to do at it.
+  public AgentRef On(LlmLimit charge) {
+    var scope = AgentLoop.ChargeScope(charge.Scope);
+    List<LlmLimit> all = [];
+    foreach (var c in ChargedTo) { if (c.Scope != scope) { all.Add(c); } }
+    all.Add(new LlmLimit { Scope = scope, Window = charge.Window, LimitMicros = charge.LimitMicros, OnLimit = charge.OnLimit });
+    return new AgentRef { Name = Name, Actor = Actor, Row = Row, SameAs = SameAs, ForSomebody = ForSomebody, ChargedTo = all, Key = Key };
+  }
+
+  /// ⭐ GIVE IT A PIECE OF WORK: a skill it holds, and the skill's input. Answers a task that ends when the work
+  /// has — with the skill's typed result when it finished.
+  ///
+  ///     var outcome = await Agents.Of<Inspector>().Do(new GradeCrate(), crate);
+  ///     if (outcome.Done && outcome.Result.Score < 4) { Reject(crate); }
+  ///
+  /// Awaited where it is called, it is the plain call. Kept (`var a = inspector.Do(…); var b = inspector.Do(…);`),
+  /// two pieces of work are in flight at once and each is awaited where its result is needed.
+  ///
+  /// `about` is what the receipt says the work is about, as a person reads it in a list.
+  public async Task<AgentOutcome<TOut>> Do<TIn, TOut>(Skill<TIn, TOut> skill, TIn input, string about = "") {
+    var work = Open(skill, input, about);
+    return await work.Run();
+  }
+
+  /// ⭐ THE SAME IN TWO STEPS, for a caller that needs the receipt before the work runs — to note what it is waiting
+  /// on, or to be able to call the work off while it is under way. `Open` checks everything `Do` checks and writes
+  /// the receipt (`work.Task`); nothing has been asked of a model yet. `Run` does the work.
+  ///
+  ///     var work = Agents.Of<Tracer>().Open(new TraceParcel(), order);
+  ///     Remember(work.Task);                       // …so `AgentTask.Stop` can reach it
+  ///     var outcome = await work.Run();
+  public AgentWork<TIn, TOut> Open<TIn, TOut>(Skill<TIn, TOut> skill, TIn input, string about = "") {
+    var run = AgentLoop.StartWork(this, skill, "", about, null, 1, null, skill.BriefingOf(input));
+    return new AgentWork<TIn, TOut> { Task = run.Task, Skill = skill, State = run, Agent = this, Input = input, About = about };
+  }
+
+  /// ⭐ OPEN A CONVERSATION WITH IT — for whoever is signed in, on this key and charged to what this is charged to, both
+  /// fixed here for every turn. Each thing said (`AgentConversation.Say`) is answered in a turn of its own, after the request that said it,
+  /// with the tools of every skill it holds; work a turn hands outside stays with the conversation, and when it comes
+  /// back the agent takes the next turn with it. A turn that dies part-way goes on from where it stood.
+  ///
+  ///     var talk = Agents.Of<Designer>().WithKey(key).On("design:" + d.Id).Converse("Design " + d.Name);
+  ///     talk.Say("Make the header calmer.");
+  public AgentConversation Converse(string about = "") {
+    if (ForSomebody) {
+      throw new ValidationException("A conversation is with whoever opens it. Open it as them — `For` is for a piece of work.");
+    }
+    return AgentConversation.Open(Name, Actor, about, Key ?? "", JsonSerializer.Serialize(ChargedTo));
+  }
+
+  /// Ask it something. It answers in words, using the tools of the skills it holds.
+  public async Task<AgentReply> Ask(string question) {
+    List<AgentTurn> turns = [ new AgentTurn { Role = "user", Text = question } ];
+    return await Ask(turns);
+  }
+
+  /// The same, with the conversation so far — the turns the app chooses to hand it.
+  public async Task<AgentReply> Ask(List<AgentTurn> turns) {
+    List<LlmSystemSegment> none = [];
+    return await Ask(turns, none);
+  }
+
+  /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM SEGMENTS — placed after the kit's own, each saying how long it is reused
+  /// (`LlmCacheStability`), so a provider's prompt cache holds them from one question to the next; the turns are `Session`
+  /// (`AgentTurn.Stability`), so the conversation so far is read from the cache too. Most stable first, or refused before
+  /// the work starts (see `Skill.SystemFor`).
+  ///
+  ///     var reply = await Agents.Of<Designer>().Ask(turns, [
+  ///       new LlmSystemSegment { Content = prompt },                                          // Shared, the default
+  ///       new LlmSystemSegment { Content = snapshot, Stability = LlmCacheStability.Session },
+  ///     ]);
+  public async Task<AgentReply> Ask(List<AgentTurn> turns, List<LlmSystemSegment> system) {
+    var skill = new Conversation();
+    var run = AgentLoop.StartChat(this, skill, turns, system);
+    AgentLoop.DriveWork(run, skill);
+    return ReplyOf(run);
+  }
+
+  /// Ask it something, and watch the answer arrive: its text as it is written, each tool as it runs, and — last —
+  /// `Done` with the whole reply.
+  public stream<AgentSignal> Stream(string question) {
+    List<AgentTurn> turns = [ new AgentTurn { Role = "user", Text = question } ];
+    foreach (var s in Stream(turns)) { yield return s; }
+  }
+
+  /// The same, with the conversation so far.
+  public stream<AgentSignal> Stream(List<AgentTurn> turns) {
+    List<LlmSystemSegment> none = [];
+    foreach (var s in Stream(turns, none)) { yield return s; }
+  }
+
+  /// ⭐ THE SAME, WITH THE APP'S OWN SYSTEM TIERS — as `Ask(turns, system)`, watched as it arrives.
+  public stream<AgentSignal> Stream(List<AgentTurn> turns, List<LlmSystemSegment> system) {
+    var skill = new Conversation();
+    var run = AgentLoop.StartChat(this, skill, turns, system);
+    foreach (var s in AgentLoop.StreamWork(run, skill)) { yield return s; }
+  }
+
+  /// ⭐ A TYPED DECISION, with a second opinion when the first is not sure enough: `input` in, a `T` out with how
+  /// sure the model is. When the agent names a model to consult and the confidence is under its `ConfidenceFloor`,
+  /// the same question is asked once of that model, and its answer is the one handed back (`Decision.Model` says who
+  /// answered). Both calls are charged to the agent, and both run on its key when it has one (`WithKey`).
+  public async Task<Decision<T>> Decide<T>(string input, string question = "") {
+    var agent = AgentLoop.Definition(Name);
+    var scopes = Agents.ScopesOf(Name);
+    var limits = Agents.LimitsOf(Name, agent);
+    var first = await Llm.Decide<T>(input, question, new LlmCall { Kind = LlmTaskKind.Decide, Scopes = scopes, Limits = limits, Purpose = "decide", Key = Key });
+    var consults = agent.Consults;
+    if (consults == "" || first.Confidence >= agent.ConfidenceFloor || !MayConsult()) { return first; }
+    var record = new HelpRecord {
+      Agent = Name, Requester = Security.CurrentUserId, From = HelpFrom.Model, Why = HelpReason.LowConfidence,
+      AskedModel = consults, Question = question, Context = input,
+    };
+    try {
+      var second = await Llm.Decide<T>(input, question, new LlmCall {
+        Model = consults, Kind = LlmTaskKind.Decide, Step = LlmStep.Consult, Scopes = scopes, Limits = limits,
+        Purpose = "consult", OnLimit = LlmOnLimit.Stop, Key = Key,
+      });
+      record.Status = HelpStatus.Answered;
+      record.Answer = $"Decided with confidence {second.Confidence}; the first answer had {first.Confidence}.";
+      record.CostMicros = second.CostMicros;
+      AgentHelp.Record(record);
+      return second;
+    } catch (LlmRefused e) {
+      record.Status = HelpStatus.Refused;
+      record.Answer = consults + " could not be consulted: " + e.Message;
+    } catch (ExternalServiceException e) {
+      record.Status = HelpStatus.Unavailable;
+      record.Answer = consults + " could not be reached: " + e.Message;
+    }
+    AgentHelp.Record(record);
+    return first;
+  }
+
+  /// A limit nothing reaches: work charged to a scope with no limit of its own is counted there, and not held.
+  internal static long UnlimitedMicros() { return 1000000000000000; }
+
+  internal static AgentReply ReplyOf(AgentRun run) {
+    var reply = new AgentReply { Status = run.Status, Task = run.Task, CostMicros = run.SpentMicros, Problem = run.Problem,
+                                 LimitReached = run.LimitReached };
+    if (run.Status == AgentTaskStatus.Done) { reply.Text = run.Text; }
+    return reply;
+  }
+
+  // ── asking a model ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Whether this app lets its agents consult a stronger model, as its `AgentsMayConsult` policy answers for whoever
+  /// is asking.
+  [Server, Authorize(AgentsMayConsult)]
+  internal static bool ConsultingIsAllowed() { return true; }
+
+  internal static bool MayConsult() {
+    try { return ConsultingIsAllowed(); } catch (Exception e) { return false; }
+  }
+}

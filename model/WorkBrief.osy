@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What a piece of work is given beside the kit's own system prompt: the app's system tiers, and the messages it starts
+/// from (`Skill.SystemFor`, `Skill.MessagesFor`).
+public class WorkBrief {
+  public List<LlmSystemSegment> System = [];
+  public List<LlmMessage> Messages = [];
+  /// The tool arguments the work fixes (`Skill.Pinned`).
+  public List<ToolPin> Pins = [];
+}

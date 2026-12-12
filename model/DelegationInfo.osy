@@ -1,0 +1,19 @@
+namespace Osysharp.Agents;
+
+/// One piece of work an agent may hand on, as a person choosing reads it.
+public class DelegationInfo {
+  /// The agent that hands it on, the agent that does it and the skill, each by its class's full name.
+  public string From = "";
+  public string To = "";
+  public string Skill = "";
+  /// The skill's own name, in words — "Check papers" — and what it is for.
+  public string Label = "";
+  public string Description = "";
+  /// It is one of the agent's own skills, done apart.
+  public bool Helper = false;
+  /// The most a piece may spend, in US dollars, when the declaration names a share.
+  public decimal? Budget;
+  /// What the agent's model writes to hand it on, as a JSON Schema, and what comes back.
+  public string TakesSchema = "";
+  public string HandsBackSchema = "";
+}

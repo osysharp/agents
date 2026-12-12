@@ -1,0 +1,4 @@
+namespace Osysharp.Agents;
+
+/// The agent is paused by whoever supervises it.
+public class AgentPaused : AgentRefused { }

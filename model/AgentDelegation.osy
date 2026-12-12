@@ -1,0 +1,434 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+/// ⭐ ONE PIECE OF WORK HANDED OUTSIDE, on the receipt of the work that handed it out. Made only by `AgentTask.DelegateOutsideFor`
+/// (and, inside agent work, by the loop); answered only by the host that claimed it.
+public entity AgentDelegation {
+  [Required, Immutable, Index] AgentTask Task;
+  /// The tool call that handed it out, when an agent's tool did ("": the app's code did).
+  [Immutable, MaxLength(200)] string ToolUseId = "";
+  /// The conversation whose turn handed it out: it stays with the conversation after that turn, and its end starts the
+  /// next. Null: it is waited for by the work that handed it out.
+  [Immutable, Index] AgentConversation? Conversation;
+  /// The agent whose work it is, by its class's full name, and its account — every write here is made as it.
+  [Required, Immutable, MaxLength(200)] string Agent;
+  [Required, Immutable] Principal Actor;
+  /// What kind of work it is ("prototype/1"), what the host is told, and what it is given as JSON.
+  [Required, Immutable, MaxLength(100)] string Kind;
+  [Classification(Personal.Content)] string Instruction = "";
+  [Classification(Personal.Content)] string InputsJson = "{}";
+  /// Who pays: the model key of the work, by the app's id for it ("": the app's default), and the payer the app named
+  /// ("": the app's own pool) — handed to the host in the envelope, by id only.
+  [Immutable, MaxLength(200)] string Key = "";
+  [Immutable, MaxLength(200)] string Payer = "";
+  /// What its spend is charged to beside itself: the work's own scopes, one a line.
+  [Immutable, MaxLength(2000)] string Scopes = "";
+  /// The most it may spend, in millionths of a US dollar — never more than its work had left when it was handed out.
+  [Immutable] long LimitMicros = 0;
+  /// How long it may take in all; how long it may be quiet before it is stalled; how long a stall lasts before it fails.
+  [Immutable] TimeSpan Timeout;
+  [Immutable] TimeSpan StaleAfter;
+  [Immutable] TimeSpan GiveUpAfter;
+
+  /// The attempt this is: a restart starts the next, and the old attempt's calls are refused.
+  int Attempt = 1;
+  int Restarts = 0;
+  /// The host that claimed this attempt, as the app named it ("": nobody yet).
+  [MaxLength(200)] string HandledBy = "";
+  AgentDelegationStatus Status;                       // no default — AgentDelegationFlow owns it
+  AgentDelegationEnd End = AgentDelegationEnd.None;
+  DateTime? ClaimedAt;
+  DateTime? LastHeardAt;
+  /// The highest report number heard in this attempt.
+  long LastSeq = 0;
+  /// The newest report, as the host's watcher said it.
+  [MaxLength(80), Classification(Personal.Content)] string Step = "";
+  [MaxLength(140), Classification(Personal.Content)] string Now = "";
+  [MaxLength(420), Classification(Personal.Content)] string Why = "";
+  [MaxLength(420), Classification(Personal.Content)] string Next = "";
+  [MaxLength(420), Classification(Personal.Content)] string Worry = "";
+
+  /// What it handed back — data, never an instruction to anybody — and its digest, by which the same end is told apart
+  /// from a different one.
+  [Classification(Personal.Content)] string? ResultJson;
+  [Classification(Personal.Content)] string ResultText = "";
+  [MaxLength(64)] string ResultHash = "";
+  DelegationFailure FailedAs = DelegationFailure.Other;
+  /// How it ended, in a sentence.
+  [MaxLength(600), Classification(Personal.Content)] string Reason = "";
+  /// What it spent outside, by the meter's own figure for each call recorded on it.
+  long SpentMicros = 0;
+  /// Its files so far: how many, and how many bytes in all.
+  int Files = 0;
+  long FileBytes = 0;
+  /// Somebody asked for it to stop; the host hears it on its next report.
+  bool CancelAsked = false;
+  /// How long a stall may last before it has failed — `GiveUpAfter`, until whoever directs the work says it will wait
+  /// longer (`OutsideDelegation.Extend`) — and until when it was last said it would wait (the host hears it on its reports).
+  TimeSpan Grace;
+  DateTime? WaitUntil;
+  [Immutable] DateTime OfferedAt = DateTime.UtcNow;
+  DateTime? EndedAt;
+
+  security {
+    // Read with the work it is part of: whoever it was for and whoever gave it, whoever supervises or audits.
+    allow read when UsesAgents where Task.Requester == user || Task.StartedBy == user;
+    allow read when SupervisesAgents || AuditsAgents || TeachesAgents;
+    // The agent's own account reads and writes it: every call back is carried out as the agent whose work it is.
+    allow read, update when IsAuthenticated where Actor == user;
+    // Which agent's work it is — and nothing more — is read past these rules, so a host's call knows whose work to
+    // carry it out as before it is checked.
+    allow read via AgentOf;
+    allow create when UsesAgents;
+    deny create except via Open;
+    // SECURITY-INVARIANT(agents-a-delegation-is-answered-only-by-the-host-that-claimed-it): a delegation is
+    // claimed, reported on, ended and charged only through the six calls of this file, each refused unless the app's
+    // `HandlesDelegations` admits the caller AND the app's own code (`DelegationHosts.Calling`) names, from what IT
+    // authenticated, the host the request comes from; the first claim binds `HandledBy` to that name for the attempt,
+    // and every later call must name the same host and attempt. A delegation's id gives nothing; a signed-in person
+    // the app has not named a host, and an anonymous caller, are never admitted; the app's code is the trust boundary.
+    // A restart (`OutsideDelegation.Restart`) starts the next attempt unbound, so an old attempt's calls are refused. Failure
+    // mode: whoever learns an id — a page, another host, a log — forges an end, a result or spend on somebody's work.
+    // Guarded by tests/outside.test.osy `a_delegation_is_answered_only_by_the_host_identity_that_claimed_it`.
+    deny update except via ClaimAs, AgentLoop.HeardAs, EndAs, SpentAs, OutsideDelegation.FiledAs, RestartAs, CancelAs, ExtendAs, HasLapsed, AgentTask.EraseContent;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentTask.Forget;
+  }
+
+  /// Open a delegation on a piece of work: checked, limited by what the work has left, and started on its run.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static Delegated Open(Guid task, string toolUseId, DelegationRequest request) {
+    var receipt = AgentTask.Single(t => t.Id == task);
+    // Once for each tool call: work that goes on after its run died, and asks again for a call already handed out, is
+    // answered the delegation that call opened — never a second one.
+    if (toolUseId != "") {
+      var open = AgentDelegation.FirstOrDefault(d => d.Task == receipt && d.ToolUseId == toolUseId);
+      if (open != null) { return new Delegated { Id = open!.Id, Kind = open!.Kind }; }
+    }
+    var kind = DelegationKind.CheckedRequest(request);
+    // Never more than the work has left: what it may spend, less what it has.
+    var left = receipt.LimitMicros - receipt.SpentMicros;
+    if (left < 0) { left = 0; }
+    var most = request.Budget == null ? left : Agents.Micros(request.Budget!);
+    var limit = most < left ? most : left;
+    var giveUp = TimeSpan.FromSeconds(request.StaleAfter.TotalSeconds * 2);
+    var made = new AgentDelegation {
+      Task = receipt, ToolUseId = toolUseId, Agent = receipt.Agent, Actor = receipt.Actor, Kind = kind.Name,
+      Instruction = request.Instruction, InputsJson = request.InputsJson == "" ? "{}" : request.InputsJson,
+      Key = receipt.Key, Payer = request.Payer.Trim(), Scopes = AgentLoop.Clipped(string.Join("\n", AgentTask.DelegationScopes(receipt)), 2000),
+      LimitMicros = limit, Timeout = request.Timeout, StaleAfter = request.StaleAfter, GiveUpAfter = giveUp, Grace = giveUp,
+      Conversation = receipt.Conversation,
+    };
+    Raise(new AgentDelegationOffered { Delegation = made });
+    return new Delegated { Id = made.Id, Kind = kind.Name };
+  }
+
+  /// Its run ended it — out of time, or quiet for too long: why, said once.
+  [Server, Authorize(IsTheApp)]
+  internal void HasLapsed(DelegationFailure failure, string reason) {
+    if (this.End != AgentDelegationEnd.None) { return; }
+    this.FailedAs = failure;
+    this.Reason = reason;
+  }
+
+  /// A delegation has ended, however it did: whoever waits on it hears.
+  public void IsClosed() {
+    Raise(new AgentDelegationEnded { Delegation = this });
+  }
+
+  /// Which agent's work a delegation is — the one thing a host learns before it is checked, read past the rows' rules.
+  /// `internal`, so no request calls it: reached only from the calls back, each behind `HandlesDelegations`, and from
+  /// calling a delegation off or starting it again, each behind its own check (`MayDirect`).
+  [Server]
+  internal static string AgentOf(Guid id) {
+    var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+    return d == null ? "" : d!.Agent;
+  }
+
+  internal static string NotYoursToAnswer() { return "This delegation is not yours to answer: no such delegation, another host claimed it, or it was restarted."; }
+
+  /// The delegation, held to the host and the attempt that call back: refused for any other.
+  internal static AgentDelegation Bound(Guid id, int attempt, string host) {
+    var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+    if (d == null || d!.HandledBy != host || d!.Attempt != attempt) { throw new AgentRefused(NotYoursToAnswer()); }
+    return d!;
+  }
+
+  public bool IsOver() {
+    return this.Status == AgentDelegationStatus.Completed || this.Status == AgentDelegationStatus.Failed
+        || this.Status == AgentDelegationStatus.Cancelled || this.Status == AgentDelegationStatus.TimedOut || this.End != AgentDelegationEnd.None;
+  }
+
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static DelegationEnvelope ClaimAs(Guid id, int attempt, string host) {
+    var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+    if (d == null || d!.Attempt != attempt) { throw new AgentRefused(NotYoursToAnswer()); }
+    if (d!.HandledBy == "") {
+      if (d!.IsOver()) { throw new AgentRefused("This delegation has ended: " + d!.Status.Label.ToLower() + "."); }
+      if (!App.Setting<AgentsSetup>().Hosts.MayTake(id, host)) { throw new AgentRefused(NotYoursToAnswer()); }
+      d!.HandledBy = host;
+      d!.ClaimedAt = DateTime.UtcNow;
+      d!.LastHeardAt = DateTime.UtcNow;
+      UnitOfWork.Commit();
+      AgentDelegationFlow.RaiseHeard(d!);
+    } else if (d!.HandledBy != host) {
+      throw new AgentRefused(NotYoursToAnswer());
+    }
+    return d!.EnvelopeOf();
+  }
+
+  internal DelegationEnvelope EnvelopeOf() {
+    var kind = DelegationKind.Named(this.Kind);
+    return new DelegationEnvelope {
+      Id = this.Id, Attempt = this.Attempt, Kind = this.Kind, Instruction = this.Instruction, Inputs = this.InputsJson,
+      Limits = new DelegationLimits { Timeout = this.Timeout, StaleAfter = this.StaleAfter, BudgetMicros = this.LimitMicros },
+      Pays = new DelegationPays { Key = this.Key, Payer = this.Payer },
+      Report = new DelegationReporting { Types = OutsideDelegation.FileTypes() },
+      ResultSchema = kind.ResultSchema,
+    };
+  }
+
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static void EndAs(Guid id, int attempt, string host, DelegationResult? result, DelegationFailed? failed) {
+    var d = Bound(id, attempt, host);
+    var hash = result != null ? Crypto.Sha256Hex("completed\n" + result!.Json + "\n" + result!.Text + "\n" + string.Join(",", result!.Files))
+                              : Crypto.Sha256Hex("failed\n" + failed!.Code.ToString() + "\n" + failed!.Text);
+    if (d.IsOver()) {
+      // The first end wins: the same end again is done; anything else is refused.
+      if (d.ResultHash == hash) { return; }
+      throw new AgentRefused("This delegation has already ended: " + d.Status.Label.ToLower() + ". A different end is refused.");
+    }
+    d.ResultHash = hash;
+    if (failed != null) {
+      if (failed!.Text.Length > 65536) { throw new ValidationException("Why it failed is at most 64 KB of text."); }
+      d.End = AgentDelegationEnd.Failed;
+      d.FailedAs = failed!.Code;
+      d.ResultText = failed!.Text;
+      d.Reason = AgentLoop.Clipped(failed!.Text.Trim() == "" ? "The host said it failed (" + failed!.Code.ToString() + ")." : failed!.Text.Trim(), 600);
+    } else {
+      if (result!.Json.Length > 262144) { throw new ValidationException("A result is at most 256 KB of JSON."); }
+      if (result!.Text.Length > 65536) { throw new ValidationException("A result's words are at most 64 KB."); }
+      List<DelegationFile> files = [];
+      foreach (var f in result!.Files) {
+        var row = AgentDelegationFile.FirstOrDefault(x => x.Id == f && x.Delegation == d);
+        if (row == null) { throw new ValidationException("A result names only the files handed back on its own delegation."); }
+        files.Add(new DelegationFile { Id = row!.Id, Name = row!.Name, ContentType = row!.ContentType, Size = row!.Size });
+      }
+      d.ResultJson = result!.Json;
+      d.ResultText = result!.Text;
+      var wrong = DelegationKind.Named(d.Kind).Check(result!, files);
+      if (wrong != null) {
+        // Data that does not fit is not a result: it ends failed, and says why.
+        d.End = AgentDelegationEnd.Failed;
+        d.FailedAs = DelegationFailure.Other;
+        d.Reason = AgentLoop.Clipped("What it handed back does not fit " + d.Kind + ": " + wrong!, 600);
+      } else {
+        d.End = AgentDelegationEnd.Completed;
+        d.Reason = "Completed.";
+      }
+    }
+    d.LastHeardAt = DateTime.UtcNow;
+    d.EndedAt = DateTime.UtcNow;
+    UnitOfWork.Commit();
+    AgentDelegationFlow.RaiseEnded(d);
+  }
+
+  /// A call a delegation's host made, counted on it and on its work's receipt, by the meter's own figure.
+  [On]
+  internal static void HearSpent(AgentDelegationSpent e) { SpentAs(e.Delegation, e.Call); }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void SpentAs(Guid id, Guid call) {
+    var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+    var row = ModelCall.FirstOrDefault(c => c.Call == call);
+    if (d == null || row == null) { return; }
+    d!.SpentMicros = d!.SpentMicros + row!.CostMicros;
+    AgentTask.Settle(d!.Task.Id, new AgentTaskUse { Micros = row!.CostMicros, OutsideMicros = row!.CostMicros });
+  }
+
+  /// Whoever may call a delegation off or start it again: refused for anybody else.
+  internal static void MayDirect(Guid id, Principal account) {
+    if (IsTheApp) { return; }
+    var me = Security.CurrentUserId;
+    if (me == null) { throw new AgentRefused(NotYoursToAnswer()); }
+    if (me == account.Id) { return; }
+    var person = Principal.FirstOrDefault(p => p.Id == me);
+    if (person != null && Security.Authorize(person!, SupervisesAgents)) { return; }
+    var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+    if (d != null) {
+      var began = d!.Task.StartedBy == null ? null : d!.Task.StartedBy!.Id;
+      var forWhom = d!.Task.Requester == null ? null : d!.Task.Requester!.Id;
+      if (began == me || forWhom == me) { return; }
+    }
+    throw new AgentRefused("Work handed outside is called off or started again by whoever began it, or by whoever supervises the agents.");
+  }
+
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static void CancelAs(Guid id, string why) {
+    var d = AgentDelegation.Single(x => x.Id == id);
+    if (d.IsOver()) { return; }
+    d.CancelAsked = true;
+    d.End = AgentDelegationEnd.Cancelled;
+    d.Reason = AgentLoop.Clipped(why.Trim() == "" ? "It was called off." : "It was called off: " + why.Trim(), 600);
+    d.EndedAt = DateTime.UtcNow;
+    UnitOfWork.Commit();
+    AgentDelegationFlow.RaiseEnded(d);
+  }
+
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static int RestartAs(Guid id, bool fresh) {
+    var d = AgentDelegation.Single(x => x.Id == id);
+    if (d.IsOver()) { throw new AgentRefused("This delegation has ended: " + d.Status.Label.ToLower() + ". Hand the work out again instead."); }
+    if (d.Restarts >= 2) { throw new AgentRefused("This delegation has been started again twice. Call it off, or ask a person."); }
+    // A resume is the same attempt, by the host that holds it; one nobody holds is started fresh.
+    var anew = fresh || d.HandledBy == "";
+    if (anew) {
+      d.Attempt = d.Attempt + 1;
+      d.HandledBy = "";
+      d.ClaimedAt = null;
+      d.LastSeq = 0;
+    }
+    d.Restarts = d.Restarts + 1;
+    UnitOfWork.Commit();
+    AgentDelegationFlow.RaiseRestarted(d);
+    Raise(new AgentDelegationRestarted { Delegation = d, Fresh = anew });
+    return d.Attempt;
+  }
+
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static DateTime ExtendAs(Guid id, TimeSpan by) {
+    var d = AgentDelegation.Single(x => x.Id == id);
+    if (d.IsOver()) { throw new AgentRefused("This delegation has ended: " + d.Status.Label.ToLower() + "."); }
+    if (by < TimeSpan.FromMinutes(1)) { throw new ValidationException("Wait at least a minute longer."); }
+    var now = DateTime.UtcNow;
+    // Never past its time: nothing waits for ever.
+    var left = d.OfferedAt.Add(d.Timeout) - now;
+    var grace = by < left ? by : left;
+    if (grace < TimeSpan.FromMinutes(1)) { grace = TimeSpan.FromMinutes(1); }
+    d.Grace = grace;
+    d.WaitUntil = now.Add(grace);
+    UnitOfWork.Commit();
+    AgentDelegationFlow.RaiseExtended(d);
+    return d.WaitUntil!;
+  }
+
+  /// A delegation as it is stored now — null when there is none.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static DelegationNow? AsStored(Guid id) {
+    var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+    if (d == null) { return null; }
+    var heard = d!.LastHeardAt ?? d!.OfferedAt;
+    var now = new DelegationNow {
+      Id = d!.Id, Kind = d!.Kind, Status = d!.Status, Ended = d!.IsOver(), Attempt = d!.Attempt, Restarts = d!.Restarts,
+      Step = d!.Step, Now = d!.Now, Why = d!.Why, Next = d!.Next, Worry = d!.Worry, LastHeardAt = d!.LastHeardAt,
+      QuietMinutes = (int)Math.Max(0.0, (DateTime.UtcNow - heard).TotalMinutes),
+      ResultJson = d!.ResultJson ?? "", ResultText = d!.ResultText, Reason = d!.Reason, SpentMicros = d!.SpentMicros,
+    };
+    foreach (var f in AgentDelegationFile.Where(x => x.Delegation == d && x.Attempt == d!.Attempt).ToList()) {
+      now.Files.Add($"{f.Name} ({f.ContentType}, {f.Size} bytes, id {f.Id})");
+    }
+    return now;
+  }
+
+  /// Whether anything a wait on outside work is on has moved: a piece ended, or went quiet since the work stopped.
+  internal static bool OutsideMoved(string standing) {
+    foreach (var line in standing.Split("\n")) {
+      var parts = line.Trim().Split(" ");
+      if (parts.Length < 3) { continue; }
+      var id = Guid.Parse(parts[0]);
+      var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
+      if (d == null || d!.IsOver()) { return true; }
+      var heard = (d!.LastHeardAt ?? DateTime.MinValue).Ticks.ToString();
+      if (d!.Status == AgentDelegationStatus.Stalled && (parts[1] != "Stalled" || parts[2] != heard)) { return true; }
+    }
+    return false;
+  }
+}
+
+/// A delegation's run: it keeps the time — how long it may be quiet, how long it may take — and moves it as the host's
+/// calls are heard. Each arm decides from the row, never from the raise.
+public workflow AgentDelegationFlow {
+  Tracks    = AgentDelegation.Status;
+  Autostart = true;
+  Initial   = Offered;
+  // Nothing waits for ever: past its time it has timed out, whatever it was doing.
+  Deadline { Within = this.Item.Timeout; }
+
+  /// A host claimed it, or reported on it.
+  event Heard();
+  /// A call ended it — completed, failed or cancelled.
+  event Ended();
+  /// It was restarted: the next attempt waits for a host.
+  event Restarted();
+  /// Whoever directs the work said it will wait longer for it.
+  event Extended();
+
+  on Deadline {
+    this.Item.HasLapsed(DelegationFailure.Limit, "It ran out of time before it ended.");
+    goto TimedOut;
+  }
+
+  on Ended {
+    when (this.Item.End == AgentDelegationEnd.Completed) { goto Completed; }
+    when (this.Item.End == AgentDelegationEnd.Failed) { goto Failed; }
+    when (this.Item.End == AgentDelegationEnd.Cancelled) { goto Cancelled; }
+    default { }
+  }
+
+  // A stall the work said it will wait out starts its clock again, from now, for as long as it said.
+  on Extended {
+    when (this.Item.Status == AgentDelegationStatus.Stalled) { goto Stalled; }
+    default { }
+  }
+
+  state Offered {
+    // Nobody claimed it in time: it is stalled, as one whose host went quiet is.
+    Expire { Within = this.Item.StaleAfter; }
+    on Expire { goto Stalled; }
+    on Heard {
+      when (this.Item.HandledBy != "") { goto Running; }
+      default { }
+    }
+    on Restarted { goto Offered fresh; }
+  }
+
+  state Running {
+    // ⭐ EACH REPORT STARTS THE QUIET CLOCK AGAIN: a goto to the state the run is in arms its `Expire` anew.
+    Expire { Within = this.Item.StaleAfter; }
+    on Expire { goto Stalled; }
+    on Heard { goto Running; }
+    on Restarted { goto Offered; }
+  }
+
+  state Stalled {
+    // Whoever waits on it hears that it went quiet: the work it is part of decides what to do.
+    enter { Raise(new AgentDelegationStalled { Delegation = this.Item }); }
+    // A stall nobody acts on — no report, no restart, no cancel, no word that the work will wait — has failed.
+    Expire { Within = this.Item.Grace > TimeSpan.Zero ? this.Item.Grace : this.Item.GiveUpAfter; }
+    on Expire {
+      this.Item.HasLapsed(DelegationFailure.NoReport, "It stopped reporting.");
+      goto Failed;
+    }
+    on Heard {
+      when (this.Item.HandledBy != "") { goto Running; }
+      default { }
+    }
+    on Restarted { goto Offered; }
+  }
+
+  terminal success Completed { enter { this.Item.IsClosed(); } }
+  terminal error Failed {
+    Message = "the work handed outside failed";
+    enter { this.Item.IsClosed(); }
+  }
+  terminal cancel Cancelled {
+    Message = "the work handed outside was called off";
+    enter { this.Item.IsClosed(); }
+  }
+  terminal error TimedOut {
+    Message = "the work handed outside ran out of time";
+    enter { this.Item.IsClosed(); }
+  }
+}

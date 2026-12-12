@@ -1,0 +1,19 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// Where a piece of work stands. ⚠ Appended, never inserted.
+public enum AgentTaskStatus {
+  /// It is being worked on.
+  [Label("Working")] Working,
+  /// It finished, and handed back what the skill promises.
+  [Label("Done")] Done,
+  /// It could not finish: the model failed, the result never fitted, or it went in circles.
+  [Label("Failed")] Failed,
+  /// It was stopped before it finished: its turns or its money ran out.
+  [Label("Stopped")] Stopped,
+  /// Somebody called it off.
+  [Label("Cancelled")] Cancelled,
+  /// It stopped on a person — a proposal to decide, a question to answer — and goes on when they have.
+  [Label("Waiting on a person")] Waiting,
+}

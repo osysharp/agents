@@ -1,0 +1,21 @@
+namespace Osysharp.Agents;
+
+// Recorded work — a piece of an agent's work done OUTSIDE the kit's loop: by a person's session, a process of the
+// app's own, another system the app drives. The app records it as the agent's, and from then on it is a piece of the
+// agent's work like any other: one receipt and its record, the instruction set it ran under, corrections on it, and
+// what those corrections teach.
+
+/// What a piece of recorded work was opened with, and is to be sent — what `RecordedWork.Begin` answers.
+///
+/// ⚑ SEND `Guidance` AS IT IS. It is what the receipt says the work ran with (`AgentTask.InstructionsHash` is its
+///   SHA-256); a worker sent anything else did work the record does not describe.
+public class RecordedWorkStart {
+  /// The receipt.
+  public Guid Task;
+  /// The agent's instruction set as the work started; the instructions the work is sent, by their ids in the order
+  /// they are said; the text to send, word for word ("" — none); and its SHA-256 ("" — none).
+  public int InstructionSet = 0;
+  public List<string> Instructions = [];
+  public string Guidance = "";
+  public string GuidanceHash = "";
+}

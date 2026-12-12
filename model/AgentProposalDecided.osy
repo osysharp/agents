@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A proposal was decided — approved and run, rejected, or found out of date.
+[Event("Agent proposal decided")]
+public sealed class AgentProposalDecided { public AgentProposal Proposal; }

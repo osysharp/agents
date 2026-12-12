@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// Who reads every run WITH its content — the prompts, what each tool was given and what it answered. Nobody, until
+/// the app says: `policy AuditsAgents => IsAuditor;`.
+virtual policy AuditsAgents => false;

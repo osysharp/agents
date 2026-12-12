@@ -1,0 +1,18 @@
+namespace Osysharp.Agents;
+
+/// What one signal of a streamed answer is.
+public enum AgentSignalKind {
+  /// More of the answer's text. Uses `Text`.
+  Text,
+  /// It is running a tool. Uses `Tool`.
+  ToolStarted,
+  /// The tool answered. Uses `Tool` and `Failed`.
+  ToolFinished,
+  /// It asked for help. Uses `Tool` ("consult") and `Text` (of whom).
+  AskedForHelp,
+  /// ⛔ THE LAST SIGNAL OF EVERY STREAM. Uses `Reply`.
+  Done,
+  /// The work stopped on a person — a proposal, a question — and goes on when they have decided or answered. `Done`
+  /// follows, with a reply whose `Status` is `Waiting`.
+  Waiting,
+}

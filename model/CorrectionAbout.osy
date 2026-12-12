@@ -1,0 +1,15 @@
+namespace Osysharp.Agents;
+
+// Corrections — a person who sees a piece of an agent's work says what was wrong with it, what right looks like, and
+// why. A correction is a record on that exact piece of work; it changes nothing the agent does until somebody draws
+// an instruction from it and a person the app trusts with that makes the instruction active (Instructions.osy).
+
+/// What of a piece of work a correction is about. ⚠ Appended, never inserted: an enum is stored by position.
+public enum CorrectionAbout {
+  /// What the work handed back.
+  [Label("The result")] Result,
+  /// Something it proposed to a person.
+  [Label("A proposal")] Proposal,
+  /// One step of its record.
+  [Label("A step")] Step,
+}

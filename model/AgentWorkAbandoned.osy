@@ -1,0 +1,21 @@
+namespace Osysharp.Agents;
+
+// Work that nothing is doing any more — what a process that died leaves behind, and how it is closed.
+
+// A piece of work is done by the process that was given it: that process asks the model, runs the tools, and writes
+// each step on the record as it goes. When it dies — the machine stops, a deploy replaces it, something outside the
+// kit throws through it — nothing runs to say so. The receipt goes on saying `Working`, and so does every piece it
+// had handed on that was under way; a piece that was waiting for a person waits for an answer nobody will use.
+//
+// Nothing can KNOW that a process is gone. What can be seen is that work which says it is under way has stopped
+// writing: every model answer and every tool is a line on the record of the whole it belongs to, so a whole with a
+// piece under way and no new line for `AgentsSetup.AbandonedAfter` is one nothing is doing.
+
+/// The internal word for "close this one": said by the functions below, heard by the kit with the app's own
+/// authority — so the work is closed the same way whoever noticed it.
+[Event("Agent work was abandoned")]
+internal sealed class AgentWorkAbandoned {
+  public AgentTask Task;
+  /// When the last line was written on the record of the whole it belongs to, as whoever noticed read it.
+  public DateTime QuietSince;
+}

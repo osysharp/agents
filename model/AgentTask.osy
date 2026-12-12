@@ -1,0 +1,437 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+
+/// ⭐ THE RECEIPT of one piece of work: the agent and the skill, who asked and as whom it ran, what it cost and how
+/// it ended. Every `Do`, `Ask` and `Stream` makes exactly one, and so does every piece of work done elsewhere that
+/// the app records as the agent's (`RecordedWork.Record`); nobody writes one by hand.
+///
+/// Made and changed only by this package's own functions. An app reads it — and adds what its own work needs to it
+/// (`partial entity AgentTask { ExpenseReport? Report; }`).
+///
+/// ⚑ EVERYTHING ONE PIECE OF WORK HANDS ON IS AT MOST 2,000 PIECES (`Per = Root`): what one request may read, so the
+///   tree (`WorkTree.Of`) is always read whole and never cut. Writing a 2,001st piece under one top is refused, naming
+///   the bound, and nothing in that commit is written. Each agent's `Delegates.MaxDepth` and `MaxPieces` keep a tree
+///   far smaller.
+[Authority(Extensible)]
+[MaxRows(2000, Per = Root)]
+public entity AgentTask {
+  /// The agent, by its class's full name, and the skill it was given the work for ("" when it was only asked).
+  [Required, Immutable, MaxLength(200), Index] string Agent;
+  [Immutable, MaxLength(200)] string Skill = "";
+  /// The skill's version when the work started.
+  [Immutable, MaxLength(40)] string SkillVersion = "";
+  /// What people had told the agent when the work started (Instructions.osy): the agent's instruction set by its
+  /// number — 0 before anybody taught it anything —, the instructions this work was sent, by their ids in the order
+  /// they were said, and the SHA-256 of their text exactly as the model was sent it ("" — it was sent none).
+  [Immutable] int InstructionSet = 0;
+  [Immutable] string InstructionsSent = "";
+  [Immutable, MaxLength(64)] string InstructionsHash = "";
+  [Immutable] AgentTaskCause Cause = AgentTaskCause.Call;
+  AgentTaskStatus Status = AgentTaskStatus.Working;
+
+  /// Who it ran as — the agent's own account — and who it ran for. Nobody: it ran for the app itself (a workflow, a
+  /// timer), with the agent's own roles alone — or whoever it was has been taken off it (`Anonymise`).
+  [Required, Immutable] Principal Actor;
+  [Index, Classification(Personal.Identity)] Principal? Requester;
+  /// Who gave it the work: whoever was signed in when it started. The same person as `Requester` unless the work
+  /// was done `For` somebody else; nobody when a process started it.
+  [Index, Classification(Personal.Identity)] Principal? StartedBy;
+
+  /// The work this is part of: the piece of work that handed it on, and the one at the top. Null: this is the top.
+  [Immutable] AgentTask? Parent;
+  [Immutable, Index] AgentTask? Root;
+  [Immutable] int Depth = 0;
+  /// Its place among the pieces of work the work above it handed on, from 1, in the order they were handed on — what
+  /// tells two pieces handed on in the same instant apart, so a tree reads the same way every time. 0: it is the top.
+  [Immutable] int Sequence = 0;
+  /// Every piece of work above it, from the nearest up — the agent and the skill of each, by their full names, as
+  /// `Agent|Skill` on a line of its own. Written as the work is opened, from the receipt above it. "": it is the top.
+  [Immutable, MaxLength(4000)] string Lineage = "";
+
+  /// ⭐ THE PROCESS IT IS A STEP OF: the workflow run that gave it the work — by the run's id, the workflow's name, the
+  /// state whose body gave it, the row that run tracks, and the run that started that run from its own body. Read
+  /// where the work was started, never taken from the caller. Nothing: it was not started in a run. Work handed on
+  /// (`Parent`) is part of the same step as the work that handed it on.
+  [Immutable, Index] Guid? Run;
+  [Immutable, MaxLength(200)] string RunWorkflow = "";
+  [Immutable, MaxLength(200)] string RunState = "";
+  [Immutable] Guid? RunItem;
+  [Immutable] Guid? RunStarter;
+  /// Its place among the pieces of work that run gave, from 1, in the order it gave them — what tells two steps of
+  /// one instant apart. 0: it was not started in a run.
+  [Immutable] int RunStep = 0;
+
+  /// What it is about, as a person reads it in a list — "Crate C-104" — and the type of what it was given.
+  [MaxLength(300), Classification(Personal.Content)] string About = "";
+  [Immutable, MaxLength(200)] string Given = "";
+  /// The tool arguments the work fixed (`Skill.Pinned`), as JSON — what trying it again fixes them to. "": none.
+  [Classification(Personal.Content)] string Pinned = "";
+  /// What its caller charged it to beside the agent and the work itself (`AgentRef.On`) — each scope on a line of
+  /// its own, `case:8f1c…`. "": nothing.
+  [Immutable, MaxLength(1000)] string ChargedTo = "";
+  /// The model key every call of it runs on, by the app's id for it (`AgentRef.WithKey`) — work handed on runs on the
+  /// key of the work above it. "": the app's default.
+  [Immutable, MaxLength(200)] string Key = "";
+  /// The conversation this is one turn of (`AgentRef.Converse`). Null: it is not a turn of a conversation.
+  [Immutable, Index] AgentConversation? Conversation;
+
+  /// What it has spent on models, in millionths of a US dollar, and the most it may. Counted by the kit from the
+  /// meter's own figure for each call, as each call returns.
+  long SpentMicros = 0;
+  [Immutable] long LimitMicros = 0;
+  /// Of what it has spent, how much was spent outside — by the hosts its delegations were handed to
+  /// (`OutsideDelegation.RecordSpend`), on the meter's own figure.
+  long OutsideMicros = 0;
+  /// The pieces of it handed outside the app — each with how it stands, what it handed back and what it spent.
+  [ForeignKey(Task)] AgentDelegation[] Delegations;
+  int ModelCalls = 0;
+  int ToolCalls = 0;
+  /// Handed-on work's tool calls as its limits counted them when it ended — its own, everything under it, the
+  /// provider's web tool uses — overall and per tool (JSON of `LentCalls`): what the work above takes back. "": none.
+  [MaxLength(4000)] string ToolCount = "";
+  int Turns = 0;
+  long InputTokens = 0;
+  long OutputTokens = 0;
+  long CacheReadTokens = 0;
+
+  [Immutable] DateTime StartedAt = DateTime.UtcNow;
+  DateTime? EndedAt;
+  /// How it ended, in a sentence — the problem when it failed, why when it was stopped.
+  [MaxLength(600), Classification(Personal.Content)] string Outcome = "";
+  /// What it handed back, as JSON of the skill's result type; the text of an answer when it was only asked.
+  [Classification(Personal.Content)] string? Result;
+
+  /// What it is waiting on, in a few words — "a decision from Signe" — while it waits.
+  [MaxLength(300), Classification(Personal.Content)] string WaitingOn = "";
+  /// The attempt this is (`SkillBase.Retry`), and the failed attempt it follows.
+  [Immutable] int Attempt = 1;
+  [Immutable] AgentTask? RetryOf;
+
+  /// Somebody asked for it to stop; it does at its next step.
+  bool StopAsked = false;
+  [MaxLength(300), Classification(Personal.Content)] string StopWhy = "";
+
+  /// When what it said was erased (`EraseContent`), when who it was for and what it was about were taken
+  /// off it (`Anonymise`), and why. The receipt and the record's chain stay.
+  DateTime? ContentErasedAt;
+  DateTime? AnonymisedAt;
+  [MaxLength(300)] string ErasedWhy = "";
+
+  security {
+    // Whoever it was for reads their own, and so does whoever gave the work; whoever supervises or audits reads all.
+    allow read when UsesAgents where Requester == user || StartedBy == user;
+    // SECURITY-INVARIANT(agents-every-receipt-is-read-only-by-who-the-app-names): the receipt of work that is somebody
+    // else's is read by whoever `ReadsAllAgentWork` admits — whoever supervises or audits, until the app says more —
+    // and whoever decides other people's proposals, and by nobody else; and what the work SAID on its receipt is never
+    // read through those alone (the deny below). Failure mode: anybody who gives agents work reads what was done for a
+    // colleague, or finance reads the words with the cost. Guarded by tests/roles.test.osy
+    // `every_receipt_is_read_by_who_the_app_names_and_its_words_are_not`.
+    allow read when ReadsAllAgentWork || DecidesAgentProposals || ErasesAgentRecords;
+    // SECURITY-INVARIANT(agents-a-receipt-is-read-by-what-it-is-charged-to): a reader the app admits by
+    // `ReadsAgentWorkOf` reads a receipt only when the app's answer for THAT work's own `ChargedTo` says so, and its
+    // figures only (the deny below). Failure mode: one tenant reads another's agent work. Guarded by
+    // tests/tenancy.test.osy `a_receipt_is_read_by_whoever_reads_what_it_is_charged_to_and_nobody_else`.
+    allow read when IsAuthenticated where ReadsAgentWorkOf(ChargedTo);
+    // SECURITY-INVARIANT(agents-whoever-teaches-reads-the-work-with-what-it-said): whoever the app's `TeachesAgents`
+    // admits reads every piece of work WITH its words — its receipt here, its record, its proposals and its questions
+    // by the same policy on each — because judging whether an agent did the right thing, and correcting it, needs
+    // what it was given and what it said. It is the one policy besides supervising and auditing that opens the
+    // words; a policy that only counts (`ReadsAllAgentWork`) or decides (`DecidesAgentProposals`) does not. What was
+    // erased is erased for a teacher too: it is gone from the row, not hidden. Failure mode both ways — a teacher who
+    // cannot see what they correct, or the words open to whoever merely reads the costs. Guarded by
+    // tests/teaching.test.osy `whoever_teaches_reads_the_work_with_what_it_said_and_nobody_else_gains_by_it`.
+    allow read when TeachesAgents;
+    // Whoever a proposal of the work is put to by name reads its receipt — its figures, not its words (the deny
+    // below): deciding asks the work's own declaration and the work above it, which are read from here.
+    allow read when IsAuthenticated where AgentProposal.Any(p => p.Task.Id == Id && p.DecideBy == user);
+    deny read About, Outcome, Result, WaitingOn, StopWhy, Pinned when !SupervisesAgents && !AuditsAgents && !TeachesAgents && !ErasesAgentRecords
+      where Requester != user && StartedBy != user;
+    // What the work fixed is what it was given — read as the record's content is (TraceEvent.Payload): whoever the work
+    // is for or gave it, an auditor, a teacher; never whoever supervises or erases, who read the sentences only.
+    deny read Pinned when !AuditsAgents && !TeachesAgents where Requester != user && StartedBy != user;
+    // The kit's own functions run as whoever gives the agent work.
+    allow create when UsesAgents;
+    allow update when UsesAgents where Requester == user || StartedBy == user;
+    allow update when SupervisesAgents;
+    allow update, delete when ErasesAgentRecords;
+    // SECURITY-INVARIANT(agents-receipts-are-kit-written): a receipt — who asked, the account it ran as, what it cost,
+    // how it ended — is written only by the kit's own functions (each authorized; the internal ones commit alone, so
+    // failing the surrounding work does not take it off the record), and `StartedBy` is read from the session inside
+    // the kit. A grant or an `except via` widened here lets app code, a page or another package make one, turn its
+    // cost back or rewrite its ending. Guarded by tests/tasks.test.osy `a_receipt_is_written_only_by_the_kit`,
+    // `who_answers_for_an_agent_is_named_only_through_the_kit`,
+    // `a_receipt_and_its_record_stay_though_the_work_they_were_made_for_failed`.
+    deny create except via Open;
+    deny update SpentMicros, OutsideMicros, ModelCalls, ToolCalls, Turns, InputTokens, OutputTokens, CacheReadTokens except via Settle;
+    deny update Status except via Close, MarkWaiting, MarkWorking;
+    deny update EndedAt except via Close;
+    deny update ToolCount except via Close;
+    deny update WaitingOn except via Close, MarkWaiting, MarkWorking, Anonymise;
+    // What it said goes with its content; how it ended, what it was about and whose it was go when it is anonymised.
+    deny update Result except via Close, EraseContent;
+    deny update Outcome except via Close, Anonymise;
+    deny update StopAsked except via Stop, CallOff, CallOffWorkNobodyAwaits;
+    deny update StopWhy except via Stop, CallOff, CallOffWorkNobodyAwaits, Anonymise;
+    deny update Requester, StartedBy, About, AnonymisedAt except via Anonymise;
+    deny update ContentErasedAt except via EraseContent;
+    deny update Pinned except via EraseContent;
+    deny update ErasedWhy except via EraseContent, Anonymise;
+    deny delete except via Forget;
+  }
+
+  /// When anything was last written on the record of the whole a piece of work belongs to — a step of any piece of
+  /// it, at any depth.
+  internal DateTime LastStepOf() {
+    var root = this.Root ?? this;
+    var last = TraceEvent.Where(e => e.Root == root).OrderByDescending(e => e.Seq).FirstOrDefault();
+    return last == null ? root.StartedAt : last!.At;
+  }
+
+  // ── the tree, read back ─────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  /// The corrections made on a piece of work, oldest first — those whoever is reading may see.
+  public static List<AgentCorrection> CorrectionsOf(AgentTask task) {
+    return AgentCorrection.Where(c => c.Task == task).OrderBy(c => c.At).Take(200).ToList();
+  }
+
+  /// The top of the work `task` is part of, and every piece of work under it.
+  internal static List<AgentTask> TreeOf(AgentTask task) {
+    var root = task.Root ?? task;
+    List<AgentTask> tree = [root];
+    foreach (var under in AgentTask.Where(t => t.Root == root).ToList()) { tree.Add(under); }
+    return tree;
+  }
+
+  /// ⭐ ERASE WHAT A PIECE OF WORK SAID: the content of every line of its record (what the agent was shown, what each
+  /// tool was given and answered, what the model said), what was asked and answered when it asked for help, and the
+  /// result it handed back — for the whole of the work `task` is part of, once it has ended. Answers how many lines
+  /// lost their content.
+  ///
+  /// The receipt, every line's sentence, the models, the tools and the costs stay, and `AgentTask.VerifyTrace` still answers
+  /// intact: the chain holds each content's hash, not the content.
+  [Server, Authorize(ErasesAgentRecords)]
+  public static int EraseContent(AgentTask task, string why) {
+    if (why.Trim() == "") { throw new ValidationException("Say why it is erased: that much is kept."); }
+    var root = task.Root ?? task;
+    var tree = TreeOf(root);
+    AgentLoop.RequireEnded(tree);
+    if (root.ContentErasedAt != null) { return 0; }
+    var now = DateTime.UtcNow;
+    var gone = 0;
+    // Every line that had content — told by its hash, which whoever erases may read; the content itself they may
+    // not. An erased content is "", never null: null is what a reader who may not see it reads, and writing back
+    // what one read changes nothing.
+    foreach (var line in TraceEvent.Where(e => e.Root == root && e.PayloadHash != "").ToList()) {
+      line.Payload = "";
+      gone = gone + 1;
+    }
+    // What each model call was given keeps its kind and size; what each part was called goes — every part of the work,
+    // found by the work alone: whoever erases may not read the names.
+    foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Name = ""; }
+    foreach (var piece in tree) {
+      foreach (var help in AgentHelp.Where(h => h.Task == piece).ToList()) {
+        help.Question = "";
+        help.Context = "";
+        help.Answer = "";
+        if (help.ErasedAt == null) { help.ErasedAt = now; }
+      }
+      // What it proposed: the arguments, its reasons, what it had looked at, and what came of it.
+      foreach (var proposal in AgentProposal.Where(p => p.Task == piece).ToList()) {
+        proposal.ArgumentsJson = "{}";
+        proposal.ShownJson = "[]";
+        proposal.Why = "";
+        proposal.EvidenceJson = "[]";
+        proposal.Reason = "";
+        proposal.ResultJson = null;
+        proposal.Problem = "";
+      }
+      // What it handed outside: what the host was told and given, what it reported and what it handed back.
+      foreach (var outside in AgentDelegation.Where(d => d.Task == piece).ToList()) {
+        foreach (var report in AgentDelegationProgress.Where(r => r.Delegation == outside).ToList()) {
+          report.Step = ""; report.Now = ""; report.Why = ""; report.Next = ""; report.Worry = "";
+        }
+        outside.Instruction = "";
+        outside.InputsJson = "{}";
+        outside.ResultJson = null;
+        outside.ResultText = "";
+        outside.Reason = "";
+        outside.Step = ""; outside.Now = ""; outside.Why = ""; outside.Next = ""; outside.Worry = "";
+      }
+      if (piece.Result != null) { piece.Result = null; }
+      if (piece.Pinned != "") { piece.Pinned = ""; }
+      if (piece.ContentErasedAt == null) {
+        piece.ContentErasedAt = now;
+        piece.ErasedWhy = AgentLoop.ClippedWhy(why);
+      }
+    }
+    Raise(new AgentWorkErased { Task = root, Why = AgentLoop.ClippedWhy(why) });
+    return gone;
+  }
+
+  /// ⭐ TAKE THE PERSON OFF A PIECE OF WORK: who it was for and who gave it, what it was about, how it ended in words,
+  /// and every line's sentence — for the whole of the work `task` is part of. Each line then says `Erased.` and when.
+  ///
+  /// What stays is that the work happened: which agent and skill, when, each step's kind, model, tool and cost, how it
+  /// ended, and the chain — which `AgentTask.VerifyTrace` still answers intact, saying how many lines were erased. Nobody but
+  /// whoever supervises or audits the agents reads it afterwards.
+  [Server, Authorize(ErasesAgentRecords)]
+  public static void Anonymise(AgentTask task, string why) {
+    if (why.Trim() == "") { throw new ValidationException("Say why it is erased: that much is kept."); }
+    var root = task.Root ?? task;
+    var tree = TreeOf(root);
+    AgentLoop.RequireEnded(tree);
+    if (root.AnonymisedAt != null) { return; }
+    var now = DateTime.UtcNow;
+    foreach (var line in TraceEvent.Where(e => e.Root == root && e.ErasedAt == null).ToList()) {
+      line.Summary = AgentTask.ErasedSummary();
+      line.ErasedAt = now;
+    }
+    foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Name = ""; }
+    foreach (var piece in tree) {
+      foreach (var help in AgentHelp.Where(h => h.Task == piece).ToList()) {
+        help.Requester = null;
+        help.StartedBy = null;
+        help.AskedPerson = null;
+        help.AnsweredBy = null;
+        if (help.ErasedAt == null) { help.ErasedAt = now; }
+      }
+      foreach (var proposal in AgentProposal.Where(p => p.Task == piece).ToList()) {
+        proposal.DecideBy = null;
+        proposal.DecidedBy = null;
+      }
+      foreach (var forWhom in AgentWorkFor.Where(w => w.Task == piece.Id).ToList()) { forWhom.Delete(); }
+      piece.WaitingOn = "";
+      piece.Requester = null;
+      piece.StartedBy = null;
+      piece.About = "";
+      piece.Outcome = "";
+      piece.StopWhy = "";
+      piece.AnonymisedAt = now;
+      piece.ErasedWhy = AgentLoop.ClippedWhy(why);
+    }
+    Raise(new AgentWorkErased { Task = root, Anonymised = true, Why = AgentLoop.ClippedWhy(why) });
+  }
+
+  /// ⭐ DELETE A PIECE OF WORK WHOSE TIME IS UP: the receipt of `task`, of the work it is part of and of everything
+  /// under it, every line of the record and every request for help. Refused while any of it is still being worked on.
+  /// Answers how many receipts went. What the work cost stays counted against the budgets it fell under.
+  [Server, Authorize(ErasesAgentRecords)]
+  public static int Forget(AgentTask task) {
+    var root = task.Root ?? task;
+    var tree = TreeOf(root);
+    AgentLoop.RequireEnded(tree);
+    foreach (var part in AgentContextPart.Where(p => p.Root == root).ToList()) { part.Delete(); }
+    foreach (var line in TraceEvent.Where(e => e.Root == root).ToList()) { line.Delete(); }
+    foreach (var head in AgentTraceHead.Where(h => h.Root == root.Id).ToList()) { head.Delete(); }
+    // The pieces of work furthest down go first: each names the one that handed it on.
+    foreach (var piece in tree.OrderByDescending(t => t.Depth).ToList()) {
+      foreach (var help in AgentHelp.Where(h => h.Task == piece).ToList()) { help.Delete(); }
+      foreach (var wait in AgentWait.Where(w => w.Task == piece).ToList()) { wait.Delete(); }
+      foreach (var wait in AgentWorkWait.Where(w => w.Task == piece).ToList()) { wait.Delete(); }
+      foreach (var parking in AgentTaskParking.Where(p => p.Task == piece).ToList()) { parking.Delete(); }
+      foreach (var ran in AgentToolRun.Where(r => r.Task == piece).ToList()) { ran.Delete(); }
+      foreach (var forWhom in AgentWorkFor.Where(w => w.Task == piece.Id).ToList()) { forWhom.Delete(); }
+      foreach (var outside in AgentDelegation.Where(d => d.Task == piece).ToList()) {
+        foreach (var report in AgentDelegationProgress.Where(r => r.Delegation == outside).ToList()) { report.Delete(); }
+        foreach (var file in AgentDelegationFile.Where(f => f.Delegation == outside).ToList()) { file.Delete(); }
+        outside.Delete();
+      }
+      // That it was corrected, and what was learned from it, outlive the record. What each correction SAID was about
+      // this work, and goes with it; the correction lets go of the work.
+      foreach (var correction in AgentCorrection.Where(c => c.Task == piece).ToList()) {
+        if (correction.ErasedAt == null) {
+          correction.Wrong = AgentTask.ErasedSummary();
+          correction.Right = AgentTask.ErasedSummary();
+          correction.Because = AgentTask.ErasedSummary();
+          correction.CorrectedOutput = null;
+          correction.StepSaid = "";
+          correction.ErasedAt = DateTime.UtcNow;
+          correction.ErasedWhy = "The record of the work it corrects was deleted, and its words went with it.";
+        }
+        correction.Task = null;
+        correction.Proposal = null;
+      }
+      foreach (var learned in AgentInstruction.Where(i => i.LearnedIn == piece).ToList()) { learned.LearnedIn = null; }
+      foreach (var proposal in AgentProposal.Where(p => p.Task == piece).ToList()) {
+        foreach (var placed in AgentProposalPut.Where(x => x.Proposal == proposal.Id).ToList()) { placed.Delete(); }
+        proposal.Delete();
+      }
+      piece.Delete();
+    }
+    return tree.Count;
+  }
+
+  /// ⭐ WHAT A PIECE OF WORK RAN WITH: the instruction set it started under, each instruction it was sent, and — so a
+  /// past result can be explained — what the agent is told now that this work had not been told yet.
+  ///
+  ///     AgentTask.InstructionsOf(task).Words   // "It ran under instruction set 1, sent 1 instruction. Since then 1 has been
+  ///                                  //  made active that it had not been sent."
+  public static RanWith InstructionsOf(AgentTask task) {
+    var ran = new RanWith { Set = task.InstructionSet, Hash = task.InstructionsHash, SetNow = AgentInstructionSet.NumberOf(task.Agent) };
+    List<string> sent = [];
+    foreach (var id in task.InstructionsSent.Split("\n")) { if (id != "") { sent.Add(id); } }
+    foreach (var id in sent) {
+      var i = AgentInstruction.FirstOrDefault(x => x.Id == Guid.Parse(id));
+      if (i == null) { continue; }
+      ran.Sent.Add(i!);
+      if (i!.State != InstructionState.Active) { ran.RetiredSince.Add(i!); }
+    }
+    foreach (var i in AgentInstruction.Where(x => x.Agent == task.Agent && x.State == InstructionState.Active).OrderBy(x => x.ActiveSince).Take(1000).ToList()) {
+      if (i.Skill != "" && i.Skill != task.Skill) { continue; }
+      if (i.For != null && (task.Requester == null || i.For!.Id != task.Requester!.Id)) { continue; }
+      if (!sent.Contains(i.Id.ToString())) { ran.NotYet.Add(i); }
+    }
+    var bare = AgentLoop.BareName(task.Agent);
+    var words = ran.Set == 0 && sent.Count == 0 ? $"It ran before anybody had taught {bare} anything."
+              : sent.Count == 0 ? $"It ran under instruction set {ran.Set}, none of which was for this work."
+              : $"It ran under instruction set {ran.Set}, sent {sent.Count} instruction{(sent.Count == 1 ? "" : "s")}.";
+    if (ran.NotYet.Count > 0) {
+      words = words + $" Since then {ran.NotYet.Count} {(ran.NotYet.Count == 1 ? "has" : "have")} been made active that it had not been sent.";
+    }
+    if (ran.RetiredSince.Count > 0) {
+      words = words + $" {ran.RetiredSince.Count} of what it was sent {(ran.RetiredSince.Count == 1 ? "has" : "have")} been retired since.";
+    }
+    ran.Words = words;
+    return ran;
+  }
+
+  /// ⭐ HAND PART OF A PIECE OF WORK OUTSIDE — to a host the app's own transport reaches. The delegation is on the work's
+  /// receipt, runs on its key, is charged where it is charged and spends out of what it has left. For whoever began the
+  /// work, whoever supervises the agents, and the app's own code. Refused — before anything is written — when the work
+  /// has ended, the kind is not one of the app's, or a limit is out of range.
+  [Server, Authorize(UsesAgents)]
+  public static Delegated DelegateOutsideFor(Guid task, DelegationRequest request) {
+    var receipt = AgentTask.FirstOrDefault(t => t.Id == task);
+    if (receipt == null) { throw new ValidationException("There is no such piece of work, or it is not yours to read."); }
+    if (receipt!.Status != AgentTaskStatus.Working && receipt!.Status != AgentTaskStatus.Waiting) {
+      throw new AgentRefused($"This piece of work has ended: {receipt!.Status.Label.ToLower()}. Nothing more is handed out from it.");
+    }
+    var me = Security.CurrentUserId;
+    var began = receipt!.StartedBy == null ? null : receipt!.StartedBy!.Id;
+    if (me != began) {
+      var person = me == null ? null : Principal.FirstOrDefault(p => p.Id == me);
+      if (person == null || !Security.Authorize(person!, SupervisesAgents)) {
+        throw new AgentRefused("Work is handed out by whoever began it, or by whoever supervises the agents.");
+      }
+    }
+    return AgentDelegation.Open(task, "", request);
+  }
+
+  /// What a delegation's spend is charged to beside itself: its agent, its skill, its work and every piece of work above
+  /// it, and what that work is charged to — so it counts wherever a call of the work itself would.
+  internal static List<string> DelegationScopes(AgentTask task) {
+    List<string> scopes = ["agent:" + task.Agent];
+    if (task.Skill != "") { scopes.Add("skill:" + task.Skill); }
+    var piece = task;
+    while (piece != null) {
+      scopes.Add("task:" + piece!.Id.ToString());
+      piece = piece!.Parent;
+    }
+    foreach (var line in task.ChargedTo.Split("\n")) {
+      if (line.Trim() != "" && !scopes.Contains(line.Trim())) { scopes.Add(line.Trim()); }
+    }
+    return scopes;
+  }
+}

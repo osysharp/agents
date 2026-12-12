@@ -1,0 +1,32 @@
+namespace Osysharp.Agents;
+
+/// One tool of a skill, as a person choosing reads it.
+public class SkillToolInfo {
+  /// The action it is, by name, and its label and description.
+  public string Action = "";
+  public string Label = "";
+  public string Description = "";
+  /// What running it does, proved by the compiler: it only reads; it changes the app's data; it sends something to
+  /// somebody; it spends.
+  public bool ReadsOnly = false;
+  public bool Changes = false;
+  public bool Sends = false;
+  public bool Spends = false;
+  /// The JSON Schema of its arguments.
+  public string ParametersSchema = "";
+  /// What the agent's declaration says of it for this skill: it runs it alone, proposes it to a person first (or
+  /// every time), or never does.
+  public Leave Leave = Leave.Alone;
+  /// Whether a person may say "from now on, alone" for it (`AllowAlone`): the app's own declaration proposes it first,
+  /// the organization's floor does not, and standing rules are allowed. False for a tool the organization's floor
+  /// makes proposed first: nothing overrides the floor.
+  public bool MayStandAlone = false;
+  /// Whether it is the organization's floor that holds it to `Leave` (`AgentsSetup.*AtLeast`): no rule and no
+  /// declaration changes that.
+  public bool SetByOrganization = false;
+  /// The work queue its proposals are put to, when the skill sends them to one (`DecidedBy`). "": to the person the
+  /// work is for, or to one person the skill names.
+  public string DecidedByQueue = "";
+  /// The skill sends its proposals to one person it names, rather than to the person the work is for.
+  public bool DecidedByOnePerson = false;
+}

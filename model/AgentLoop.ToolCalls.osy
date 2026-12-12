@@ -15,7 +15,7 @@ public static partial class AgentLoop {
       Model = needs.Model, Kind = needs.Kind, Step = LlmStep.Act, Latency = needs.Latency, MinQuality = needs.MinQuality,
       Scopes = run.Scopes, Limits = run.Limits, Key = run.Key == "" ? null : run.Key,
       // What the call was for, in words a person reads on the meter: "grade crate", not `GradeCrate`.
-      Purpose = run.Skill == "" ? "ask" : Words(BareName(run.Skill)).ToLower(),
+      Purpose = run.Skill == "" ? "ask" : Skills.Words(BareName(run.Skill)).ToLower(),
       // The run the work belongs to is among its scopes already (`AgentConversation.Opened`); the run this call happens to be made in is
       // not what it is charged to.
       ChargedToItsRun = false,
@@ -31,8 +31,8 @@ public static partial class AgentLoop {
     // The provider ran its own web tools inside the call: each use it reports counts against the work's most, and
     // against a per-tool limit that names it — so the next call offers them no more uses than are left (`RequestOf`).
     run.Counted = run.Counted + response.WebSearches + response.WebFetches;
-    AgentWait.CountOnCap(run, WebToolCountedAs(LlmServerToolKind.WebSearch), response.WebSearches);
-    AgentWait.CountOnCap(run, WebToolCountedAs(LlmServerToolKind.WebFetch), response.WebFetches);
+    AgentWait.CountOnCap(run, ToolCallLimit.WebToolCountedAs(LlmServerToolKind.WebSearch), response.WebSearches);
+    AgentWait.CountOnCap(run, ToolCallLimit.WebToolCountedAs(LlmServerToolKind.WebFetch), response.WebFetches);
     var asks = 0;
     foreach (var block in response.Content) { if (block.Kind == LlmBlockKind.ToolUse) { asks = asks + 1; } }
     var did = asks == 0 ? "answered" : asks == 1 ? "asked for a tool" : $"asked for {asks} tools";
@@ -109,15 +109,15 @@ public static partial class AgentLoop {
       return back;
     }
 
-    if (name == SuggestTool && run.Suggests) { return SuggestedInstruction(run, input, back); }
+    if (name == AgentLoop.SuggestTool && run.Suggests) { return AgentLoop.SuggestedInstruction(run, input, back); }
 
     // The tools for work handed outside look after work already out: they stay outside the work's count of tool calls
     // (`RefusalOf`, `CallsCounted` — none of them joins `run.Calls`), held instead by their own cap — a delegation is
-    // started again at most twice (`RestartAs`). Guarded by tests/outside.test.osy
+    // started again at most twice (`AgentDelegation.RestartAs`). Guarded by tests/outside.test.osy
     // `a_restart_of_outside_work_stays_outside_the_count`.
-    if (IsOutsideTool(run, name)) { return RunOutsideTool(run, asked, back); }
+    if (AgentLoop.IsOutsideTool(run, name)) { return AgentLoop.RunOutsideTool(run, asked, back); }
 
-    if (name == AskPersonTool && run.PeopleMayChoose) {
+    if (name == AgentLoop.AskPersonTool && run.PeopleMayChoose) {
       PersonAsk ask;
       try { ask = JsonSerializer.Deserialize<PersonAsk>(input); }
       catch (Exception e) {
@@ -125,7 +125,7 @@ public static partial class AgentLoop {
         back.ResultJson = JsonSerializer.Serialize("Ask with a `Question` and the `Context` the person needs.");
         return back;
       }
-      var whom = PersonToAsk(run);
+      var whom = WorkAbove.PersonToAsk(run);
       if (ask.Question.Trim() == "" || whom == null || run.PeopleAsked >= run.PeopleMost) {
         back.IsError = true;
         back.ResultJson = JsonSerializer.Serialize(ask.Question.Trim() == "" ? "Ask a question."
@@ -134,7 +134,7 @@ public static partial class AgentLoop {
         return back;
       }
       run.PeopleAsked = run.PeopleAsked + 1;
-      var question = AskAgentQuestion(new HelpRecord {
+      var question = AgentHelp.AskQuestion(new HelpRecord {
         Agent = run.Agent, Task = run.Task, Requester = run.Person, Why = HelpReason.Chosen,
         Question = ask.Question.Trim(), Context = ask.Context, Options = ask.Options, AskedThrough = WorkAbove.ThroughWhom(run),
       }, whom!.Value);
@@ -176,7 +176,7 @@ public static partial class AgentLoop {
     }
 
     // The gate: what the agent's declaration says of this tool, for this work, now.
-    var definition = Definition(run.Agent);
+    var definition = AgentLoop.Definition(run.Agent);
     var info = Actions.Find(tool!.Action);
     if (info == null) {
       Missed(run, $"`{name}` is no longer an action of this app.");
@@ -215,7 +215,7 @@ public static partial class AgentLoop {
       }
       var toQueue = route == null ? "" : route!.Queue.Trim();
       var routed = route != null && (toQueue != "" || route!.Person != null);
-      var decider = toQueue != "" ? null : routed ? route!.Person : PersonToAsk(run);
+      var decider = toQueue != "" ? null : routed ? route!.Person : WorkAbove.PersonToAsk(run);
       if (decider == null && toQueue == "") {
         Missed(run, $"{BareName(tool!.Action)} is proposed to a person first, and there is nobody to propose it to.");
         back.IsError = true;
@@ -223,11 +223,11 @@ public static partial class AgentLoop {
         return back;
       }
       var why = LastWords(run);
-      var proposal = ProposeAgentAction(new ProposalDraft {
+      var proposal = AgentProposal.Propose(new ProposalDraft {
         Task = run.Task, Agent = run.Agent, Skill = run.Skill, SkillVersion = run.Skill == "" ? "" : skill.Version,
         Action = tool!.Action, Label = info!.Label, Does = tool!.Does,
         Changes = info!.Effects.Creates.Count + info!.Effects.Modifies.Count + info!.Effects.Deletes.Count > 0,
-        Sends = info!.Effects.Sends, Spends = info!.Effects.Spends, ArgumentsJson = input, ShownJson = JsonSerializer.Serialize(ShownCallOf(run.Agent, run.Skill, tool!.Action, input).Lines), Why = why,
+        Sends = info!.Effects.Sends, Spends = info!.Effects.Spends, ArgumentsJson = input, ShownJson = JsonSerializer.Serialize(ShownCall.Of(run.Agent, run.Skill, tool!.Action, input).Lines), Why = why,
         EvidenceJson = EvidenceOf(run), SubjectVersion = skill.VersionOf(tool!.Action, input), InstructionSet = run.InstructionSet, InstructionSetHash = run.InstructionSetHash, DecideBy = decider, ToolUseId = asked.ToolUseId ?? "",
         Routed = routed, DecideQueue = toQueue,
         AskedThrough = WorkAbove.ThroughWhom(run),
@@ -268,7 +268,7 @@ public static partial class AgentLoop {
     var said = ok ? (result.Value == "" ? JsonSerializer.Serialize("Done.") : result.Value) : JsonSerializer.Serialize(result.Outcome.Name + ": " + result.Problem);
     // A tool that hands work outside answers that it is pending — the delegation is opened here, on this work.
     if (ok) {
-      var outside = HandedOutside(run, info!, asked.ToolUseId ?? "", result.Value);
+      var outside = AgentLoop.HandedOutside(run, info!, asked.ToolUseId ?? "", result.Value);
       if (outside != null) {
         said = outside!.Said;
         if (outside!.Failed) { ok = false; result.Problem = PlainText(said); }
@@ -309,9 +309,9 @@ public static partial class AgentLoop {
     var problem = run.StuckAsk;
     run.StuckAsk = "";
     if (problem == "" || run.Status != AgentTaskStatus.Working) { return false; }
-    var whom = PersonToAsk(run);
+    var whom = WorkAbove.PersonToAsk(run);
     if (whom == null) { End(run, AgentTaskStatus.Failed, "It could not finish: " + problem); return true; }
-    var question = AskAgentQuestion(new HelpRecord {
+    var question = AgentHelp.AskQuestion(new HelpRecord {
       Agent = run.Agent, Task = run.Task, Requester = run.Person, Why = HelpReason.Stuck,
       Question = "I am stuck on this piece of work: what I tried was refused. What should I do?",
       Context = "What I was asked to do:\n" + JobOf(run) + "\n\nWhat went wrong last:\n" + problem, AskedThrough = WorkAbove.ThroughWhom(run),
@@ -326,7 +326,7 @@ public static partial class AgentLoop {
   [Server, Authorize(UsesAgents), CommitsAlone]
   internal static string PrincipalNameOf(Guid id) {
     var p = Principal.FirstOrDefault(x => x.Id == id);
-    return p == null ? "a person" : NameOfPrincipal(p!);
+    return p == null ? "a person" : Agents.NameOf(p!);
   }
 
   /// What the model said as it asked for its tools this turn — why it wants what it proposes.
@@ -366,7 +366,7 @@ public static partial class AgentLoop {
     foreach (var t in run.Tools) {
       if (t.Name == name && t.Action != "") {
         var info = Actions.Find(t.Action);
-        return info == null || info!.Label == "" ? Words(BareName(t.Action)) : info!.Label;
+        return info == null || info!.Label == "" ? Skills.Words(BareName(t.Action)) : info!.Label;
       }
     }
     return "";

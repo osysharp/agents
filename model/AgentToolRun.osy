@@ -1,0 +1,71 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHAT ONE TOOL CALL ANSWERED — kept, in a workflow's run, in the same commit as what the tool did (`RunOnce`),
+/// by the model's id for the call. Work that goes on after its run died is answered from here for a call already made,
+/// and the tool does not run twice. Gone when the work ends.
+[Unique(Task, ToolUseId)]
+public entity AgentToolRun {
+  [Required, Immutable, Index] AgentTask Task;
+  [Required, Immutable, MaxLength(200)] string ToolUseId;
+  /// The action it was, by its full name.
+  [Immutable, MaxLength(300)] string Action = "";
+  [Immutable] ActionOutcome Outcome;
+  /// What it answered — its sentence and its value as JSON — or why it did not run.
+  [Immutable, Classification(Personal.Content)] string Said = "";
+  [Immutable, Classification(Personal.Content)] string Value = "";
+  [Immutable, MaxLength(2000), Classification(Personal.Content)] string Problem = "";
+  [Immutable] DateTime At = DateTime.UtcNow;
+
+  security {
+    allow read, create, delete when UsesAgents where Task.Requester == user || Task.StartedBy == user;
+    allow read, create, delete when SupervisesAgents;
+    allow delete when ErasesAgentRecords;
+    deny create except via RunOnce;
+    deny update;
+    deny delete except via AgentTask.Close, AgentTask.Forget;
+  }
+
+  internal static ActionResult RunAction(Guid taskId, string action, string argumentsJson) {
+    var values = Actions.ValuesFromJson(action, argumentsJson);
+    var cause = "agent-task:" + taskId.ToString();
+    var task = AgentTask.Single(t => t.Id == taskId);
+    // The account it runs as, by its key off the receipt — never read again as the caller, who need not see it.
+    var actor = task.Actor;
+    // For whom, as the platform recorded it when the work was opened — read again here, never what the work remembers.
+    // None recorded (work opened before it was): the agent alone.
+    var forWhom = AgentWorkFor.FirstOrDefault(w => w.Task == taskId);
+    // SECURITY-INVARIANT(agents-tools-run-as-the-agent-for-whoever-asked): a tool runs as the agent's declared account
+    // and, when the work is for a person, on behalf of them — the platform's record, never one the caller names — so it
+    // reads what both may read and changes what both may change; `AgentLoop.RunTool` runs only a tool the skill lists, whatever
+    // the model calls it. Guarded by tests/tasks.test.osy
+    // `a_tool_reads_only_what_the_agent_and_whoever_asked_may_both_read`,
+    // `a_tool_changes_only_what_the_agent_and_whoever_asked_may_both_change`,
+    // `a_tool_the_skill_does_not_list_never_runs_whatever_the_model_calls_it`.
+    if (forWhom == null || forWhom!.ActsFor == null) {
+      runas (Actor.From(actor), scope: task) { return Actions.Run(action, values, cause: cause); }
+    }
+    runas (Actor.From(actor), onBehalfOf: forWhom!.ActsFor, scope: task) { return Actions.Run(action, values, cause: cause); }
+  }
+
+  /// ⭐ ONE TOOL CALL, ONCE — in a workflow's run, where a run that dies is run again. The tool runs in a commit of its
+  /// own, and what it answered is kept in that same commit, by the model's id for the call: asked again for the same
+  /// call — the run went on from a checkpoint made before the call was answered — it is answered from what was kept,
+  /// and nothing runs again.
+  [Server, Authorize(UsesAgents), CommitsAlone]
+  internal static ToolRan RunOnce(Guid task, string toolUseId, string action, string argumentsJson) {
+    var t = AgentTask.Single(x => x.Id == task);
+    if (toolUseId != "") {
+      var ran = AgentToolRun.FirstOrDefault(r => r.Task == t && r.ToolUseId == toolUseId);
+      if (ran != null) {
+        return new ToolRan { Again = true,
+          Result = new ActionResult { Outcome = ran!.Outcome, Said = ran!.Said, Value = ran!.Value, Problem = ran!.Problem, RanAs = "" } };
+      }
+    }
+    var result = RunAction(task, action, argumentsJson);
+    if (toolUseId != "") {
+      new AgentToolRun { Task = t, ToolUseId = AgentLoop.Clipped(toolUseId, 200), Action = AgentLoop.Clipped(action, 300), Outcome = result.Outcome,
+                         Said = result.Said ?? "", Value = result.Value ?? "", Problem = AgentLoop.Clipped(result.Problem ?? "", 2000) };
+    }
+    return new ToolRan { Result = result };
+  }
+}

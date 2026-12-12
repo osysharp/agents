@@ -43,7 +43,7 @@ partial class WorkAbove {
     var to = Specialist.HandedTo(definition, run.Agent, handsTo);
     if (to == null) { NotHandedOn(run, asked, $"`{name}` is not work {bare} may hand on."); return null; }
     var agent = to!.Agent == "" ? run.Agent : to!.Agent;
-    var skill = SkillNameOf(to!.Skill);
+    var skill = SkillBase.NameOf(to!.Skill);
 
     var deep = DepthProblem(run, definition);
     if (deep != "") { NotHandedOn(run, asked, deep); return null; }
@@ -89,18 +89,18 @@ partial class WorkAbove {
     foreach (var higher in run.Above) { above.Add(higher); }
     var over = new WorkAbove {
       Task = run.Task, Root = run.Root, Depth = run.Depth, Person = run.Person, ChargedTo = mine.ChargedTo, RoomMicros = room,
-      BudgetMicros = to!.Budget == null ? null : Micros(to!.Budget!), Scopes = run.Scopes, Limits = run.Limits, Above = above,
+      BudgetMicros = to!.Budget == null ? null : Agents.Micros(to!.Budget!), Scopes = run.Scopes, Limits = run.Limits, Above = above,
       Key = run.Key, Pins = run.Pins, Calls = CallsToLend(run, sharing),
     };
     if (over.Calls.Calls == 0) { NotHandedOn(run, asked, $"This work has made the {run.MostToolCalls} tool calls it may: nothing is left to hand on. Answer with what you have."); return null; }
     var who = new AgentRef { Name = agent, Actor = account! };
-    var about = mine.About != "" ? mine.About : Words(AgentLoop.BareName(skill));
+    var about = mine.About != "" ? mine.About : Skills.Words(AgentLoop.BareName(skill));
     var theirs = ListedAgent(agent);
     if (theirs == null) { NotHandedOn(run, asked, $"{AgentLoop.BareName(agent)} is not one of this app's agents."); return null; }
     // What the piece may spend, as it will be opened: said in the record before the piece's own first line.
-    var most = over.LimitFor(Micros(to!.Skill.Budget ?? theirs!.Limits.PerTask ?? App.Setting<AgentsSetup>().TaskBudget));
+    var most = over.LimitFor(Agents.Micros(to!.Skill.Budget ?? theirs!.Limits.PerTask ?? App.Setting<AgentsSetup>().TaskBudget));
     AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.HandedOn, Tool = handsTo, PayloadJson = input,
-      Summary = $"It handed {Words(AgentLoop.BareName(skill)).ToLower()} to {AgentLoop.BareName(agent)}, with at most ${Dollars(most)} to spend." });
+      Summary = $"It handed {Skills.Words(AgentLoop.BareName(skill)).ToLower()} to {AgentLoop.BareName(agent)}, with at most ${Dollars(most)} to spend." });
     AgentRun child;
     try {
       child = AgentLoop.StartWork(who, to!.Skill, "", about, null, 1, over, brief);
@@ -131,7 +131,7 @@ partial class WorkAbove {
   /// all of them are driven side by side — their models asked at once, turn by turn; those that end are answered to
   /// the model. False: one or more is waiting — on a person, or on work of its own — and this work waits for it.
   internal static bool HandWorkOn(AgentRun run) {
-    var definition = Definition(run.Agent);
+    var definition = AgentLoop.Definition(run.Agent);
     List<LlmContentBlock> batch = [];
     foreach (var b in run.Pending) {
       if (!IsHandOn(run, b)) { break; }
@@ -149,7 +149,7 @@ partial class WorkAbove {
     AgentLoop.DriveTogether(going);
     foreach (var child in going) {
       var agent = child.Who.Name;
-      var skill = SkillNameOf(child.Skill);
+      var skill = SkillBase.NameOf(child.Skill);
       // A piece that stopped on a person may have been called off since: its receipt says where it stands now.
       var status = child.Run.Status == AgentTaskStatus.Waiting ? AgentTask.ReceiptStatus(child.Run.Task) : child.Run.Status;
       if (status == AgentTaskStatus.Working || status == AgentTaskStatus.Waiting) {

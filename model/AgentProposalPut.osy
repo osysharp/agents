@@ -1,0 +1,41 @@
+namespace Osysharp.Agents;
+
+/// Where a proposal was put for a person to answer — a request in an inbox — as the code that put it there said, once.
+/// An answer relayed to the proposal must belong to that row (`AgentProposal.RelayDecision`).
+[Unique(Proposal)]
+public entity AgentProposalPut {
+  /// The proposal, by its id.
+  [Required, Immutable, Index] Guid Proposal;
+  /// The row its answer is given in: its type (`Records.TypeId`) and its id.
+  [Required, Immutable] Guid InType;
+  [Required, Immutable] Guid In;
+
+  security {
+    allow read when IsAuthenticated || IsAnonymous;
+    allow create when IsAuthenticated || IsAnonymous;
+    // SECURITY-INVARIANT(agents-a-relayed-answer-is-the-proposals-own): where a proposal's answer is awaited is said
+    // once, by the app, when the proposal is put there (`AwaitAnswerIn`), and is never changed; only the work's
+    // erasure takes it away. Failure mode: app code points a waiting proposal at a request somebody else answered, and
+    // their yes decides it. Guarded by tests/autonomy.test.osy `an_answer_given_elsewhere_decides_nothing`.
+    deny create except via AwaitAnswerIn;
+    deny update;
+    allow delete when ErasesAgentRecords;
+    deny delete except via AgentTask.Forget;
+  }
+
+  /// ⭐ SAY WHERE A PROPOSAL'S ANSWER IS GIVEN — the row a person answers it in (a request in their inbox), once, as it is
+  /// put there. A decision relayed to it (`AgentProposal.RelayDecision`) is then taken only from an answer that belongs to that
+  /// row: one whose `[RollsUpTo]` names it.
+  ///
+  ///     var request = HumanRequest.Put(new NewRequest { … About = Subject.Of("AgentProposal", p.Id, p.Label) … });
+  ///     AgentProposalPut.AwaitAnswerIn(p, request);
+  ///
+  /// ⚑ FOR CODE THAT RUNS AS THE APP ONLY, as `AgentProposal.RelayDecision` is.
+  [Server, Authorize(IsTheApp)]
+  public static void AwaitAnswerIn(AgentProposal proposal, Entity row) {
+    if (AgentProposalPut.Any(x => x.Proposal == proposal.Id)) {
+      throw new AgentRefused("This proposal was put somewhere already: its answer is given there.");
+    }
+    new AgentProposalPut { Proposal = proposal.Id, InType = Records.TypeId(row), In = row.Id };
+  }
+}

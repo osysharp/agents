@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHO READS THE RECEIPT OF EVERY PIECE OF WORK, whoever it was for: which agent and skill, for whom, where it
+/// stands, when, and what it cost. Whoever supervises or audits, until the app says otherwise.
+///
+/// ⚑ A RECEIPT'S FIGURES, NOT ITS WORDS. Somebody this admits who neither supervises nor audits reads what work was
+///   done and what it cost — and not what it was about, what it handed back, how it ended in words or what it waits
+///   for; those stay with whoever the work was for, whoever gave it, and the supervisors and auditors. So finance can
+///   be given the costs (`policy ReadsAllAgentWork => SupervisesAgents || AuditsAgents || IsFinance;`) without
+///   reading a word of the work. (Whoever teaches reads the work with its words, by `TeachesAgents` itself.)
+virtual policy ReadsAllAgentWork => SupervisesAgents || AuditsAgents;

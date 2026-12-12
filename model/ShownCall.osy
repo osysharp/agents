@@ -6,22 +6,6 @@ namespace Osysharp.Agents;
 
 using Osysharp.Ui;
 
-/// One argument of a proposed call, as a person reads it: its name, its value exactly as the tool would be run with it
-/// — whole — and what the skill calls that value (`SkillBase.Names`), "" when it says nothing more than the value.
-public class ProposalLine {
-  public string Name = "";
-  /// The argument's name as words: "paymentDays" → "Payment days".
-  public string Label = "";
-  public string Value = "";
-  public string Named = "";
-  /// The call leaves this parameter out (or gives it as null).
-  public bool LeftOut = false;
-  /// Left out, and the action cannot run without it (`ActionParameter.Optional` is false): the call will fail.
-  public bool Required = false;
-  /// What a left-out value reads as, wherever it is shown: the action's default runs, or the call fails.
-  public string LeftOutSaid => Required ? "Left out: the call will fail without it." : "Left out: the action's own default is used.";
-}
-
 /// A call as whoever decides it reads it.
 public class ShownCall {
   /// The action, by its full name, and by the label its own `[Action]` publishes.
@@ -32,277 +16,280 @@ public class ShownCall {
   /// Whether the call can be shown whole. When it cannot, `WhyNot` says why in a sentence, and no yes covers it.
   public bool Whole = true;
   public string WhyNot = "";
-}
 
-/// The most characters a call's arguments may come to and still be shown, and so approved.
-public const int ShownCallLimit = 20000;
-
-/// ⭐ A PROPOSAL AS WHOEVER DECIDES IT READS IT — what a yes is a yes to, read from the arguments the tool would run
-/// with, never from what was written down beside them.
-public ShownCall ShownProposal(AgentProposal proposal) {
-  return ShownCallOf(proposal.Agent, proposal.Skill, proposal.Action, proposal.ArgumentsJson);
-}
-
-/// The same for any call an agent made: `agent` and `skill` by their full names, `action` the tool's full name and
-/// `argumentsJson` the one JSON object it is run with. An agent or skill the app no longer has names nothing: the
-/// values are shown, with nothing beside them.
-public ShownCall ShownCallOf(string agent, string skill, string action, string argumentsJson) {
-  var info = Actions.Find(action);
-  var call = new ShownCall { Action = action, Label = info == null || info!.Label == "" ? Words(AgentLoop.BareName(action)) : info!.Label };
-  if (argumentsJson.Length > ShownCallLimit) {
-    return Unshown(call, $"its arguments come to {argumentsJson.Length} characters, more than the {ShownCallLimit} that can be shown");
-  }
-  Dictionary<string, Json> values;
-  try { values = JsonSerializer.Deserialize<Dictionary<string, Json>>(argumentsJson); }
-  catch (Exception e) { return Unshown(call, "its arguments are not a set of named values"); }
-  // A name given twice is read once, and two names that differ only in capitals are two values a reader takes for
-  // one; which of them runs is not what a reader can tell. Asked of every object in the call, however deep.
-  var clash = NamesThatClash(argumentsJson);
-  if (clash != "") { return Unshown(call, clash); }
-  var named = NamingSkill(agent, skill);
-  List<string> given = [];
-  foreach (var key in values.Keys) {
-    // A name a reader cannot read is not repeated back.
-    if (HidesHowItReads(key)) { return Unshown(call, "one of its values is named with characters that cannot be read on screen"); }
-    given.Add(key.ToLower());
-    var raw = values[key] == null ? "null" : values[key].ToString();
-    if (raw == "null" || raw == "") {
-      call.Lines.Add(new ProposalLine { Name = key, Label = ArgumentWords(key), LeftOut = true, Required = IsRequired(info, key) });
-      continue;
-    }
-    var value = ValueAsText(values[key]);
-    // SECURITY-INVARIANT(agents-a-yes-is-to-what-was-shown-whole): every value is shown whole, as it runs — never cut,
-    // never replaced by what the skill calls it — and a value holding a character a reader cannot see as it is (a
-    // right-to-left override, an invisible mark, a tag character) cannot be shown, so it is not approved. Failure mode: a person approves the first
-    // 300 characters of a reply, or a name the skill chose, and something else runs. Guarded by
-    // kits/agents-human-requests/tests/approval.test.osy `a_long_value_is_shown_whole_before_the_yes`,
-    // `what_a_skill_names_a_value_never_replaces_the_value`, `a_call_that_cannot_be_shown_cannot_be_approved`.
-    if (HidesHowItReads(value)) {
-      return Unshown(call, $"the value of {key} holds characters that cannot be read on screen");
-    }
-    if (BlankThatHides(value)) {
-      return Unshown(call, $"the value of {key} begins or ends with blank space, or holds a long run of it, which cannot be seen on screen");
-    }
-    var said = "";
-    if (named != null) {
-      try { said = named!.Names(action, key, value); } catch (Exception e) { said = ""; }
-    }
-    // What the skill calls a value is drawn beside it, so it is held to the same rule: words a reader cannot see as
-    // they are, or that break a line, are dropped and the value stands alone.
-    if (said == value || HidesHowItReads(said) || BlankThatHides(said) || BreaksALine(said)) { said = ""; }
-    call.Lines.Add(new ProposalLine { Name = key, Label = ArgumentWords(key), Value = value, Named = said });
-  }
-  // A parameter the call leaves out is shown, so the yes covers it too: an optional one runs as the action's own
-  // default, a required one makes the call fail.
-  if (info != null) {
-    foreach (var parameter in info!.Parameters) {
-      if (!given.Contains(parameter.Name.ToLower())) {
-        call.Lines.Add(new ProposalLine { Name = parameter.Name, Label = parameter.Label == "" ? ArgumentWords(parameter.Name) : parameter.Label,
-                                          LeftOut = true, Required = !parameter.Optional });
+  /// A JSON object's members as a person reads them — "crate: C-104 · flag: short" — for a list or a line of a record.
+  public static string ArgumentsInWords(string argumentsJson) {
+    List<string> parts = [];
+    try {
+      var values = JsonSerializer.Deserialize<Dictionary<string, Json>>(argumentsJson);
+      foreach (var key in values.Keys) {
+        var text = values[key].ToString();
+        if (text.StartsWith("\"") && text.EndsWith("\"") && text.Length >= 2) { text = text.Substring(1, text.Length - 2); }
+        parts.Add(key + ": " + AgentLoop.Clipped(text, 120));
       }
+    } catch (Exception e) { return AgentLoop.Clipped(argumentsJson, 300); }
+    return string.Join(" · ", parts);
+  }
+
+  /// ⭐ THE ARGUMENTS OF A CALL AN AGENT MADE, AS A PERSON READS THEM — each with its name, its value whole, and what
+  /// the skill that made the call names it (`SkillBase.Names`: a supplier's name beside its id). For any call on a record:
+  /// `ShownCall.ArgumentsAsRead(line's task's Agent, its Skill, line.Tool, line.Payload)`. A call that cannot be shown
+  /// whole (`ShownCall.Of`) gives no lines.
+  public static List<ProposalLine> ArgumentsAsRead(string agent, string skill, string action, string argumentsJson) {
+    return Of(agent, skill, action, argumentsJson).Lines;
+  }
+
+  /// The most characters a call's arguments may come to and still be shown, and so approved.
+  public const int MostCharacters = 20000;
+
+  /// The same for any call an agent made: `agent` and `skill` by their full names, `action` the tool's full name and
+  /// `argumentsJson` the one JSON object it is run with. An agent or skill the app no longer has names nothing: the
+  /// values are shown, with nothing beside them.
+  public static ShownCall Of(string agent, string skill, string action, string argumentsJson) {
+    var info = Actions.Find(action);
+    var call = new ShownCall { Action = action, Label = info == null || info!.Label == "" ? Skills.Words(AgentLoop.BareName(action)) : info!.Label };
+    if (argumentsJson.Length > MostCharacters) {
+      return Unshown(call, $"its arguments come to {argumentsJson.Length} characters, more than the {MostCharacters} that can be shown");
     }
-  }
-  return call;
-}
-
-/// Whether the action cannot run without the parameter named `key`: one it declares, and not `Optional`. An action
-/// the app no longer has, or a name it does not declare, is not said to be required.
-bool IsRequired(ActionInfo? info, string key) {
-  if (info == null) { return false; }
-  foreach (var parameter in info!.Parameters) {
-    if (parameter.Name.ToLower() == key.ToLower()) { return !parameter.Optional; }
-  }
-  return false;
-}
-
-/// Whether blank space in a text hides where it begins or ends, or pushes the rest of it out of sight: blank space at
-/// either end (a space, a tab, a line break, a no-break space), more than one blank line in a row, or a run of more
-/// than 16 spaces or tabs within a line. A line break is a newline, a line separator (U+2028) or a paragraph
-/// separator (U+2029): each draws as one. One ordinary closing newline ("\n" or "\r\n"), how a text's last line ends,
-/// hides nothing; a text that is nothing but one does.
-bool BlankThatHides(string text) {
-  if (text.Length == 0) { return false; }
-  var body = text.EndsWith("\r\n") ? text.Substring(0, text.Length - 2) : text.EndsWith("\n") ? text.Substring(0, text.Length - 1) : text;
-  if (body.Length == 0) { return true; }
-  if (char.IsWhiteSpace(body[0]) || char.IsWhiteSpace(body[body.Length - 1])) { return true; }
-  var breaks = 0;
-  var run = 0;
-  foreach (var c in body) {
-    if (IsLineBreak(c)) { breaks = breaks + 1; run = 0; if (breaks > 2) { return true; } }
-    else if (c == '\r') { }
-    else if (char.IsWhiteSpace(c)) { run = run + 1; if (run > 16) { return true; } }
-    else { breaks = 0; run = 0; }
-  }
-  return false;
-}
-
-/// A character that draws as a line break: a newline, a line separator or a paragraph separator. A carriage return
-/// is read with the newline it comes before.
-bool IsLineBreak(char c) {
-  return c == '\n' || c == '\u2028' || c == '\u2029';
-}
-
-/// Whether a text breaks a line anywhere: a line break, or a carriage return.
-bool BreaksALine(string text) {
-  foreach (var c in text) { if (IsLineBreak(c) || c == '\r') { return true; } }
-  return false;
-}
-
-/// Why the names in a JSON document clash, or "": a name given twice in one object, or two names in one object that
-/// differ only in capital letters, at any depth. Names are compared as they read, escapes undone.
-string NamesThatClash(string json) {
-  List<List<string>> names = [];
-  List<bool> objects = [];
-  var i = 0;
-  while (i < json.Length) {
-    var c = json[i];
-    if (c == '"') {
-      var start = i;
-      i = i + 1;
-      while (i < json.Length && json[i] != '"') {
-        if (json[i] == '\\') { i = i + 1; }
-        i = i + 1;
+    Dictionary<string, Json> values;
+    try { values = JsonSerializer.Deserialize<Dictionary<string, Json>>(argumentsJson); }
+    catch (Exception e) { return Unshown(call, "its arguments are not a set of named values"); }
+    // A name given twice is read once, and two names that differ only in capitals are two values a reader takes for
+    // one; which of them runs is not what a reader can tell. Asked of every object in the call, however deep.
+    var clash = NamesThatClash(argumentsJson);
+    if (clash != "") { return Unshown(call, clash); }
+    var named = SkillBase.NamingSkill(agent, skill);
+    List<string> given = [];
+    foreach (var key in values.Keys) {
+      // A name a reader cannot read is not repeated back.
+      if (HidesHowItReads(key)) { return Unshown(call, "one of its values is named with characters that cannot be read on screen"); }
+      given.Add(key.ToLower());
+      var raw = values[key] == null ? "null" : values[key].ToString();
+      if (raw == "null" || raw == "") {
+        call.Lines.Add(new ProposalLine { Name = key, Label = ArgumentWords(key), LeftOut = true, Required = IsRequired(info, key) });
+        continue;
       }
-      var literal = json.Substring(start, Math.Min(i, json.Length - 1) - start + 1);
-      i = i + 1;
-      var next = i;
-      while (next < json.Length && (json[next] == ' ' || json[next] == '\n' || json[next] == '\r' || json[next] == '\t')) { next = next + 1; }
-      if (next < json.Length && json[next] == ':' && objects.Count > 0 && objects[objects.Count - 1]) {
-        var name = "";
-        try { name = JsonSerializer.Deserialize<string>(literal); } catch (Exception e) { return "its arguments are not a set of named values"; }
-        var here = names[names.Count - 1];
-        foreach (var other in here) {
-          if (other == name) { return "one of its values is named twice"; }
-          if (other.ToLower() == name.ToLower()) { return "two of its values have names that differ only in capital letters"; }
+      var value = ValueAsText(values[key]);
+      // SECURITY-INVARIANT(agents-a-yes-is-to-what-was-shown-whole): every value is shown whole, as it runs — never cut,
+      // never replaced by what the skill calls it — and a value holding a character a reader cannot see as it is (a
+      // right-to-left override, an invisible mark, a tag character) cannot be shown, so it is not approved. Failure mode: a person approves the first
+      // 300 characters of a reply, or a name the skill chose, and something else runs. Guarded by
+      // the agents-human-requests kit's approval test `a_long_value_is_shown_whole_before_the_yes`,
+      // `what_a_skill_names_a_value_never_replaces_the_value`, `a_call_that_cannot_be_shown_cannot_be_approved`.
+      if (HidesHowItReads(value)) {
+        return Unshown(call, $"the value of {key} holds characters that cannot be read on screen");
+      }
+      if (BlankThatHides(value)) {
+        return Unshown(call, $"the value of {key} begins or ends with blank space, or holds a long run of it, which cannot be seen on screen");
+      }
+      var said = "";
+      if (named != null) {
+        try { said = named!.Names(action, key, value); } catch (Exception e) { said = ""; }
+      }
+      // What the skill calls a value is drawn beside it, so it is held to the same rule: words a reader cannot see as
+      // they are, or that break a line, are dropped and the value stands alone.
+      if (said == value || HidesHowItReads(said) || BlankThatHides(said) || BreaksALine(said)) { said = ""; }
+      call.Lines.Add(new ProposalLine { Name = key, Label = ArgumentWords(key), Value = value, Named = said });
+    }
+    // A parameter the call leaves out is shown, so the yes covers it too: an optional one runs as the action's own
+    // default, a required one makes the call fail.
+    if (info != null) {
+      foreach (var parameter in info!.Parameters) {
+        if (!given.Contains(parameter.Name.ToLower())) {
+          call.Lines.Add(new ProposalLine { Name = parameter.Name, Label = parameter.Label == "" ? ArgumentWords(parameter.Name) : parameter.Label,
+                                            LeftOut = true, Required = !parameter.Optional });
         }
-        here.Add(name);
       }
-      continue;
     }
-    if (c == '{' || c == '[') { names.Add([]); objects.Add(c == '{'); }
-    else if ((c == '}' || c == ']') && objects.Count > 0) { names.RemoveAt(names.Count - 1); objects.RemoveAt(objects.Count - 1); }
-    i = i + 1;
+    return call;
   }
-  return "";
-}
 
-/// Refuse with why, when a yes would be to a call that cannot be shown whole.
-public void RequireShownWhole(AgentProposal proposal) {
-  var shown = ShownProposal(proposal);
-  if (!shown.Whole) { throw new AgentRefused(shown.WhyNot); }
-}
-
-ShownCall Unshown(ShownCall call, string why) {
-  call.Lines = [];
-  call.Whole = false;
-  call.WhyNot = $"This call cannot be shown whole: {why}. Only what is shown can be approved.";
-  return call;
-}
-
-/// An argument's name as words, first letter upper: "paymentDays" → "Payment days".
-string ArgumentWords(string key) {
-  var words = Words(key);
-  return words == "" ? words : char.ToUpper(words[0]).ToString() + words.Substring(1);
-}
-
-/// A value as text: a string as the string itself, anything else as its JSON.
-string ValueAsText(Json value) {
-  var text = value.ToString();
-  if (text.StartsWith("\"")) { return JsonSerializer.Deserialize<string>(text); }
-  return text;
-}
-
-/// Whether a text holds a character a reader cannot see as it is, decided by code point, not by UTF-16 unit (a
-/// surrogate pair is one code point; a broken one hides). Refused: every format character of Unicode 15 (category
-/// Cf: the bidirectional controls, the zero-width ones, the soft hyphen, the invisible operators, the interlinear
-/// annotations, the tag block that spells hidden words), every control but a tab and a line break (Cc), the rest of
-/// plane 14, the joiners and fillers that draw as nothing — and every variation selector but one that follows the
-/// character it is defined for (`SelectorFits`). A selector draws as nothing, so one after each letter carries a byte
-/// a reader never sees.
-bool HidesHowItReads(string text) {
-  var i = 0;
-  var previous = -1;
-  while (i < text.Length) {
-    var code = CodePointAt(text, i);
-    if (code < 0) { return true; }
-    var width = code > 0xFFFF ? 2 : 1;
-    if (IsUnseen(code)) { return true; }
-    if (IsVariationSelector(code)) {
-      var next = i + width < text.Length ? CodePointAt(text, i + width) : -1;
-      if (!SelectorFits(code, previous, next)) { return true; }
+  /// Whether the action cannot run without the parameter named `key`: one it declares, and not `Optional`. An action
+  /// the app no longer has, or a name it does not declare, is not said to be required.
+  internal static bool IsRequired(ActionInfo? info, string key) {
+    if (info == null) { return false; }
+    foreach (var parameter in info!.Parameters) {
+      if (parameter.Name.ToLower() == key.ToLower()) { return !parameter.Optional; }
     }
-    previous = code;
-    i = i + width;
+    return false;
   }
-  return false;
-}
 
-/// The code point at `i`, with a surrogate pair read as one; -1 for a broken pair.
-int CodePointAt(string text, int i) {
-  var unit = (int)text[i];
-  if (unit >= 0xDC00 && unit <= 0xDFFF) { return -1; }
-  if (unit < 0xD800 || unit > 0xDBFF) { return unit; }
-  if (i + 1 >= text.Length) { return -1; }
-  var low = (int)text[i + 1];
-  if (low < 0xDC00 || low > 0xDFFF) { return -1; }
-  return 0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00);
-}
-
-bool IsVariationSelector(int code) {
-  return (code >= 0xFE00 && code <= 0xFE0F) || (code >= 0xE0100 && code <= 0xE01EF) || (code >= 0x180B && code <= 0x180D) || code == 0x180F;
-}
-
-/// Whether a variation selector follows the character it is defined for, and so draws as that character's own form:
-/// U+FE0E/U+FE0F (text or emoji form) after a symbol that has both forms — a digit, # or * only as a keycap, with
-/// U+20E3 after it — and the Mongolian free variation selectors after a Mongolian letter. Every other selector is
-/// refused: U+FE00–FE0D, and the ideographic ones (U+E0100–E01EF), which take one of 240 forms after any ideograph
-/// and so carry a byte apiece.
-bool SelectorFits(int selector, int previous, int next) {
-  if (selector == 0xFE0E || selector == 0xFE0F) {
-    if (previous == 0x23 || previous == 0x2A || (previous >= 0x30 && previous <= 0x39)) { return next == 0x20E3; }
-    return HasEmojiForm(previous);
+  /// Whether blank space in a text hides where it begins or ends, or pushes the rest of it out of sight: blank space at
+  /// either end (a space, a tab, a line break, a no-break space), more than one blank line in a row, or a run of more
+  /// than 16 spaces or tabs within a line. A line break is a newline, a line separator (U+2028) or a paragraph
+  /// separator (U+2029): each draws as one. One ordinary closing newline ("\n" or "\r\n"), how a text's last line ends,
+  /// hides nothing; a text that is nothing but one does.
+  internal static bool BlankThatHides(string text) {
+    if (text.Length == 0) { return false; }
+    var body = text.EndsWith("\r\n") ? text.Substring(0, text.Length - 2) : text.EndsWith("\n") ? text.Substring(0, text.Length - 1) : text;
+    if (body.Length == 0) { return true; }
+    if (char.IsWhiteSpace(body[0]) || char.IsWhiteSpace(body[body.Length - 1])) { return true; }
+    var breaks = 0;
+    var run = 0;
+    foreach (var c in body) {
+      if (IsLineBreak(c)) { breaks = breaks + 1; run = 0; if (breaks > 2) { return true; } }
+      else if (c == '\r') { }
+      else if (char.IsWhiteSpace(c)) { run = run + 1; if (run > 16) { return true; } }
+      else { breaks = 0; run = 0; }
+    }
+    return false;
   }
-  if ((selector >= 0x180B && selector <= 0x180D) || selector == 0x180F) {
-    return (previous >= 0x1820 && previous <= 0x1878) || (previous >= 0x1880 && previous <= 0x18AA);
+
+  /// A character that draws as a line break: a newline, a line separator or a paragraph separator. A carriage return
+  /// is read with the newline it comes before.
+  internal static bool IsLineBreak(char c) {
+    return c == '\n' || (int)c == 0x2028 || (int)c == 0x2029;
   }
-  return false;
-}
 
-/// A symbol drawn either as text or as an emoji: the blocks the standardized emoji variation sequences come from.
-bool HasEmojiForm(int code) {
-  return code == 0xA9 || code == 0xAE || code == 0x203C || code == 0x2049 || code == 0x2122 || code == 0x2139
-      || (code >= 0x2190 && code <= 0x21FF) || (code >= 0x2300 && code <= 0x23FF) || code == 0x24C2
-      || (code >= 0x25A0 && code <= 0x27BF) || code == 0x2934 || code == 0x2935 || (code >= 0x2B05 && code <= 0x2B55)
-      || code == 0x3030 || code == 0x303D || code == 0x3297 || code == 0x3299 || (code >= 0x1F000 && code <= 0x1FAFF);
-}
-
-/// One code point a reader cannot see as it is: see `HidesHowItReads`.
-bool IsUnseen(int code) {
-  if (code == 0x09 || code == 0x0A || code == 0x0D) { return false; }
-  // Controls (Cc).
-  if (code <= 0x1F || (code >= 0x7F && code <= 0x9F)) { return true; }
-  // Format characters (Cf), Unicode 15.
-  if (code == 0x00AD || (code >= 0x0600 && code <= 0x0605) || code == 0x061C || code == 0x06DD || code == 0x070F
-      || code == 0x0890 || code == 0x0891 || code == 0x08E2 || code == 0x180E || (code >= 0x200B && code <= 0x200F)
-      || (code >= 0x202A && code <= 0x202E) || (code >= 0x2060 && code <= 0x2064) || (code >= 0x2066 && code <= 0x206F)
-      || code == 0xFEFF || (code >= 0xFFF9 && code <= 0xFFFB) || code == 0x110BD || code == 0x110CD
-      || (code >= 0x13430 && code <= 0x1343F) || (code >= 0x1BCA0 && code <= 0x1BCA3) || (code >= 0x1D173 && code <= 0x1D17A)) { return true; }
-  // Plane 14 but its variation selectors: the tags, and nothing assigned besides.
-  if (code >= 0xE0000 && code <= 0xEFFFF && !(code >= 0xE0100 && code <= 0xE01EF)) { return true; }
-  // Marks and letters that draw as nothing: the grapheme joiner, the Hangul fillers, the Khmer inherent vowels,
-  // the blank braille pattern; and the two noncharacters at the end of the basic plane.
-  if (code == 0x034F || code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0 || code == 0x17B4
-      || code == 0x17B5 || code == 0x2800 || code == 0xFFFE || code == 0xFFFF) { return true; }
-  return false;
-}
-
-/// The skill whose `Names` a call's values are read through, or null when the app no longer has it.
-SkillBase? NamingSkill(string agent, string skill) {
-  foreach (var a in App.Setting<AgentsSetup>().Agents) {
-    if (AgentNameOf(a) != agent) { continue; }
-    foreach (var s in a.Skills) { if (SkillNameOf(s) == skill) { return s; } }
+  /// Whether a text breaks a line anywhere: a line break, or a carriage return.
+  internal static bool BreaksALine(string text) {
+    foreach (var c in text) { if (IsLineBreak(c) || c == '\r') { return true; } }
+    return false;
   }
-  return null;
+
+  /// Why the names in a JSON document clash, or "": a name given twice in one object, or two names in one object that
+  /// differ only in capital letters, at any depth. Names are compared as they read, escapes undone.
+  internal static string NamesThatClash(string json) {
+    List<List<string>> names = [];
+    List<bool> objects = [];
+    var i = 0;
+    while (i < json.Length) {
+      var c = json[i];
+      if (c == '"') {
+        var start = i;
+        i = i + 1;
+        while (i < json.Length && json[i] != '"') {
+          if (json[i] == '\\') { i = i + 1; }
+          i = i + 1;
+        }
+        var literal = json.Substring(start, Math.Min(i, json.Length - 1) - start + 1);
+        i = i + 1;
+        var next = i;
+        while (next < json.Length && (json[next] == ' ' || json[next] == '\n' || json[next] == '\r' || json[next] == '\t')) { next = next + 1; }
+        if (next < json.Length && json[next] == ':' && objects.Count > 0 && objects[objects.Count - 1]) {
+          var name = "";
+          try { name = JsonSerializer.Deserialize<string>(literal); } catch (Exception e) { return "its arguments are not a set of named values"; }
+          var here = names[names.Count - 1];
+          foreach (var other in here) {
+            if (other == name) { return "one of its values is named twice"; }
+            if (other.ToLower() == name.ToLower()) { return "two of its values have names that differ only in capital letters"; }
+          }
+          here.Add(name);
+        }
+        continue;
+      }
+      if (c == '{' || c == '[') { names.Add([]); objects.Add(c == '{'); }
+      else if ((c == '}' || c == ']') && objects.Count > 0) { names.RemoveAt(names.Count - 1); objects.RemoveAt(objects.Count - 1); }
+      i = i + 1;
+    }
+    return "";
+  }
+
+  /// A call that cannot be shown whole: no lines, and why.
+  internal static ShownCall Unshown(ShownCall call, string why) {
+    call.Lines = [];
+    call.Whole = false;
+    call.WhyNot = $"This call cannot be shown whole: {why}. Only what is shown can be approved.";
+    return call;
+  }
+
+  /// An argument's name as words, first letter upper: "paymentDays" → "Payment days".
+  internal static string ArgumentWords(string key) {
+    var words = Skills.Words(key);
+    return words == "" ? words : char.ToUpper(words[0]).ToString() + words.Substring(1);
+  }
+
+  /// A value as text: a string as the string itself, anything else as its JSON.
+  internal static string ValueAsText(Json value) {
+    var text = value.ToString();
+    if (text.StartsWith("\"")) { return JsonSerializer.Deserialize<string>(text); }
+    return text;
+  }
+
+  /// Whether a text holds a character a reader cannot see as it is, decided by code point, not by UTF-16 unit (a
+  /// surrogate pair is one code point; a broken one hides). Refused: every format character of Unicode 15 (category
+  /// Cf: the bidirectional controls, the zero-width ones, the soft hyphen, the invisible operators, the interlinear
+  /// annotations, the tag block that spells hidden words), every control but a tab and a line break (Cc), the rest of
+  /// plane 14, the joiners and fillers that draw as nothing — and every variation selector but one that follows the
+  /// character it is defined for (`SelectorFits`). A selector draws as nothing, so one after each letter carries a byte
+  /// a reader never sees.
+  internal static bool HidesHowItReads(string text) {
+    var i = 0;
+    var previous = -1;
+    while (i < text.Length) {
+      var code = CodePointAt(text, i);
+      if (code < 0) { return true; }
+      var width = code > 0xFFFF ? 2 : 1;
+      if (IsUnseen(code)) { return true; }
+      if (IsVariationSelector(code)) {
+        var next = i + width < text.Length ? CodePointAt(text, i + width) : -1;
+        if (!SelectorFits(code, previous, next)) { return true; }
+      }
+      previous = code;
+      i = i + width;
+    }
+    return false;
+  }
+
+  /// The code point at `i`, with a surrogate pair read as one; -1 for a broken pair.
+  internal static int CodePointAt(string text, int i) {
+    var unit = (int)text[i];
+    if (unit >= 0xDC00 && unit <= 0xDFFF) { return -1; }
+    if (unit < 0xD800 || unit > 0xDBFF) { return unit; }
+    if (i + 1 >= text.Length) { return -1; }
+    var low = (int)text[i + 1];
+    if (low < 0xDC00 || low > 0xDFFF) { return -1; }
+    return 0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00);
+  }
+
+  /// Whether a code point is a variation selector: the standard ones, the ideographic ones and the Mongolian ones.
+  internal static bool IsVariationSelector(int code) {
+    return (code >= 0xFE00 && code <= 0xFE0F) || (code >= 0xE0100 && code <= 0xE01EF) || (code >= 0x180B && code <= 0x180D) || code == 0x180F;
+  }
+
+  /// Whether a variation selector follows the character it is defined for, and so draws as that character's own form:
+  /// U+FE0E/U+FE0F (text or emoji form) after a symbol that has both forms — a digit, # or * only as a keycap, with
+  /// U+20E3 after it — and the Mongolian free variation selectors after a Mongolian letter. Every other selector is
+  /// refused: U+FE00–FE0D, and the ideographic ones (U+E0100–E01EF), which take one of 240 forms after any ideograph
+  /// and so carry a byte apiece.
+  internal static bool SelectorFits(int selector, int previous, int next) {
+    if (selector == 0xFE0E || selector == 0xFE0F) {
+      if (previous == 0x23 || previous == 0x2A || (previous >= 0x30 && previous <= 0x39)) { return next == 0x20E3; }
+      return HasEmojiForm(previous);
+    }
+    if ((selector >= 0x180B && selector <= 0x180D) || selector == 0x180F) {
+      return (previous >= 0x1820 && previous <= 0x1878) || (previous >= 0x1880 && previous <= 0x18AA);
+    }
+    return false;
+  }
+
+  /// A symbol drawn either as text or as an emoji: the blocks the standardized emoji variation sequences come from.
+  internal static bool HasEmojiForm(int code) {
+    return code == 0xA9 || code == 0xAE || code == 0x203C || code == 0x2049 || code == 0x2122 || code == 0x2139
+        || (code >= 0x2190 && code <= 0x21FF) || (code >= 0x2300 && code <= 0x23FF) || code == 0x24C2
+        || (code >= 0x25A0 && code <= 0x27BF) || code == 0x2934 || code == 0x2935 || (code >= 0x2B05 && code <= 0x2B55)
+        || code == 0x3030 || code == 0x303D || code == 0x3297 || code == 0x3299 || (code >= 0x1F000 && code <= 0x1FAFF);
+  }
+
+  /// One code point a reader cannot see as it is: see `HidesHowItReads`.
+  internal static bool IsUnseen(int code) {
+    if (code == 0x09 || code == 0x0A || code == 0x0D) { return false; }
+    // Controls (Cc).
+    if (code <= 0x1F || (code >= 0x7F && code <= 0x9F)) { return true; }
+    // Format characters (Cf), Unicode 15.
+    if (code == 0x00AD || (code >= 0x0600 && code <= 0x0605) || code == 0x061C || code == 0x06DD || code == 0x070F
+        || code == 0x0890 || code == 0x0891 || code == 0x08E2 || code == 0x180E || (code >= 0x200B && code <= 0x200F)
+        || (code >= 0x202A && code <= 0x202E) || (code >= 0x2060 && code <= 0x2064) || (code >= 0x2066 && code <= 0x206F)
+        || code == 0xFEFF || (code >= 0xFFF9 && code <= 0xFFFB) || code == 0x110BD || code == 0x110CD
+        || (code >= 0x13430 && code <= 0x1343F) || (code >= 0x1BCA0 && code <= 0x1BCA3) || (code >= 0x1D173 && code <= 0x1D17A)) { return true; }
+    // Plane 14 but its variation selectors: the tags, and nothing assigned besides.
+    if (code >= 0xE0000 && code <= 0xEFFFF && !(code >= 0xE0100 && code <= 0xE01EF)) { return true; }
+    // Marks and letters that draw as nothing: the grapheme joiner, the Hangul fillers, the Khmer inherent vowels,
+    // the blank braille pattern; and the two noncharacters at the end of the basic plane.
+    if (code == 0x034F || code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0 || code == 0x17B4
+        || code == 0x17B5 || code == 0x2800 || code == 0xFFFE || code == 0xFFFF) { return true; }
+    return false;
+  }
 }
 
 /// ⭐ A CALL, DRAWN: its action by its own label, and each value whole — on its own line, wrapping wherever it must —

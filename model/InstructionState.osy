@@ -1,0 +1,13 @@
+namespace Osysharp.Agents;
+
+/// Where an instruction stands. ⚠ Appended, never inserted: an enum is stored by position.
+public enum InstructionState {
+  /// Somebody — a person, a model, the agent itself — proposed it. Nothing is sent to any model.
+  [Label("Proposed")] Proposed,
+  /// A person made it active: work that starts from now on is sent it.
+  [Label("Active")] Active,
+  /// A person read it and said no.
+  [Label("Rejected")] Rejected,
+  /// It was active, and a person took it out of use — or put the agent back to a set without it.
+  [Label("Retired")] Retired,
+}

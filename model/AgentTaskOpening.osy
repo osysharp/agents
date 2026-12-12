@@ -1,0 +1,43 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+
+/// What a new piece of work is opened with.
+public class AgentTaskOpening {
+  public string Agent = "";
+  public string Skill = "";
+  public string SkillVersion = "";
+  public int InstructionSet = 0;
+  public string InstructionsSent = "";
+  public string InstructionsHash = "";
+  public AgentTaskCause Cause = AgentTaskCause.Call;
+  /// The agent's account by its id. Read as the caller when `Account` is not given — so a caller who may not read the
+  /// account (an agent belongs to no organisation or team of the app) gives `Account` instead.
+  public Guid Actor;
+  /// The agent's own account, as `Actor.Of` hands it: held by its key, so the caller needs no right to read it.
+  public Principal? Account;
+  public Guid? Requester;
+  public Guid? Parent;
+  public string About = "";
+  public string Given = "";
+  /// The tool arguments the work fixes, as JSON (`AgentTask.Pinned`).
+  public string Pinned = "";
+  public long LimitMicros = 0;
+  public string ChargedTo = "";
+  /// The model key the work runs on (`AgentTask.Key`). Work handed on takes the key of the work above it, read from
+  /// that work's receipt, whatever this says.
+  public string Key = "";
+  public Guid? RetryOf;
+  public int Attempt = 1;
+  /// The conversation the work is a turn of — see `AgentTask.Conversation`.
+  public Guid? Conversation;
+  /// The workflow run the work is started in — see `AgentTask.Run`.
+  public Guid? Run;
+  public string RunWorkflow = "";
+  public string RunState = "";
+  public Guid? RunItem;
+  public Guid? RunStarter;
+  /// Whom the work is for is recorded by the opener, in a block acting for them (`AgentWorkFor.Mark`) — work handed
+  /// on, and work `For` a row or a person. Otherwise it is recorded here, in the caller's own context.
+  public bool ForInBlock = false;
+}

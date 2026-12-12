@@ -130,7 +130,7 @@ public static partial class AgentLoop {
     return needs;
   }
 
-  internal static ModelNeeds NeedsOf(AgentRun run, SkillBase skill) { return NeedsFor(Definition(run.Agent), skill, run.Skill); }
+  internal static ModelNeeds NeedsOf(AgentRun run, SkillBase skill) { return NeedsFor(AgentLoop.Definition(run.Agent), skill, run.Skill); }
 
   /// How many turns a piece of work may take: its skill's own, never more than the app's `MaxTurns` — which an
   /// organization may hold to a range (ORGPOL OP-FP3), so no skill takes more turns than the range allows. An app
@@ -246,7 +246,7 @@ public static partial class AgentLoop {
       if (overall < left) { left = overall; }
     }
     foreach (var cap in run.ToolCaps) {
-      if (cap.Action == WebToolCountedAs(kind) && cap.Most - cap.Counted - cap.Lent < left) { left = cap.Most - cap.Counted - cap.Lent; }
+      if (cap.Action == ToolCallLimit.WebToolCountedAs(kind) && cap.Most - cap.Counted - cap.Lent < left) { left = cap.Most - cap.Counted - cap.Lent; }
     }
     return left;
   }

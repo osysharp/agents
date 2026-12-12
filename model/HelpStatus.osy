@@ -1,0 +1,13 @@
+namespace Osysharp.Agents;
+
+/// What became of a request for help. ⚠ Appended, never inserted.
+public enum HelpStatus {
+  /// It is waiting for its answer.
+  [Label("Waiting")] Waiting,
+  /// Help came.
+  [Label("Answered")] Answered,
+  /// It was not allowed: no room in the budget, or the app does not let its agents ask.
+  [Label("Refused")] Refused,
+  /// Whoever was asked could not be reached.
+  [Label("Unavailable")] Unavailable,
+}

@@ -1,0 +1,12 @@
+namespace Osysharp.Agents;
+
+/// One piece of handed-on work while it is being driven.
+class ChildWork {
+  public string ToolUseId = "";
+  public AgentRun Run;
+  public SkillBase Skill;
+  public AgentRef Who;
+  public WorkBrief Brief;
+  public string About = "";
+  public WorkAbove Above;
+}

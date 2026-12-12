@@ -1,0 +1,14 @@
+namespace Osysharp.Agents;
+
+/// What `delegation_status` answers.
+public class DelegationLookAnswer {
+  public string Status = "";
+  public int Attempt = 1;
+  public int Restarts = 0;
+  public int QuietMinutes = 0;
+  public string Step = "";
+  public string Now = "";
+  public string Why = "";
+  public string Next = "";
+  public string Worry = "";
+}

@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// What the organization's floor says of one tool, and under which key: the strictest of the floors for what the
+/// tool does. A query only reads, and no floor reaches it. A tool whose effects could not all be seen
+/// (`ActionEffects.Unknown`) gets the strictest of the four.
+public class FloorVerdict {
+  public Leave Leave = Leave.Alone;
+  /// The `AgentsSetup` key that set it; "" when no floor adds anything.
+  public string Key = "";
+}

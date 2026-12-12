@@ -1,0 +1,19 @@
+namespace Osysharp.Agents;
+
+/// One skill an agent of this app holds.
+public class SkillInfo {
+  /// The agent that holds it and the skill itself, each by its class's full name.
+  public string Agent = "";
+  public string Skill = "";
+  /// The skill's own name, in words — "Grade crate".
+  public string Label = "";
+  public string Description = "";
+  public string Version = "";
+  /// What it takes and what it hands back: the type's full name and its JSON Schema.
+  public string Takes = "";
+  public string TakesSchema = "";
+  public string HandsBack = "";
+  public string HandsBackSchema = "";
+  /// What it may use.
+  public List<SkillToolInfo> Tools = [];
+}

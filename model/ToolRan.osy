@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// What one tool call answered — and whether it was answered from what it had said before, without running again.
+class ToolRan {
+  public ActionResult Result;
+  public bool Again = false;
+}

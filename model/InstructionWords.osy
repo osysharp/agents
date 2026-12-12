@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// What a model words from corrections.
+public class InstructionWords {
+  /// The one thing the agent should do from now on, as a short instruction addressed to it.
+  public string Guidance = "";
+  /// The reason, in a sentence, taken from the corrections.
+  public string Why = "";
+}

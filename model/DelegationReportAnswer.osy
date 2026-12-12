@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// What a report is answered with: where the delegation stands, and whether somebody asked it to stop.
+public class DelegationReportAnswer {
+  public AgentDelegationStatus Status = AgentDelegationStatus.Running;
+  public bool CancelAsked = false;
+  public DateTime? ExtendTo;
+}

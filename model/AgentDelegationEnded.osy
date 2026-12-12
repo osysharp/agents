@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A delegation ended — completed, failed, called off or out of time.
+[Event("Agent work handed outside ended")]
+public sealed class AgentDelegationEnded { public AgentDelegation Delegation; }

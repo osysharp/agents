@@ -1,0 +1,25 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHEN AN AGENT TURNS TO A PERSON.
+///
+///     public override AsksPeople People => new AsksPeople {
+///       MayChoose = true,                                         // the model may ask when it judges it should
+///       WhenStuck = true,                                         // …and is made to, when it is stuck and no model helped
+///       About = "Anything over 500 EUR, and any refusal to a customer.",   // …and for these, before it does anything
+///     };
+///
+/// Who is asked is the person the work is for; the agent's sponsor when it is for nobody. An agent that says nothing
+/// asks nobody.
+public class AsksPeople {
+  /// The model doing the work may ask a person one focused question, as it may consult a stronger model.
+  public bool MayChoose = false;
+  /// Work that is stuck — after the model it consults has been asked, when it names one — asks a person once before
+  /// it gives up.
+  public bool WhenStuck = false;
+  /// Kinds of decision that are a person's: said to the model, which then asks before it decides one.
+  public string About = "";
+  /// The most questions one piece of work may put to a person.
+  public int Most = 3;
+
+  public bool Any() { return MayChoose || WhenStuck || About.Trim() != ""; }
+}

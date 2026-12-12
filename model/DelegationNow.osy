@@ -1,0 +1,24 @@
+namespace Osysharp.Agents;
+
+/// How a delegation stands where it is stored, as the loop and its tools read it.
+public class DelegationNow {
+  public Guid Id;
+  public string Kind = "";
+  public AgentDelegationStatus Status = AgentDelegationStatus.Offered;
+  public bool Ended = false;
+  public int Attempt = 1;
+  public int Restarts = 0;
+  public string Step = "";
+  public string Now = "";
+  public string Why = "";
+  public string Next = "";
+  public string Worry = "";
+  /// Minutes since anything was heard of it (since it was handed out, when nothing has been).
+  public int QuietMinutes = 0;
+  public DateTime? LastHeardAt;
+  public string ResultJson = "";
+  public string ResultText = "";
+  public string Reason = "";
+  public long SpentMicros = 0;
+  public List<string> Files = [];
+}

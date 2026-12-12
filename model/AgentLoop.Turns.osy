@@ -17,7 +17,7 @@ public static partial class AgentLoop {
     run.Advice = "";
     // …and what work it handed outside handed back meanwhile, as data, last.
     if ((run.Outside.Count > 0 || run.Arrived.Count > 0) && run.Status == AgentTaskStatus.Working) {
-      var came = TakeArrivals(run);
+      var came = AgentLoop.TakeArrivals(run);
       if (came != "") { results.Add(new LlmContentBlock { Kind = LlmBlockKind.Text, Text = came }); }
     }
     run.Messages.Add(new LlmMessage { Role = "user", Content = results });
@@ -62,7 +62,7 @@ public static partial class AgentLoop {
 
   /// Consult the model the agent names, during this piece of work: charged to it, held to its limits, on its record.
   internal static HelpAnswer Consulted(AgentRun run, HelpReason why, string question, string context) {
-    var help = AskModel(run.Agent, run.Consults, why, question, context, run.Task, run.Person, run.Scopes, run.Limits, run.Key);
+    var help = HelpAnswer.AskModel(run.Agent, run.Consults, why, question, context, run.Task, run.Person, run.Scopes, run.Limits, run.Key);
     run.SpentMicros = run.SpentMicros + help.CostMicros;
     var reason = why == HelpReason.Stuck ? "it was stuck" : why == HelpReason.LowConfidence ? "it was not sure" : "it chose to";
     Trace(run, new TraceEntry {
@@ -161,7 +161,7 @@ public static partial class AgentLoop {
       // Work it handed outside is still out: ending the turn is how the work waits for it — except a conversation's
       // turn, which ends: the work outside stays with the conversation, and its end starts the next turn.
       if (run.Outside.Count > 0 && run.Conversation == null) {
-        var goesOn = WaitsOnOutside(run);
+        var goesOn = AgentLoop.WaitsOnOutside(run);
         if (goesOn) { Checkpoint(run); }
         return goesOn;
       }
@@ -183,7 +183,7 @@ public static partial class AgentLoop {
   /// A conversation's turn the model ends in words while work it handed outside is out: what came back meanwhile is told
   /// first, and the turn goes on (true); otherwise the turn ends as the model ended it.
   internal static bool ToldWhatCameMeanwhile(AgentRun run) {
-    var came = TakeArrivals(run);
+    var came = AgentLoop.TakeArrivals(run);
     if (came == "") { return false; }
     run.Messages.Add(UserSays(came));
     return true;
@@ -333,7 +333,7 @@ public static partial class AgentLoop {
       var asked = AskedFor(response);
       if (asked.Count == 0) {
         if (run.Outside.Count > 0 && run.Conversation == null) {
-          if (!WaitsOnOutside(run)) { break; }
+          if (!AgentLoop.WaitsOnOutside(run)) { break; }
           continue;
         }
         if (run.Outside.Count > 0 && ToldWhatCameMeanwhile(run)) { continue; }
@@ -352,7 +352,7 @@ public static partial class AgentLoop {
           yield return new AgentSignal { Kind = AgentSignalKind.ToolFinished, Tool = ask.ToolName ?? "" };
           continue;
         }
-        var asking = ask.ToolName == ConsultTool || ask.ToolName == AskPersonTool;
+        var asking = ask.ToolName == ConsultTool || ask.ToolName == AgentLoop.AskPersonTool;
         yield return new AgentSignal { Kind = asking ? AgentSignalKind.AskedForHelp : AgentSignalKind.ToolStarted,
                                        Tool = ask.ToolName ?? "", Text = ask.ToolName == ConsultTool ? run.Consults : "" };
         var back = RunTool(run, skill, ask);
@@ -368,7 +368,7 @@ public static partial class AgentLoop {
       if (StuckParks(run)) { break; }
     }
     if (run.Status == AgentTaskStatus.Waiting) { yield return new AgentSignal { Kind = AgentSignalKind.Waiting }; }
-    yield return new AgentSignal { Kind = AgentSignalKind.Done, Reply = ReplyOf(run) };
+    yield return new AgentSignal { Kind = AgentSignalKind.Done, Reply = AgentRef.ReplyOf(run) };
   }
 
   internal static string Clipped(string text, int max) { return text.Length <= max ? text : text.Substring(0, max); }

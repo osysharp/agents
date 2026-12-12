@@ -1,0 +1,14 @@
+namespace Osysharp.Agents;
+
+/// What checking a chain found.
+public class TraceCheck {
+  /// Every line is where it was written, as it was written.
+  public bool Intact = true;
+  /// How many lines were checked.
+  public int Lines = 0;
+  /// The first line that does not fit — its place in the chain — and what is wrong with it. 0 when intact.
+  public int BrokenAt = 0;
+  public string Problem = "";
+  /// How many lines no longer say what they said: their sentence was erased. They still fit the chain.
+  public int Erased = 0;
+}

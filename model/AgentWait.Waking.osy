@@ -16,7 +16,7 @@ partial entity AgentWait {
       if (wait.Proposal != null && wait.Proposal!.Status == ProposalStatus.Waiting) { WithdrawProposal(wait.Proposal!.Id); }
       // A question nobody has answered is closed with the work: nobody is left to hear the answer.
       if (wait.Question != null && wait.Question!.Status == HelpStatus.Waiting) {
-        CloseAgentQuestion(wait.Question!.Id, HelpStatus.Unavailable, "The work it belonged to was called off.", null);
+        AgentHelp.CloseQuestion(wait.Question!.Id, HelpStatus.Unavailable, "The work it belonged to was called off.", null);
       }
       AgentLoop.End(run, AgentTaskStatus.Cancelled, called!);
       return false;
@@ -24,13 +24,13 @@ partial entity AgentWait {
     // The work it handed on has come back: each piece answers the tool call that handed it on.
     if (wait.OnWork) { GatherWaited(run); }
     // Work it handed outside has ended, or gone quiet: the model is told, as data.
-    if (wait.OnOutside != "" && !OutsideCameBack(run)) { return false; }
+    if (wait.OnOutside != "" && !AgentLoop.OutsideCameBack(run)) { return false; }
 
     var waited = (long)(DurableClock.UtcNow - wait.Since).TotalSeconds;
     if (wait.Proposal != null) { ProposalDecided(run, wait.Proposal!); }
     if (wait.Question != null) {
       Ai.CountHumanWait((int)Math.Min(waited, 2000000000));
-      PersonAnswered(run, wait.Question!, waited);
+      AgentLoop.PersonAnswered(run, wait.Question!, waited);
     }
     // What it waited for has been told: from here on the work goes on from its own checkpoints.
     AgentLoop.Checkpoint(run);
@@ -39,20 +39,20 @@ partial entity AgentWait {
 
   /// The skill a kept piece of work was on: the one its agent holds by that name, or the free-text job behind `Ask`.
   internal static SkillBase SkillOfRun(Agent definition, AgentRun run) {
-    foreach (var s in definition.Skills) { if (SkillNameOf(s) == run.Skill) { return s; } }
+    foreach (var s in definition.Skills) { if (SkillBase.NameOf(s) == run.Skill) { return s; } }
     return new Conversation();
   }
 
   /// A proposal nobody decided before its work ended.
   [Server, Authorize(UsesAgents), CommitsAlone]
   internal static void WithdrawProposal(Guid id) {
-    SettleAgentProposal(id, ProposalStatus.Withdrawn, null, "", null, "The work it belonged to was called off.");
+    AgentProposal.Settle(id, ProposalStatus.Withdrawn, null, "", null, "The work it belonged to was called off.");
   }
 
   /// The proposal a piece of work waited on has been decided: the line of the record, and what the model is told its
   /// tool answered — what it answered when it ran; the reason when the person said no; that things changed when they had.
   internal static void ProposalDecided(AgentRun run, AgentProposal proposal) {
-    var who = proposal.DecidedBy == null ? "Nobody" : NameOfPrincipal(proposal.DecidedBy!);
+    var who = proposal.DecidedBy == null ? "Nobody" : Agents.NameOf(proposal.DecidedBy!);
     var tool = AgentLoop.BareName(proposal.Action);
     var back = new LlmContentBlock { Kind = LlmBlockKind.ToolResult, ToolUseId = proposal.ToolUseId };
     var said = "";
@@ -61,7 +61,7 @@ partial entity AgentWait {
       back.ResultJson = proposal.ResultJson ?? JsonSerializer.Serialize("Done.");
       // What it ran handed work outside: opened here, on this work, and the model told it is pending.
       var info = Actions.Find(proposal.Action);
-      var outside = info == null ? null : HandedOutside(run, info!, proposal.ToolUseId, proposal.ResultJson ?? "");
+      var outside = info == null ? null : AgentLoop.HandedOutside(run, info!, proposal.ToolUseId, proposal.ResultJson ?? "");
       if (outside != null) { back.ResultJson = outside!.Said; back.IsError = outside!.Failed; }
       else if (info != null) {
         // What it answered reaches the model by the loop's own road: its files bounded and shown after the results, all of
@@ -77,7 +77,7 @@ partial entity AgentWait {
       back.ResultJson = JsonSerializer.Serialize("A person decided this is not to be done. Their reason: " + proposal.Reason
         + " Do not propose the same thing again; take the reason into account.");
     } else if (proposal.Status == ProposalStatus.Stale) {
-      said = $"{tool} was not run: {AgentLoop.Clipped(proposal.Problem, 300)}" + TakeUpInstructions(run);
+      said = $"{tool} was not run: {AgentLoop.Clipped(proposal.Problem, 300)}" + AgentContextPart.TakeUpInstructions(run);
       back.IsError = true;
       back.ResultJson = JsonSerializer.Serialize(proposal.Problem + " Look at how things stand now before you propose anything.");
     } else {

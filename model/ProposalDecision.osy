@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// What became of a decision.
+public class ProposalDecision {
+  public ProposalStatus Status = ProposalStatus.Waiting;
+  /// What to tell the person who decided.
+  public string Said = "";
+  /// What the tool answered, as JSON, when it ran.
+  public string ResultJson = "";
+}

@@ -1,0 +1,57 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHAT AN AGENT MAY DO ALONE — said by what a tool DOES, and tool by tool where one is different.
+///
+///     public override Permits May => new Permits {
+///       Changes = Leave.Alone,                        // it files and flags by itself
+///       Sends = Leave.Propose,                        // a letter to a customer is proposed first
+///       Never = [Actions.Of(CondemnCrate)],           // and it never condemns a crate
+///     };
+///
+/// ⚑ THE DEFAULT IS SAFE: an agent that says nothing may look things up alone, and proposes everything else. What a
+///   tool does — changes the app's data, sends something to somebody, spends, reaches outside — is what the compiler
+///   proved of the action, so nothing is written twice and nothing can be declared safer than it is.
+///
+/// An agent's `May` is its ceiling; a skill's `May` can only be stricter for that skill. The stricter of the two
+/// decides, tool by tool.
+public class Permits {
+  /// A tool that creates, changes or deletes the app's own data.
+  public Leave Changes = Leave.Propose;
+  /// A tool that sends something to somebody — a mail, a message.
+  public Leave Sends = Leave.Propose;
+  /// A tool that spends money or an allowance.
+  public Leave Spends = Leave.Propose;
+  /// A tool that reaches outside the app in some other way.
+  public Leave ReachesOut = Leave.Propose;
+  /// Tool by tool, whatever it does. A tool named in two lists gets the stricter.
+  public List<ActionInfo> Alone = [];
+  public List<ActionInfo> Propose = [];
+  public List<ActionInfo> ProposeEveryTime = [];
+  public List<ActionInfo> Never = [];
+
+  /// Everything a skill lists, alone — for a skill whose tools are all safe to run unasked.
+  public static Permits Everything() {
+    return new Permits { Changes = Leave.Alone, Sends = Leave.Alone, Spends = Leave.Alone, ReachesOut = Leave.Alone };
+  }
+  /// The app's own data alone; anything that leaves it — a send, a spend, a call outside — proposed.
+  public static Permits ChangesAlone() { return new Permits { Changes = Leave.Alone }; }
+
+  /// What this says about one tool.
+  public Leave For(ActionInfo tool) {
+    var leave = Leave.Alone;
+    var named = false;
+    foreach (var a in Never) { if (a.Name == tool.Name) { return Leave.Never; } }
+    foreach (var a in ProposeEveryTime) { if (a.Name == tool.Name) { leave = AgentStandingRule.Stricter(leave, Leave.ProposeEveryTime); named = true; } }
+    foreach (var a in Propose) { if (a.Name == tool.Name) { leave = AgentStandingRule.Stricter(leave, Leave.Propose); named = true; } }
+    foreach (var a in Alone) { if (a.Name == tool.Name) { named = true; } }
+    if (named) { return leave; }
+    // Not named: by what it does. A query only reads, and is always its own to run.
+    if (tool.Query) { return Leave.Alone; }
+    var effects = tool.Effects;
+    if (effects.Spends) { leave = AgentStandingRule.Stricter(leave, Spends); }
+    if (effects.Sends) { leave = AgentStandingRule.Stricter(leave, Sends); }
+    if (effects.External && !effects.Sends && !effects.Spends) { leave = AgentStandingRule.Stricter(leave, ReachesOut); }
+    if (effects.Creates.Count + effects.Modifies.Count + effects.Deletes.Count > 0) { leave = AgentStandingRule.Stricter(leave, Changes); }
+    return leave;
+  }
+}

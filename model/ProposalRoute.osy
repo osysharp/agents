@@ -1,0 +1,16 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+
+/// Where a proposal is put when a skill sends it somewhere other than the person the work is for.
+public class ProposalRoute {
+  /// A work queue, by its name: the proposal waits there, and whoever works that queue decides it — "refunds go to
+  /// Finance". A queue is how a role with several holders is asked. It needs a kit that puts proposals in people's
+  /// inboxes (`Osysharp.Agents.HumanRequests`); without one it waits for whoever `DecidesAgentProposals` admits.
+  public string Queue = "";
+  /// One person, by their account: the holder of a role the app looks up — its head of finance.
+  public Guid? Person;
+
+  public static ProposalRoute ToQueue(string queue) { return new ProposalRoute { Queue = queue }; }
+  public static ProposalRoute ToPerson(Principal person) { return new ProposalRoute { Person = person.Id }; }
+}

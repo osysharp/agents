@@ -1,0 +1,4 @@
+namespace Osysharp.Agents;
+
+/// The one member of a provider's own block the kit reads: what type of block it is.
+class ProviderBlockHead { [ExternalName("type")] public string Type = ""; }

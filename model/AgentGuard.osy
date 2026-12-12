@@ -1,0 +1,34 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// ⭐ A GUARD: a class of the app's that is asked at four points of every piece of work, and may stop the step.
+///
+///     public class NoCardNumbers : AgentGuard {
+///       public override GuardVerdict BeforeModel(GuardedWork work, LlmRequest request) {
+///         return LooksLikeACard(Scripted.Asked(request)) ? GuardVerdict.Block("A card number may not be sent to a model.") : GuardVerdict.Allow();
+///       }
+///     }
+///     app.Agents = new AgentsSetup { Agents = […], Guards = [new NoCardNumbers()] };
+///
+/// The kit ships none: what is worth stopping is the app's to say. Each guard is asked in the order listed; the
+/// first that blocks decides, and its reason is a line of the record. A guard reads what it is handed and says allow
+/// or block; it never changes what is sent. `BeforeModel` is shown a copy of the request: a tool it adds there is not
+/// offered to the model.
+///
+/// | asked | when it blocks |
+/// |---|---|
+/// | `BeforeModel` | nothing is sent; the work is stopped with the reason |
+/// | `AfterModel` | the answer is dropped; the work is stopped with the reason |
+/// | `BeforeTool` | the tool does not run; the model is told why and goes on |
+/// | `AfterTool` | what the tool answered is kept from the model, which is told why |
+public class AgentGuard {
+  /// Before a request leaves for a model.
+  public virtual GuardVerdict BeforeModel(GuardedWork work, LlmRequest request) { return GuardVerdict.Allow(); }
+  /// After a model answered, before anything is done with the answer.
+  public virtual GuardVerdict AfterModel(GuardedWork work, LlmResponse response) { return GuardVerdict.Allow(); }
+  /// Before a tool runs — and before it is proposed: `argumentsJson` is what it would run with.
+  public virtual GuardVerdict BeforeTool(GuardedWork work, ActionInfo tool, string argumentsJson) { return GuardVerdict.Allow(); }
+  /// After a tool answered, before the model is shown what it said.
+  public virtual GuardVerdict AfterTool(GuardedWork work, ActionInfo tool, string resultJson) { return GuardVerdict.Allow(); }
+}

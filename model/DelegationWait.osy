@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+public class DelegationWait {
+  public Guid Id;
+  public int Minutes = 0;
+}

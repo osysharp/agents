@@ -1,0 +1,27 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHAT THE APP'S AGENTS MAY HAND ON — what a picker, a canvas and an inspector list beside `Skills.Catalog()`.
+public class Delegations {
+  /// What one agent may hand on, in the order its class names it. None: it hands nothing on.
+  public static List<DelegationInfo> Of(string agent) {
+    List<DelegationInfo> all = [];
+    var definition = WorkAbove.ListedAgent(agent);
+    if (definition == null) { return all; }
+    foreach (var to in definition!.Delegates.To) {
+      var skill = SkillBase.NameOf(to.Skill);
+      all.Add(new DelegationInfo {
+        From = agent, To = to.Agent == "" ? agent : to.Agent, Skill = skill, Label = Skills.Words(AgentLoop.BareName(skill)),
+        Description = to.Skill.Description, Helper = to.Agent == "", Budget = to.Budget,
+        TakesSchema = to.Skill.HandedSchema(), HandsBackSchema = to.Skill.HandsBackSchema(),
+      });
+    }
+    return all;
+  }
+
+  /// How many levels of handed-on work may hang under a piece of the agent's work. 0: it hands nothing on.
+  public static int DepthOf(string agent) {
+    var definition = WorkAbove.ListedAgent(agent);
+    if (definition == null || definition!.Delegates.To.Count == 0) { return 0; }
+    return definition!.Delegates.MaxDepth;
+  }
+}

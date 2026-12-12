@@ -1,0 +1,23 @@
+namespace Osysharp.Agents;
+
+/// What an instruction is proposed from.
+///
+///     AgentInstruction.Propose(new InstructionDraft {
+///       Agent = Agents.Of<Usher>().Name, Skill = typeof(PlaceGroup).FullName,
+///       Guidance = "A group whose youngest member is under ten goes to the dusk viewing.",
+///       Why = "The late viewing ends after ten at night.", From = [correction.Id],
+///     });
+public class InstructionDraft {
+  /// The agent, and the skill ("" — everything it does), each by its class's full name.
+  public string Agent = "";
+  public string Skill = "";
+  /// Only for work done for this person; only for work charged to this scope.
+  public Guid? For;
+  public string OnScope = "";
+  public string Guidance = "";
+  public string Why = "";
+  /// The corrections it is drawn from.
+  public List<Guid> From = [];
+  /// The model that worded it, when one did.
+  public string DraftedBy = "";
+}

@@ -1,5 +1,178 @@
 # Osysharp.Agents — changes
 
+## 5.0.0
+The rest of the kit is grouped into classes (`osy restructure`, part 2 of 2; 4.0.0 grouped the run), and its layout is
+locked: one type per file. A new major: 4.4.0 is published with the calls below under their old names, and they are
+gone, so a project moves to `use Osysharp.Agents@5;` with the moves below. `AgentLoop` is in parts
+(`AgentLoop.Outside`, `AgentLoop.Asking`), and how a call is shown — its arguments in words, and the checks that a value
+reads as it runs — is on `ShownCall`, the type it answers.
+- What only the kit calls is `internal` (95 members: the loop's handling of outside work and of a proposal's words, the
+  delegation's and the instructions' own checks and hashes, the help ladder's brief). What an app calls stays public, and
+  the README teaches it: `OutsideDelegation.HandOut`, `AgentCorrection.OfAgent`, `ToolCallLimit.Of`, `AgentRef.Converse`,
+  `ShownCall.ArgumentsInWords`, `proposal.RouteWords()`, `proposal.FingerprintNow()`, `AgentInstructionSet.Numbered`,
+  `HelpAnswer.AskModel`.
+- Grouped into classes. Calls move:
+  - `ActivateAgentInstruction(instruction, …)` → `instruction.Activate(…)`
+  - `ActiveOf(…)` → `AgentInstruction.ActiveOf(…)`
+  - `AgentLimitsOf(…)` → `Agents.LimitsOf(…)`
+  - `AgentNameOf(…)` → `Skills.AgentNameOf(…)`
+  - `AgentScopes(…)` → `Agents.ScopesOf(…)`
+  - `AnonymiseAgentWork(…)` → `AgentTask.Anonymise(…)`
+  - `AnswerAgentQuestion(question, …)` → `question.Reply(…)`
+  - `AnswerBelongsTo(…)` → `AgentProposal.AnswerBelongsTo(…)`
+  - `AnswersDelegated(…)` → `AgentLoop.AnswersDelegated(…)`
+  - `ApproveAgentProposal(proposal, …)` → `proposal.Approve(…)`
+  - `ArgumentWords(…)` → `ShownCall.ArgumentWords(…)`
+  - `ArgumentsAsRead(…)` → `ShownCall.ArgumentsAsRead(…)`
+  - `ArgumentsInWords(…)` → `ShownCall.ArgumentsInWords(…)`
+  - `ArrivalWords(…)` → `AgentLoop.ArrivalWords(…)`
+  - `Arrivals(…)` → `AgentLoop.Arrivals(…)`
+  - `AskModel(…)` → `HelpAnswer.AskModel(…)`
+  - `Attr(…)` → `AgentLoop.AttributeValue(…)`
+  - `AwaitProposalAnswerIn(…)` → `AgentProposalPut.AwaitAnswerIn(…)`
+  - `BinaryTypeOf(…)` → `OutsideDelegation.BinaryTypeOf(…)`
+  - `BlankThatHides(…)` → `ShownCall.BlankThatHides(…)`
+  - `Bound(…)` → `AgentDelegation.Bound(…)`
+  - `BreaksALine(…)` → `ShownCall.BreaksALine(…)`
+  - `CallingDelegationHost()` → `OutsideDelegation.CallingHost()`
+  - `CancelDelegation(…)` → `OutsideDelegation.Cancel(…)`
+  - `CheckedDraft(…)` → `AgentLoop.CheckedDraft(…)`
+  - `CheckedRequest(…)` → `DelegationKind.CheckedRequest(…)`
+  - `ClaimDelegation(…)` → `OutsideDelegation.ClaimWork(…)`
+  - `ClippedWhy(…)` → `AgentLoop.ClippedWhy(…)`
+  - `CodePointAt(…)` → `ShownCall.CodePointAt(…)`
+  - `CompleteDelegation(…)` → `OutsideDelegation.Complete(…)`
+  - `ConsultBrief()` → `HelpAnswer.ConsultBrief()`
+  - `CorrectAgentWork(…)` → `AgentCorrection.Correct(…)`
+  - `CorrectAgentWorkFromOutcome(…)` → `AgentCorrection.CorrectFromOutcome(…)`
+  - `CorrectionsOf(…)` → `AgentTask.CorrectionsOf(…)`
+  - `CorrectionsOfAgent(…)` → `AgentCorrection.OfAgent(…)`
+  - `CountedAs(…)` → `ToolCallLimit.CountedAs(…)`
+  - `DecideAgentProposal(…)` → `AgentProposal.Decide(…)`
+  - `Defanged(…)` → `AgentLoop.Defanged(…)`
+  - `Definition(…)` → `AgentLoop.Definition(…)`
+  - `DelegateOutside(…)` → `OutsideDelegation.HandOut(…)`
+  - `DelegateOutsideFor(…)` → `AgentTask.DelegateOutsideFor(…)`
+  - `DelegationAccount(…)` → `OutsideDelegation.AccountOf(…)`
+  - `DelegationClosed(d)` → `d.IsClosed()`
+  - `DelegationFileTypes()` → `OutsideDelegation.FileTypes()`
+  - `DelegationScopes(…)` → `AgentTask.DelegationScopes(…)`
+  - `DraftAgentInstruction(…)` → `AgentInstruction.Draft(…)`
+  - `EffectOf(instruction)` → `instruction.EffectOf()`
+  - `EndedBlock(…)` → `AgentLoop.EndedBlock(…)`
+  - `EnvelopeOf(d)` → `d.EnvelopeOf()`
+  - `EraseAgentConversationContent(…)` → `AgentConversation.EraseContent(…)`
+  - `EraseAgentCorrection(correction, …)` → `correction.Erase(…)`
+  - `EraseAgentHelp(help, …)` → `help.Erase(…)`
+  - `EraseAgentInstruction(instruction, …)` → `instruction.Erase(…)`
+  - `EraseAgentWorkContent(…)` → `AgentTask.EraseContent(…)`
+  - `EraseStandingRulesFor(…)` → `AgentStandingRule.EraseFor(…)`
+  - `ExtendDelegation(…)` → `OutsideDelegation.Extend(…)`
+  - `FailDelegation(…)` → `OutsideDelegation.Fail(…)`
+  - `ForgetAgentConversation(…)` → `AgentConversation.Forget(…)`
+  - `ForgetAgentWork(…)` → `AgentTask.Forget(…)`
+  - `ForgetWhoOversawAgents(…)` → `Agents.ForgetWhoOversaw(…)`
+  - `ForgetWhoTaughtAgents(…)` → `Agents.ForgetWhoTaught(…)`
+  - `HandedOutside(…)` → `AgentLoop.HandedOutside(…)`
+  - `HasEmojiForm(…)` → `ShownCall.HasEmojiForm(…)`
+  - `HearDelegationSpent(…)` → `AgentDelegation.HearSpent(…)`
+  - `HearOutsideEnded(…)` → `AgentLoop.HearOutsideEnded(…)`
+  - `HearOutsideStalled(…)` → `AgentLoop.HearOutsideStalled(…)`
+  - `HidesHowItReads(…)` → `ShownCall.HidesHowItReads(…)`
+  - `InstructionSetHashNow(…)` → `AgentInstructionSet.HashNow(…)`
+  - `InstructionSetNumbered(…)` → `AgentInstructionSet.Numbered(…)`
+  - `InstructionSetOf(…)` → `AgentInstructionSet.NumberOf(…)`
+  - `InstructionSetsOf(…)` → `AgentInstructionSet.AllOf(…)`
+  - `InstructionsOf(…)` → `AgentTask.InstructionsOf(…)`
+  - `InstructionsOfAgent(…)` → `AgentInstruction.OfAgent(…)`
+  - `IsDeclaredActor(…)` → `AgentInstruction.IsDeclaredActor(…)`
+  - `IsLineBreak(…)` → `ShownCall.IsLineBreak(…)`
+  - `IsOutsideTool(…)` → `AgentLoop.IsOutsideTool(…)`
+  - `IsRequired(…)` → `ShownCall.IsRequired(…)`
+  - `IsUnseen(…)` → `ShownCall.IsUnseen(…)`
+  - `IsUtf8Text(…)` → `OutsideDelegation.IsUtf8Text(…)`
+  - `IsVariationSelector(…)` → `ShownCall.IsVariationSelector(…)`
+  - `KindOf(…)` → `DelegationKind.Named(…)`
+  - `MayConsult()` → `AgentRef.MayConsult()`
+  - `MayDirectDelegation(…)` → `AgentDelegation.MayDirect(…)`
+  - `MembersOf(…)` → `AgentInstruction.MembersOf(…)`
+  - `Micros(…)` → `Agents.Micros(…)`
+  - `NameOfPrincipal(…)` → `Agents.NameOf(…)`
+  - `NamesThatClash(…)` → `ShownCall.NamesThatClash(…)`
+  - `NamingSkill(…)` → `SkillBase.NamingSkill(…)`
+  - `NotWhatItSays(…)` → `OutsideDelegation.NotWhatItSays(…)`
+  - `NotYoursToAnswer()` → `AgentDelegation.NotYoursToAnswer()`
+  - `OfferOutsideTools(…)` → `AgentLoop.OfferOutsideTools(…)`
+  - `OutsideCameBack(…)` → `AgentLoop.OutsideCameBack(…)`
+  - `OutsideMoved(…)` → `AgentDelegation.OutsideMoved(…)`
+  - `OutsideOfFailed(…)` → `AgentLoop.OutsideOfFailed(…)`
+  - `OutsideOfFinished(…)` → `AgentLoop.OutsideOfFinished(…)`
+  - `OutsideOfStopped(…)` → `AgentLoop.OutsideOfStopped(…)`
+  - `OutsideStanding(…)` → `AgentLoop.OutsideStanding(…)`
+  - `Over(d)` → `d.IsOver()`
+  - `OverTheBound(instruction, …)` → `instruction.OverTheBound(…)`
+  - `ParkOnOutside(…)` → `AgentLoop.ParkOnOutside(…)`
+  - `PersonAnswered(…)` → `AgentLoop.PersonAnswered(…)`
+  - `PersonToAsk(…)` → `WorkAbove.PersonToAsk(…)`
+  - `ProposalFingerprint(…)` → `AgentProposal.FingerprintOf(…)`
+  - `ProposalFingerprintNow(proposal)` → `proposal.FingerprintNow()`
+  - `ProposalFingerprintWith(proposal, …)` → `proposal.FingerprintWith(…)`
+  - `ProposalsForMe()` → `AgentProposal.ForMe()`
+  - `ProposeAgentInstruction(…)` → `AgentInstruction.Propose(…)`
+  - `ProposeWhenCorrectionsRecur(…)` → `AgentInstruction.ProposeWhenCorrectionsRecur(…)`
+  - `QuestionsForMe()` → `AgentHelp.QuestionsForMe()`
+  - `RecordDelegationSpend(…)` → `OutsideDelegation.RecordSpend(…)`
+  - `RejectAgentInstruction(instruction, …)` → `instruction.Reject(…)`
+  - `RejectAgentProposal(proposal, …)` → `proposal.Reject(…)`
+  - `RelayAnswerToAgent(question, …)` → `question.RelayAnswer(…)`
+  - `RelayNoAnswerToAgent(question, …)` → `question.RelayNoAnswer(…)`
+  - `RelayProposalDecision(proposal, …)` → `proposal.RelayDecision(…)`
+  - `ReplyOf(…)` → `AgentRef.ReplyOf(…)`
+  - `ReportDelegationProgress(…)` → `OutsideDelegation.ReportProgress(…)`
+  - `RequireConversationEnded(…)` → `AgentConversation.RequireEnded(…)`
+  - `RequireDecider(proposal)` → `proposal.RequireDecider()`
+  - `RequireEnded(…)` → `AgentLoop.RequireEnded(…)`
+  - `RequireListed(…)` → `Agents.RequireListed(…)`
+  - `RequireShownWhole(proposal)` → `proposal.RequireShownWhole()`
+  - `RequireTeacher(…)` → `AgentInstruction.RequireTeacher(…)`
+  - `RestartDelegation(…)` → `OutsideDelegation.Restart(…)`
+  - `RetireAgentInstruction(instruction, …)` → `instruction.Retire(…)`
+  - `ReviseAgentInstruction(instruction, …)` → `instruction.Revise(…)`
+  - `RollBackAgentInstructions(…)` → `AgentInstructionSet.RollBack(…)`
+  - `RouteWords(proposal)` → `proposal.RouteWords()`
+  - `RunOutsideTool(…)` → `AgentLoop.RunOutsideTool(…)`
+  - `ScopesOfBound(…)` → `OutsideDelegation.ScopesOfBound(…)`
+  - `SeatChangesOf(…)` → `AgentSeatChange.ChangesOf(…)`
+  - `SelectorFits(…)` → `ShownCall.SelectorFits(…)`
+  - `SetHashOf(…)` → `AgentInstruction.SetHashOf(…)`
+  - `SettleAgentQuestion(…)` → `AgentHelp.SettleQuestion(…)`
+  - `ShownCallOf(…)` → `ShownCall.Of(…)`
+  - `ShownCallLimit` → `ShownCall.MostCharacters`
+  - `ShownProposal(proposal)` → `proposal.Shown()`
+  - `SkillNameOf(…)` → `SkillBase.NameOf(…)`
+  - `SourcesOf(instruction)` → `instruction.SourcesOf()`
+  - `Specific(i)` → `i.Specific()`
+  - `SuggestInstructionTool()` → `AgentLoop.SuggestInstructionTool()`
+  - `SuggestedInstruction(…)` → `AgentLoop.SuggestedInstruction(…)`
+  - `TakeArrivals(…)` → `AgentLoop.TakeArrivals(…)`
+  - `TakeUpInstructions(…)` → `AgentContextPart.TakeUpInstructions(…)`
+  - `ToldHeading()` → `RecordedWork.ToldHeading()`
+  - `ToldWords(…)` → `RecordedWork.ToldWords(…)`
+  - `TreeOf(…)` → `AgentTask.TreeOf(…)`
+  - `UnlimitedMicros()` → `AgentRef.UnlimitedMicros()`
+  - `Unshown(…)` → `ShownCall.Unshown(…)`
+  - `UploadDelegationArtifact(…)` → `OutsideDelegation.UploadArtifact(…)`
+  - `ValueAsText(…)` → `ShownCall.ValueAsText(…)`
+  - `WaitWords(…)` → `AgentLoop.WaitWords(…)`
+  - `WaitsOnOutside(…)` → `AgentLoop.WaitsOnOutside(…)`
+  - `WebToolCountedAs(…)` → `ToolCallLimit.WebToolCountedAs(…)`
+  - `WhatWaitsOnThem(…)` → `Agents.WhatWaitsOn(…)`
+  - `WithdrawAgentCorrection(correction, …)` → `correction.Withdraw(…)`
+  - `WithholdAgentInstruction(instruction, …)` → `instruction.Withhold(…)`
+  - `Words(…)` → `Skills.Words(…)`
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project on `use Osysharp.Agents@4;` keeps its pin and moves the calls above.
+
 ## 4.0.0
 The run is grouped into classes (`osy restructure`, PLATFORM-1112: part 1 of 2; part 2 groups the rest).
 - What only the kit calls is `internal`: the loop's own steps (`AgentLoop`), a wait's, a conversation's, a gate's and a

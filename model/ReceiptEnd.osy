@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// What a finished receipt holds, read where it is stored.
+public class ReceiptEnd {
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public string Outcome = "";
+  public string ResultJson = "";
+  public long SpentMicros = 0;
+  /// Handed-on work's tool calls as its limits counted them (`AgentTask.ToolCount`).
+  public string Counted = "";
+}

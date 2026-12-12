@@ -1,0 +1,4 @@
+namespace Osysharp.Agents;
+
+/// The class is not one of the app's agents: it is missing from `app.Agents`.
+public class AgentNotListed : AgentRefused { }

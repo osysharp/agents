@@ -198,7 +198,7 @@ void each_model_call_records_what_it_was_given_by_name_and_size() {
     Assert.Equal(1200, second[2].Size);
   }
 
-  runas (Rita) { EraseAgentWorkContent(AgentTask.Single(t => t.Id == task), "Its time was up."); }
+  runas (Rita) { AgentTask.EraseContent(AgentTask.Single(t => t.Id == task), "Its time was up."); }
   runas (Omar) {
     var after = AgentTask.Single(t => t.Id == task).ContextOf();
     Assert.Equal(8, after.Count);
@@ -268,7 +268,7 @@ void an_approved_tool_hands_back_its_files_by_the_loops_own_road() {
   }
   AgentWait? wait = null;
   runas (Ada) {
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting)).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).Approve().Status);
     wait = AgentWait.Where(w => w.Task.Id == task).OrderByDescending(w => w.Since).First();
   }
   // The wait's own run goes on with it, whoever drives it — a supervisor too, who cannot read what it holds.
@@ -276,7 +276,7 @@ void an_approved_tool_hands_back_its_files_by_the_loops_own_road() {
   runas (Ada) {
     Assert.Equal("ToolResult:\"Failed: scan.pdf is 6 MB, and a file a tool hands back is at most 5 MB: none of its files was shown.\"",
       Noted("stamped 2 last"));
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single(p => p.Status == ProposalStatus.Waiting)).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).Approve().Status);
     GoOn(task);
   }
   runas (Ada) {

@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// What the model suggests with `suggest_instruction`.
+public class InstructionSuggestion {
+  /// The one thing the agent should do from now on, as a short instruction addressed to it.
+  public string Guidance = "";
+  /// Why: what in this piece of work showed it.
+  public string Why = "";
+}

@@ -1,0 +1,121 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// A piece of work under way: what the loop remembers between its steps.
+public class AgentRun {
+  public Guid Task;
+  public Guid Root;
+  public string Agent = "";
+  public string Skill = "";
+  public Guid Actor;
+  /// Who the work is for. Null: nobody — the agent's own roles alone.
+  public Guid? Person;
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  public string Problem = "";
+  /// The finished result as JSON of the skill's type; and, for a job that answers in words, the words.
+  public string ResultJson = "";
+  public string Text = "";
+  public long SpentMicros = 0;
+  public long LimitMicros = 0;
+
+  public List<LlmSystemSegment> System = [];
+  /// How many of `System`, from its start, are the kit's own (the agent, the job, what people told it — all `Shared`); the
+  /// rest are the app's segments. New instructions taken up go last of the kit's own (`AgentContextPart.TakeUpInstructions`). 0 on work
+  /// begun before 2.29.0: all of them are taken as the kit's.
+  public int OwnSegments = 0;
+  public List<LlmMessage> Messages = [];
+  public List<AgentTool> Tools = [];
+  /// The tool arguments the work fixes (`Skill.Pinned`), each value as JSON in one spelling: left out of the tools the
+  /// model is offered, and what each call of those tools runs with.
+  public List<ToolPin> Pins = [];
+  /// The files its tools handed back this turn, still to be shown after the turn's results (`ToolAnswer`).
+  public List<LlmContentBlock> Shown = [];
+  /// What the record has listed of the work's context (`AgentContextPart.NewParts`): the system segments as they stood, whether the
+  /// tools, how many messages, how many of them the work was given, and how many characters of results were cleared since.
+  public string PartsSystem = "";
+  public bool PartsTools = false;
+  public int PartsMessages = 0;
+  public int GivenMessages = -1;
+  public int Cleared = 0;
+  public List<string> Scopes = [];
+  public List<LlmLimit> Limits = [];
+  /// The model key every call of the work runs on (`AgentTask.Key`). "": the app's default.
+  public string Key = "";
+
+  public bool Typed = false;
+  public int Turn = 0;
+  public int MaxTurns = 0;
+  public int SameCall = 3;
+  public int ClearPast = 0;
+  /// The calls it refuses and goes on (`StopWhen`): the most tool calls, the most of one tool (`Action`/`Most`), and
+  /// the most it refuses before its next call is its last.
+  public int MostToolCalls = 0;
+  public List<ToolCap> ToolCaps = [];
+  /// ⭐ ONE COUNT FOR THE WORK, WHATEVER ROUTE A CALL TAKES: the calls counted that this attempt did not make itself —
+  /// an earlier attempt's (`AgentLoop.ContinueCount`), handed-on work's that came back (`AgentWait.PieceCameBack`), the provider's web tool
+  /// uses (`AgentLoop.Answered`) — and the calls lent to handed-on work still out (`WorkAbove.StartChild`).
+  public int Counted = 0;
+  public int Lent = 0;
+  public int MostRefused = 5;
+  public int Refused = 0;
+  /// Whether its last answer is asked for in words when the turns run out; whether too many calls were refused, so the
+  /// next call is that last one; whether that last call is the one being made; and whether the work ended so.
+  public bool LastWords = true;
+  public bool WrapUp = false;
+  public bool Wrapping = false;
+  public bool LimitReached = false;
+  /// Failed attempts in a row, and whether the work has already consulted because it was stuck.
+  public int Failures = 0;
+  public int StuckAfter = 2;
+  public bool ConsultedWhenStuck = false;
+  public string LastProblem = "";
+  /// Advice that arrived while a turn's tools were being answered: it goes to the model after their answers.
+  public string Advice = "";
+  public string Consults = "";
+  /// Each tool call made so far, as `name arguments` — how going in circles is seen.
+  public List<string> Calls = [];
+
+  /// The tools of the turn under way that are still to answer, and the answers so far: what a wait stops between.
+  public List<LlmContentBlock> Pending = [];
+  public List<LlmContentBlock> Answered = [];
+  /// The model's id for the call the work is waiting on.
+  public string WaitingToolUse = "";
+  /// Whether the model may ask a person, whether stuck work does, how many questions it may put, and how many it has.
+  public bool PeopleMayChoose = false;
+  public bool PeopleWhenStuck = false;
+  public int PeopleMost = 3;
+  public int PeopleAsked = 0;
+  public bool AskedPersonWhenStuck = false;
+  /// The problem stuck work is about to ask a person about, once the turn under way is answered.
+  public string StuckAsk = "";
+  /// Which attempt this is, of how many.
+  public int Attempt = 1;
+  public int MaxAttempts = 1;
+
+  /// The piece of work that handed this one on, how far under the top it is, and the agents above it from the
+  /// nearest up — what a person is shown when it asks them something. Null, 0 and none: it is the top.
+  public Guid? Parent;
+  public int Depth = 0;
+  public List<string> Above = [];
+  /// The work it has handed on and is waiting for, and how many pieces it has handed on in all.
+  public List<WorkAbove.HandedOn> Legs = [];
+  public int HandedOnCount = 0;
+  /// What people had told the agent when the work started: the instruction set and its hash, and the text sent.
+  public int InstructionSet = 0;
+  public string InstructionSetHash = "";
+  public string Told = "";
+  public string ToldWords = "";
+  /// Whether the model may suggest an instruction for the agent, and how many this work has.
+  public bool Suggests = false;
+  public int Suggested = 0;
+  /// The work it handed outside that the model has not yet heard the end of; what it has heard the end of; each stall
+  /// it has been told of (`id/attempt/heard`); and what came back while a turn's tools were answered, still to be said.
+  public List<Guid> Outside = [];
+  public List<Guid> Returned = [];
+  public List<string> StallsTold = [];
+  public List<string> Arrived = [];
+  /// The conversation this work is a turn of (`AgentRef.Converse`). Null: none — and work it hands outside is waited for
+  /// by the work itself.
+  public Guid? Conversation;
+}

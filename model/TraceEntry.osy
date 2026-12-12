@@ -1,0 +1,18 @@
+namespace Osysharp.Agents;
+
+/// What a new line is written from.
+public class TraceEntry {
+  public TraceKind Kind = TraceKind.Started;
+  public string Summary = "";
+  public string Model = "";
+  public string RouteRule = "";
+  public int Attempts = 0;
+  public Guid? Call;
+  public long CostMicros = 0;
+  public string Tool = "";
+  public Guid? Help;
+  /// The content, as JSON. Null: none.
+  public string? PayloadJson;
+  /// A model call: what it was given that the call before it was not, each part named, with its size (`AgentContextPart`).
+  public List<AgentContextPart.Entry> Parts = [];
+}

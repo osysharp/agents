@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// A piece of work could not be finished.
+[Event("Agent work failed")]
+public sealed class AgentTaskFailed {
+  public AgentTask Task;
+  /// What went wrong, in a sentence.
+  public string Problem = "";
+}

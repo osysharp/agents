@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHO READS THE RECEIPTS OF WORK CHARGED TO PARTICULAR SCOPES — a piece of work at a time, by what its caller
+/// charged it to (`AgentTask.ChargedTo`, one scope a line: `Agents.Of<T>().On("report:" + report.Id)`). It is the
+/// answer for an app of many tenants, where `ReadsAllAgentWork` — one answer for the whole app — would show one
+/// organisation another's work: `policy ReadsAgentWorkOf(string chargedTo) => Report.Any(r => chargedTo.Contains("report:"
+/// + r.Id.ToString()) && …);`. Figures, not words, exactly as `ReadsAllAgentWork`. Nobody, until the app says.
+virtual policy ReadsAgentWorkOf(string chargedTo) => false;

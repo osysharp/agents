@@ -1,0 +1,8 @@
+namespace Osysharp.Agents;
+
+/// A piece of work was stopped before it finished: its turns or its money ran out, or somebody called it off.
+[Event("Agent work stopped")]
+public sealed class AgentTaskStopped {
+  public AgentTask Task;
+  public string Why = "";
+}

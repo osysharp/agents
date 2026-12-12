@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// A question an agent put to a person has its answer — or will get none.
+[Event("Agent question closed")]
+public sealed class AgentQuestionClosed { public AgentHelp Question; }

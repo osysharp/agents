@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// An agent's place changed: it was paused or resumed, or its sponsor was named.
+[Event("Agent paused, resumed or sponsored")]
+public sealed class AgentSeatChanged { public AgentSeatChange Change; }

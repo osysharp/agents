@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// An agent proposed something it may not do alone: a person decides.
+[Event("Agent proposed an action")]
+public sealed class AgentProposed { public AgentProposal Proposal; }

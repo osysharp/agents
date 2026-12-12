@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+// What happens to an agent's work, told as events. Hear one with `[On]`: `[On] void TellTheLead(AgentTaskFailed e) { … }`.
+
+/// An agent was given a piece of work.
+[Event("Agent work started")]
+public sealed class AgentTaskStarted { public AgentTask Task; }

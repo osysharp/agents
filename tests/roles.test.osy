@@ -74,7 +74,7 @@ void pausing_and_sponsoring_are_for_who_the_app_names_and_each_is_written_down()
     UnitOfWork.Commit();
     Assert.Equal(Omar.Id, AgentSeat.Single(s => s.Agent == NightInspector).Sponsor!.Id);
     // Every change is on the record, newest first: who, what, when and why.
-    var changes = SeatChangesOf(NightInspector);
+    var changes = AgentSeatChange.ChangesOf(NightInspector);
     Assert.Equal(3, changes.Count);
     Assert.Equal(1, changes.Count(c => c.What == AgentSeatChangeKind.Sponsored && c.Sponsor!.Id == Omar.Id && c.By!.Id == Dana.Id));
     Assert.Equal(1, changes.Count(c => c.What == AgentSeatChangeKind.Resumed && c.By!.Id == Dana.Id && c.Why == "The scale had been knocked. It is fixed."));
@@ -86,11 +86,11 @@ void pausing_and_sponsoring_are_for_who_the_app_names_and_each_is_written_down()
     // Pausing what is paused, or resuming what works, writes nothing.
     AgentSeat.Resume(NightInspector);
     UnitOfWork.Commit();
-    Assert.Equal(3, SeatChangesOf(NightInspector).Count);
+    Assert.Equal(3, AgentSeatChange.ChangesOf(NightInspector).Count);
     // The record is written by doing the thing, never by hand — not even by the lead — and is never changed.
     Assert.Denied(() => { ForgeSeatChange(NightInspector, Nell); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
-    Assert.Denied(() => { SeatChangesOf(NightInspector)[0].Delete(); UnitOfWork.Commit(); });
+    Assert.Denied(() => { AgentSeatChange.ChangesOf(NightInspector)[0].Delete(); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
   }
   // It works again.
@@ -117,38 +117,38 @@ void a_person_is_taken_off_how_they_oversaw_the_agents_and_what_they_did_stays()
     AgentSeat.NameSponsor(NightInspector, Bo);
     UnitOfWork.Commit();
     // The new sponsor answers for the agent now, so he is to be replaced before he is taken off it.
-    Assert.Equal("they sponsor Inspector: name another sponsor first", WhatWaitsOnThem(Bo));
+    Assert.Equal("they sponsor Inspector: name another sponsor first", Agents.WhatWaitsOn(Bo));
     // Whoever paused it is owed nothing.
-    Assert.Equal("", WhatWaitsOnThem(Nell));
+    Assert.Equal("", Agents.WhatWaitsOn(Nell));
   }
   // Only whoever erases the agents' records takes a person off them.
-  runas (Dana) { Assert.Denied(() => ForgetWhoOversawAgents(Nell)); }
+  runas (Dana) { Assert.Denied(() => Agents.ForgetWhoOversaw(Nell)); }
   runas (Rita) {
-    Assert.Equal(1, ForgetWhoOversawAgents(Nell));
+    Assert.Equal(1, Agents.ForgetWhoOversaw(Nell));
     UnitOfWork.Commit();
   }
   runas (Dana) {
-    var paused = SeatChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Paused);
+    var paused = AgentSeatChange.ChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Paused);
     Assert.Null(paused.By);
     Assert.Equal("It graded forty crates as short in ten minutes.", paused.Why);
     Assert.Equal(new DateTime(2031, 4, 7, 22, 0, 0, DateTimeKind.Utc), paused.At);
     // The others' changes still say who made them.
-    Assert.Equal(Dana.Id, SeatChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Resumed).By!.Id);
+    Assert.Equal(Dana.Id, AgentSeatChange.ChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Resumed).By!.Id);
     // The lead lets the clerk flag crates alone, and later leaves: she is taken off that rule and her changes too.
     AgentStandingRule.AllowAlone("Packhouse.Clerk", Actions.Of(FlagCrate));
     UnitOfWork.Commit();
   }
   runas (Rita) {
     // Two changes to the inspector's place (resumed, a sponsor named) and the rule she gave.
-    Assert.Equal(3, ForgetWhoOversawAgents(Dana));
+    Assert.Equal(3, Agents.ForgetWhoOversaw(Dana));
     UnitOfWork.Commit();
   }
   runas (Dana) {
     var rule = AgentStandingRule.Single();
     Assert.Null(rule.GrantedBy);
     Assert.Null(rule.RevokedAt);
-    Assert.Equal(Bo.Id, SeatChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Sponsored).Sponsor!.Id);
-    Assert.Null(SeatChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Sponsored).By);
+    Assert.Equal(Bo.Id, AgentSeatChange.ChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Sponsored).Sponsor!.Id);
+    Assert.Null(AgentSeatChange.ChangesOf(NightInspector).Single(c => c.What == AgentSeatChangeKind.Sponsored).By);
   }
 }
 
@@ -217,12 +217,12 @@ void a_proposal_put_to_somebody_else_is_decided_by_who_the_app_names() {
   runas (Nell) { Assert.Equal(0, AgentProposal.Count()); }
   // The auditor reads it, and it is not his to decide.
   runas (Omar) {
-    var refused = Assert.Throws<AgentRefused>(() => ApproveAgentProposal(AgentProposal.Single()));
+    var refused = Assert.Throws<AgentRefused>(() => AgentProposal.Single().Approve());
     Assert.Equal("This proposal is not put to you.", refused.Message);
   }
   // The deputy decides it. It runs as the clerk, on his say.
   runas (Hale) {
-    var decision = ApproveAgentProposal(AgentProposal.Single());
+    var decision = AgentProposal.Single().Approve();
     Assert.Equal(ProposalStatus.Done, decision.Status);
     Assert.Equal(Hale.Id, AgentProposal.Single().DecidedBy!.Id);
   }

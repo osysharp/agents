@@ -1,0 +1,27 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// What a skill needs of the model that does it — what the app's router decides from.
+public class ModelNeeds {
+  /// What kind of work it is.
+  public LlmTaskKind Kind = LlmTaskKind.Reason;
+  /// Whether a person is waiting for the answer.
+  public LlmLatencySensitivity Latency = LlmLatencySensitivity.Background;
+  /// The lowest quality rank that may do it, on the scale the app's router ranks its models by.
+  public int MinQuality = 0;
+  /// One of the app's models, by name, when the skill must be done by that one. It can only narrow what the router admits.
+  public string? Model;
+  /// The most tokens one answer may run to. 0: the model's own.
+  public int MaxTokens = 0;
+  /// ⭐ HOW HARD THE MODEL WORKS on every call of the work (`LlmEffort`, Low to Max) — sent with the provider's adaptive
+  /// thinking, whose thinking comes back and goes back each turn as it came. Null: the provider's default. A skill
+  /// that says none takes its agent's.
+  public LlmEffort? Effort;
+  /// ⭐ THE PROVIDER'S OWN WEB TOOLS the model is offered on every call of the work (`LlmServerTool`: web search, web
+  /// fetch, their most uses and domains). Held to your organization's policy: a work that offers them where the
+  /// organization forbids them is refused before it starts, and every call is judged again as it leaves — the domains
+  /// narrowed to the organization's list, each use reserved against the work's budgets. Empty: none. A skill that
+  /// offers none takes its agent's.
+  public List<LlmServerTool> ServerTools = [];
+}

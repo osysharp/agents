@@ -1,0 +1,13 @@
+namespace Osysharp.Agents;
+
+// Asking a person — the last rung of the ladder of help. The work stops where it stands until they have answered.
+
+/// What the model asks a person with.
+public class PersonAsk {
+  /// The one question, as the person will read it.
+  public string Question = "";
+  /// What they need to know to answer it: they see nothing else of the work.
+  public string Context = "";
+  /// The answers to choose between, when the question has a few. Leave it empty for an answer in words.
+  public List<string> Options = [];
+}

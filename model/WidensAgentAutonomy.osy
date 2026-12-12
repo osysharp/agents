@@ -1,0 +1,5 @@
+namespace Osysharp.Agents;
+
+/// Who may tell an agent "from now on, do this alone" — a standing rule for the work it does for them — and take
+/// it back. Nobody, until the app says: `policy WidensAgentAutonomy => IsLead;`.
+virtual policy WidensAgentAutonomy => false;

@@ -1,0 +1,27 @@
+namespace Osysharp.Agents;
+
+// What a model was given — each part named, with its size, on the record (914 A8) — and the files a tool hands back for
+// the model to look at (914 A9).
+
+/// What one part of a model's context is. ⚠ Appended, never inserted: an enum is stored by position.
+public enum ContextPartKind {
+  /// The kit's own: who the agent is, what it was made for, and what may be decided only by a person.
+  [Label("The agent")] Agent,
+  /// The kit's own: the job — the skill's description and instructions.
+  [Label("The skill")] Skill,
+  /// The kit's own: what people have told the agent since it was written.
+  [Label("Instructions")] Instructions,
+  /// One of the app's own system segments (`Skill.SystemFor`, `Ask(turns, system)`).
+  [Label("System segment")] System,
+  /// The tools the work offers, all together.
+  [Label("Tools")] Tools,
+  /// A message: the brief, an earlier turn, the model's answer, what was said to it.
+  [Label("Message")] Message,
+  /// What the work's tools answered in one turn.
+  [Label("Tool results")] ToolResults,
+  /// A file the model is shown: a picture or a PDF.
+  [Label("File")] File,
+  /// The results of earlier tool calls were cleared to a line each (`StopWhen.ClearResultsPast`): `Size` is how many
+  /// characters went.
+  [Label("Cleared")] Cleared,
+}

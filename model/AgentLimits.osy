@@ -1,0 +1,14 @@
+namespace Osysharp.Agents;
+
+/// What an agent may spend, and how much it may do at once.
+public class AgentLimits {
+  /// The most one piece of work may spend on models, in US dollars. Null: the skill's, else the app's `TaskBudget`.
+  public decimal? PerTask;
+  /// The most the agent may spend in a day (UTC), in US dollars. Null: no limit of its own.
+  public decimal? Daily;
+  /// ⭐ THE MOST TOOL CALLS ONE CONVERSATION TURN MAKES (`Ask`, `Stream`, a turn of `Converse`): a turn is one piece of
+  /// work, offered every tool the agent's skills hold, and its calls are counted together. 0: the largest
+  /// `StopWhen.MostToolCalls` among the skills that set one — and none when no skill sets one. Each tool is held, too,
+  /// to the strictest `StopWhen.PerTool` any of its skills sets on it.
+  public int MostToolCalls = 0;
+}

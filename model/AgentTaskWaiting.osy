@@ -1,0 +1,9 @@
+namespace Osysharp.Agents;
+
+/// A piece of work stopped on a person, and goes on when they have decided or answered.
+[Event("Agent work is waiting on a person")]
+public sealed class AgentTaskWaiting {
+  public AgentTask Task;
+  /// What it waits on, in a few words.
+  public string On = "";
+}

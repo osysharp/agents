@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// What an agent's work said was erased, or whose it was taken off it.
+[Event("Agent work erased")]
+public sealed class AgentWorkErased {
+  /// The top piece of the work.
+  public AgentTask Task;
+  /// True when who it was for and what it was about went too; false when only what it said did.
+  public bool Anonymised = false;
+  public string Why = "";
+}

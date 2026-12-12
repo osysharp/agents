@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// What an agent proposes itself, during a piece of work. Always `Proposed`, like anybody's.
+public class WorkInstruction {
+  public Guid Task;
+  public string Agent = "";
+  public string Skill = "";
+  public string Guidance = "";
+  public string Why = "";
+}

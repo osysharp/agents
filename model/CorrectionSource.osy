@@ -1,0 +1,10 @@
+namespace Osysharp.Agents;
+
+/// Who a correction is from. ⚠ Appended, never inserted.
+public enum CorrectionSource {
+  /// A person who saw the work said what was wrong (`AgentCorrection.Correct`).
+  [Label("A person")] Person,
+  /// Something that happened to the work afterwards showed it — a retry with a stronger model, a review that sent it
+  /// back, a conflict — and the app's own code said so (`AgentCorrection.CorrectFromOutcome`).
+  [Label("An outcome")] Outcome,
+}

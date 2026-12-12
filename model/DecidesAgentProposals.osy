@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// ⭐ WHO DECIDES A PROPOSAL THAT WAS NOT PUT TO THEM. A proposal is put to the person the work is for — to the
+/// agent's sponsor when it is for nobody — and that person decides it. This says who else may: whoever supervises
+/// the agents, until the app says otherwise (`policy DecidesAgentProposals => SupervisesAgents || IsFinance;`).
+/// A yes still runs as whoever said it, and never past what they may do themselves.
+virtual policy DecidesAgentProposals => SupervisesAgents;

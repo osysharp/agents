@@ -256,7 +256,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     Assert.Contains("It asked for FlagCrate (changes data); Steward, which handed this work on, may not do that alone, so it was put to Ada.",
       Trajectory.Said(piece.Id));
     Assert.Equal(0, Crate.Count(c => c.Flag == "short"));
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(AgentProposal.Single()).Status);
+    Assert.Equal(ProposalStatus.Done, AgentProposal.Single().Approve().Status);
     LetItGoOn();
     AssertNothingLeft(first.Task);
 
@@ -391,7 +391,7 @@ void a_child_never_holds_more_than_its_parent() {
     Assert.Equal("Inspector, which waits for a decision from Ada", AgentTask.Single(t => t.Id == shown).WaitingOn);
 
     // Ada says yes: it runs as her and as the inspector, and both pieces of work go on to their end.
-    Assert.Equal(ProposalStatus.Done, ApproveAgentProposal(proposal).Status);
+    Assert.Equal(ProposalStatus.Done, proposal.Approve().Status);
     LetItGoOn();
     Assert.Equal(["Usher · Take in delivery: Done", "  Inspector · Grade crate: Done"], Trajectory.Tree(shown));
     var asInspector = Actor.Of<Inspector>().Id;
@@ -417,7 +417,7 @@ void a_child_never_holds_more_than_its_parent() {
     ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
     run = RunYard("ada@packhouse.example").Task;
     Assert.Equal(1, AgentTask.Count(t => t.Root.Id == run || t.Id == run));
-    AnswerAgentQuestion(AgentHelp.Single(h => h.Status == HelpStatus.Waiting), "Yes.");
+    AgentHelp.Single(h => h.Status == HelpStatus.Waiting).Reply("Yes.");
   }
   // Nobody is signed in while the work goes on.
   LetItGoOn();
@@ -486,7 +486,7 @@ void a_yes_does_not_make_a_piece_do_what_the_work_above_it_now_never_does() {
   runas (Dana) { CloseTheYard(); }
   runas (Ada) {
     // The gate of the work above is asked again as she decides: her yes runs nothing.
-    var decided = ApproveAgentProposal(AgentProposal.Single());
+    var decided = AgentProposal.Single().Approve();
     Assert.Equal(ProposalStatus.Stale, decided.Status);
     Assert.Equal("Inspector may no longer do this at all, so it was not done.", decided.Said);
     Assert.Equal(0, Crate.Count(c => c.Flag == "short"));
@@ -534,7 +534,7 @@ void an_approval_from_depth_two_reaches_the_root_requester() {
     Assert.Equal(Ada.Id, proposal.DecideBy!.Id);
     Assert.Equal("Clerk, working for Foreman, working for Director", proposal.AskedThrough);
     Assert.Equal("It weighs 8 kg, under the 10 a crate must.", proposal.Why);
-    Assert.Equal(1, ProposalsForMe().Count);
+    Assert.Equal(1, AgentProposal.ForMe().Count);
   }
   // Three days. Nothing runs, and nothing is asked of a model.
   TestClock.Advance(TimeSpan.FromDays(3));
@@ -546,7 +546,7 @@ void an_approval_from_depth_two_reaches_the_root_requester() {
     Assert.Equal(["Director · Run the yard: Waiting", "  Foreman · Take in delivery: Waiting", "    Clerk · Settle crate: Waiting"], Trajectory.Tree(top));
 
     // Ada approves: the flag is set as her and as the clerk — the piece that proposed it — for exactly what was shown.
-    var decided = ApproveAgentProposal(AgentProposal.Single());
+    var decided = AgentProposal.Single().Approve();
     Assert.Equal(ProposalStatus.Done, decided.Status);
     var asClerk = Actor.Of<Clerk>().Id;
     Assert.Equal(1, Crate.Count(c => c.Code == "A-2" && c.Flag == "short" && c.ChangedBy == asClerk));
@@ -592,11 +592,11 @@ void a_process_waits_for_a_whole_tree_and_what_is_proposed_goes_to_the_sponsor_o
   }
   // Nobody is signed in while a process runs, so the work is for nobody — and what the clerk proposes is put to
   // whoever answers for the agent at the TOP: the auditor, who sponsors the director. Not to the clerk's own sponsor.
-  runas (Dana) { Assert.Equal(0, ProposalsForMe().Count); }
+  runas (Dana) { Assert.Equal(0, AgentProposal.ForMe().Count); }
   runas (Omar) {
-    var proposal = ProposalsForMe().Single();
+    var proposal = AgentProposal.ForMe().Single();
     Assert.Equal("Clerk, working for Foreman, working for Director", proposal.AskedThrough);
-    Assert.Equal(ProposalStatus.Rejected, RejectAgentProposal(proposal, "Leave it for the lead.").Status);
+    Assert.Equal(ProposalStatus.Rejected, proposal.Reject("Leave it for the lead.").Status);
   }
   LetItGoOn();
   runas (Ada) {

@@ -1,8 +1,0 @@
-// Trying a piece of work again, by hand — after it failed, was stopped or was called off.
-namespace Osysharp.Agents;
-
-using Osysharp.Identity;
-using Osysharp.Llm;
-
-/// What a piece of work was given, read back from its record.
-class GivenBrief { public string Text = ""; }

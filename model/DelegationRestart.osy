@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+public class DelegationRestart {
+  public Guid Id;
+  /// True: a new attempt, which any host may take. False: the host that holds it resumes it from where it stood.
+  public bool Fresh = true;
+}

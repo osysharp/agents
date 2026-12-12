@@ -1,0 +1,48 @@
+namespace Osysharp.Agents;
+
+/// ⭐ THE TREE OF A PIECE OF WORK — who handed what to whom, where each piece stands, what each cost and what the
+/// whole cost.
+///
+///     foreach (var node in WorkTree.Of(task)) { … node.Depth, node.Agent, node.Status, node.WaitingOn, node.TreeMicros … }
+///
+/// Read as whoever asks: a person sees the tree of the work they asked for, whoever supervises or audits sees any.
+public class WorkTree {
+  /// Every piece of the work `task` is part of, the top first and each piece followed by what it handed on, in the
+  /// order it was handed on — by `Sequence`, never by the clock, which reads the same for two pieces of one instant.
+  public static List<WorkNode> Of(AgentTask task) {
+    var root = task.Root ?? task;
+    List<AgentTask> all = [root];
+    foreach (var under in AgentTask.Where(t => t.Root == root).OrderBy(t => t.Sequence).ThenBy(t => t.StartedAt).ToList()) { all.Add(under); }
+    List<WorkNode> nodes = [];
+    Place(root, all, nodes);
+    return nodes;
+  }
+
+  /// What a piece of work and everything it handed on spent on models, in millionths of a US dollar.
+  public static long CostOf(AgentTask task) {
+    long spent = 0;
+    foreach (var node in Of(task)) { if (node.Task == task.Id) { spent = node.TreeMicros; } }
+    return spent;
+  }
+
+  /// The pieces `task` handed on itself, in the order it handed them on.
+  public static List<AgentTask> HandedOnBy(AgentTask task) {
+    return AgentTask.Where(t => t.Parent == task).OrderBy(t => t.Sequence).ThenBy(t => t.StartedAt).ToList();
+  }
+
+  static long Place(AgentTask piece, List<AgentTask> all, List<WorkNode> nodes) {
+    var node = new WorkNode {
+      Task = piece.Id, Parent = piece.Parent == null ? null : piece.Parent!.Id, Depth = piece.Depth,
+      Agent = AgentLoop.BareName(piece.Agent), Skill = piece.Skill == "" ? "" : Skills.Words(AgentLoop.BareName(piece.Skill)), About = piece.About,
+      Status = piece.Status, WaitingOn = piece.WaitingOn, Outcome = piece.Outcome, OwnMicros = piece.SpentMicros,
+      LimitMicros = piece.LimitMicros, ModelCalls = piece.ModelCalls, Attempt = piece.Attempt, StartedAt = piece.StartedAt, EndedAt = piece.EndedAt,
+    };
+    nodes.Add(node);
+    long spent = piece.SpentMicros;
+    foreach (var under in all) {
+      if (under.Parent != null && under.Parent!.Id == piece.Id) { spent = spent + Place(under, all, nodes); }
+    }
+    node.TreeMicros = spent;
+    return spent;
+  }
+}

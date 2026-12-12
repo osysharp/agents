@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// A turn under way: its receipt, and whether it is working or waiting.
+class TurnNow {
+  public Guid Id;
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+}

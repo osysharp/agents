@@ -1,0 +1,4 @@
+namespace Osysharp.Agents;
+
+/// The skill is not one the agent holds.
+public class SkillNotHeld : AgentRefused { }

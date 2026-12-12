@@ -1,0 +1,7 @@
+namespace Osysharp.Agents;
+
+/// Why a host says the work failed.
+public class DelegationFailed {
+  public DelegationFailure Code = DelegationFailure.Other;
+  public string Text = "";
+}

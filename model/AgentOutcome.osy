@@ -1,0 +1,26 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Llm;
+
+/// How a piece of work ended, and what it handed back.
+public class AgentOutcome<T> {
+  /// What the skill promises, when `Status` is `Done`.
+  public T Result;
+  public AgentTaskStatus Status = AgentTaskStatus.Working;
+  /// The receipt's id — `AgentTask.Single(t => t.Id == outcome.Task)`.
+  public Guid Task;
+  /// What it spent on models, in millionths of a US dollar.
+  public long CostMicros = 0;
+  /// The problem, when it did not finish.
+  public string Problem = "";
+
+  /// Its turns ran out (or too many of its calls were refused), and it was asked once more for what it had — see
+  /// `StopWhen.LastTurnInWords`. `Problem` names the limit and what the model said last.
+  public bool LimitReached = false;
+
+  public bool Done => Status == AgentTaskStatus.Done;
+  /// It stopped on a person — a proposal to decide, a question to answer — and goes on when they have. `Task` is its
+  /// receipt; its end is told as an event (`AgentTaskFinished`, `AgentTaskFailed`, `AgentTaskStopped`). Inside a
+  /// workflow `Do` never answers this: the run waits with the work.
+  public bool Waiting => Status == AgentTaskStatus.Waiting;
+}

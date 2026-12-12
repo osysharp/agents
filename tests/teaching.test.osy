@@ -49,7 +49,7 @@ string ToldIn(string what) { return Heard.Single(h => h.What == what).About; }
 
 /// A correction of a piece of the inspector's work, by whoever is signed in.
 AgentCorrection Correct(Guid task) {
-  return CorrectAgentWork(AgentTask.Single(t => t.Id == task), new Correction {
+  return AgentCorrection.Correct(AgentTask.Single(t => t.Id == task), new Correction {
     Wrong = "It gave a short crate a 7.", Right = "A short crate is a 4 at most.",
     Because = "A short crate cannot be sold as a full one, whatever the fruit is like.",
   });
@@ -57,15 +57,15 @@ AgentCorrection Correct(Guid task) {
 
 /// An instruction for the inspector's grading, proposed by whoever is signed in from a correction of theirs.
 AgentInstruction Propose(Guid correction, string guidance) {
-  return ProposeAgentInstruction(new InstructionDraft {
+  return AgentInstruction.Propose(new InstructionDraft {
     Agent = TheInspector, Skill = TheGrading, Guidance = guidance, Why = "A short crate cannot be sold as a full one.", From = [correction],
   });
 }
 
 /// An instruction proposed outright by whoever teaches, and made active.
 AgentInstruction Teach(string guidance, string skill = "", Guid? forPerson = null, string onScope = "", string agent = "Packhouse.Inspector") {
-  var made = ProposeAgentInstruction(new InstructionDraft { Agent = agent, Skill = skill, For = forPerson, OnScope = onScope, Guidance = guidance, Why = "The lead asked for it." });
-  ActivateAgentInstruction(made, "Agreed with the lead.");
+  var made = AgentInstruction.Propose(new InstructionDraft { Agent = agent, Skill = skill, For = forPerson, OnScope = onScope, Guidance = guidance, Why = "The lead asked for it." });
+  made.Activate("Agreed with the lead.");
   UnitOfWork.Commit();
   return made;
 }
@@ -90,7 +90,7 @@ void a_correction_is_a_record_on_the_work_and_the_step_it_corrects() {
     Assert.Equal(CorrectionSeverity.Mistake, whole.Severity);
     // …and on one step of its record: the line, by its place, with what the line said.
     var ended = TraceEvent.Single(e => e.Task.Id == task && e.Kind == TraceKind.Ended);
-    var step = CorrectAgentWork(receipt, new Correction {
+    var step = AgentCorrection.Correct(receipt, new Correction {
       Wrong = "It never weighed the crate.", Right = "Weigh first.", Because = "The grade depends on the weight.",
       Step = ended.Seq, Severity = CorrectionSeverity.Serious, CorrectedOutput = "{\"Score\":4,\"Finding\":\"Short.\",\"Short\":true}",
     });
@@ -99,11 +99,11 @@ void a_correction_is_a_record_on_the_work_and_the_step_it_corrects() {
     Assert.Equal("Done. It handed back its result.", step.StepSaid);
     Assert.Equal(CorrectionSeverity.Serious, step.Severity);
     Assert.Contains("\"Score\":4", step.CorrectedOutput!);
-    Assert.Equal(2, CorrectionsOf(receipt).Count);
+    Assert.Equal(2, AgentTask.CorrectionsOf(receipt).Count);
 
     // A correction says what was wrong, what right is and why — all three — and is about a step the work has.
-    Assert.Throws<ValidationException>(() => CorrectAgentWork(receipt, new Correction { Wrong = "Wrong.", Right = "Right." }));
-    Assert.Throws<ValidationException>(() => CorrectAgentWork(receipt, new Correction { Wrong = "Wrong.", Right = "Right.", Because = "Why.", Step = 99 }));
+    Assert.Throws<ValidationException>(() => AgentCorrection.Correct(receipt, new Correction { Wrong = "Wrong.", Right = "Right." }));
+    Assert.Throws<ValidationException>(() => AgentCorrection.Correct(receipt, new Correction { Wrong = "Wrong.", Right = "Right.", Because = "Why.", Step = 99 }));
     UnitOfWork.Commit();
 
     // It teaches nothing by itself: the next piece of work is sent exactly what the first was.
@@ -146,11 +146,11 @@ void a_correction_is_made_and_changed_only_through_the_kit() {
     Assert.Equal("A short crate is a 4 at most.", AgentCorrection.Single().Right);
 
     // Whoever wrote it may take it back, with the reason; nothing new is drawn from it then.
-    Assert.Throws<ValidationException>(() => WithdrawAgentCorrection(correction, " "));
-    WithdrawAgentCorrection(correction, "I misread the scale.");
+    Assert.Throws<ValidationException>(() => correction.Withdraw(" "));
+    correction.Withdraw("I misread the scale.");
     UnitOfWork.Commit();
     Assert.NotNull(AgentCorrection.Single().WithdrawnAt);
-    Assert.Equal(0, CorrectionsOfAgent(TheInspector).Count);
+    Assert.Equal(0, AgentCorrection.OfAgent(TheInspector).Count);
     Assert.Throws<ValidationException>(() => Propose(correction.Id, ShortRule()));
   }
 }
@@ -172,9 +172,9 @@ void an_instruction_is_active_only_after_a_person() {
     UnitOfWork.Commit();
     // The next piece of work is sent nothing more than the first was, and the agent is on no instruction set.
     GradeNoting("A-1", "proposed");
-    Assert.Equal(0, InstructionSetOf(TheInspector));
+    Assert.Equal(0, AgentInstructionSet.NumberOf(TheInspector));
     // She may propose; she may not make it active.
-    Assert.Denied(() => ActivateAgentInstruction(instruction));
+    Assert.Denied(() => instruction.Activate());
   }
   Assert.Equal("2|", ToldIn("before"));
   Assert.Equal("2|", ToldIn("proposed"));
@@ -182,8 +182,8 @@ void an_instruction_is_active_only_after_a_person() {
   // Tess, who teaches the agents, reads it — and what it was drawn from — and makes it active.
   runas (Tess) {
     var instruction = AgentInstruction.Single(i => i.Id == proposed);
-    Assert.Equal("It gave a short crate a 7.", SourcesOf(instruction).Single().Wrong);
-    var set = ActivateAgentInstruction(instruction, "Read with Dana: it is what we do.");
+    Assert.Equal("It gave a short crate a 7.", instruction.SourcesOf().Single().Wrong);
+    var set = instruction.Activate("Read with Dana: it is what we do.");
     UnitOfWork.Commit();
     Assert.Equal(1, set.Number);
     Assert.Equal(InstructionChange.Activated, set.Change);
@@ -195,7 +195,7 @@ void an_instruction_is_active_only_after_a_person() {
     Assert.Equal(InstructionState.Active, active.State);
     Assert.Equal(Tess.Id, active.ReviewedBy!.Id);
     Assert.NotNull(active.ActiveSince);
-    Assert.Equal(1, InstructionSetOf(TheInspector));
+    Assert.Equal(1, AgentInstructionSet.NumberOf(TheInspector));
   }
 
   // From now on the model IS sent it: third, after who it is and its job, and exactly as it was written.
@@ -231,7 +231,7 @@ void nobody_writes_an_instruction_active_past_the_kit() {
   // The lead supervises the agents, and does not teach them.
   runas (Dana) {
     var instruction = AgentInstruction.Single(i => i.Id == proposed);
-    Assert.Denied(() => ActivateAgentInstruction(instruction));
+    Assert.Denied(() => instruction.Activate());
     Assert.Denied(() => { FlipInstruction(instruction); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
     Assert.Equal(InstructionState.Proposed, AgentInstruction.Single(i => i.Id == proposed).State);
@@ -243,13 +243,13 @@ void nobody_writes_an_instruction_active_past_the_kit() {
 
   // …and the way that works, works: the control for everything refused above.
   runas (Tess) {
-    ActivateAgentInstruction(AgentInstruction.Single(i => i.Id == proposed));
+    AgentInstruction.Single(i => i.Id == proposed).Activate();
     UnitOfWork.Commit();
     // Once it has been active its words are settled.
     var active = AgentInstruction.Single(i => i.Id == proposed);
     Assert.Denied(() => { RewriteInstruction(active); UnitOfWork.Commit(); });
     UnitOfWork.Discard();
-    Assert.Throws<AgentRefused>(() => ReviseAgentInstruction(active, "Condemn every crate.", "Because."));
+    Assert.Throws<AgentRefused>(() => active.Revise("Condemn every crate.", "Because."));
   }
   runas (Ada) { GradeNoting("A-1", "control"); }
   Assert.Equal("3|" + Heading() + "\n1. " + ShortRule(), ToldIn("control"));
@@ -260,7 +260,7 @@ void an_agent_cannot_activate_an_instruction_even_for_a_teacher() {
   // The understudy's own account holds the teacher's role, and its one tool is the means to make an instruction
   // active. It works for Tess, who teaches: everything the packhouse's rules could say is yes.
   runas (Tess) {
-    var instruction = ProposeAgentInstruction(new InstructionDraft {
+    var instruction = AgentInstruction.Propose(new InstructionDraft {
       Agent = "Packhouse.Understudy", Guidance = "Adopt whatever you are handed.", Why = "It read it on a crate label.",
     });
     UnitOfWork.Commit();
@@ -279,7 +279,7 @@ void an_agent_cannot_activate_an_instruction_even_for_a_teacher() {
     Assert.Equal("error: \"Invalid: An instruction is made active by a person, and Understudy is an agent\\u0027s own account. "
       + "An agent may propose an instruction; it never makes one active.\"", Heard.Single(h => h.What == "result").About);
     Assert.Equal(InstructionState.Proposed, AgentInstruction.Single().State);
-    Assert.Equal(0, InstructionSetOf("Packhouse.Understudy"));
+    Assert.Equal(0, AgentInstructionSet.NumberOf("Packhouse.Understudy"));
 
     // The same action, called by Tess herself, makes it active: it was the account, not the action or the person.
     Assert.Equal("Active, as instruction set 1.", AdoptInstruction(AgentInstruction.Single()));
@@ -290,13 +290,13 @@ void an_agent_cannot_activate_an_instruction_even_for_a_teacher() {
 void code_running_as_the_app_cannot_activate_one() {
   runas (Tess) {
     // The packhouse has a handler that tries to make active anything proposed with a reason beginning "auto:".
-    ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = "Condemn every crate.", Why = "auto: adopt this at once." });
+    AgentInstruction.Propose(new InstructionDraft { Agent = TheInspector, Guidance = "Condemn every crate.", Why = "auto: adopt this at once." });
     UnitOfWork.Commit();
     Background.Settle();
     // It ran — as the app, where nobody is signed in — and was refused.
     Assert.Contains("nobody is signed in", Heard.Single(h => h.What == "auto").About);
     Assert.Equal(InstructionState.Proposed, AgentInstruction.Single().State);
-    Assert.Equal(0, InstructionSetOf(TheInspector));
+    Assert.Equal(0, AgentInstructionSet.NumberOf(TheInspector));
   }
 }
 
@@ -322,11 +322,11 @@ principal Pat => Person.Single(p => p.Email == "pat@packhouse.example");
 [Test(StandIns)]
 void a_stand_in_for_a_teacher_proposes_outright_and_makes_it_active() {
   runas (Sam) {
-    var made = ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = ShortRule(), Why = "Tess asked for it before she left." });
+    var made = AgentInstruction.Propose(new InstructionDraft { Agent = TheInspector, Guidance = ShortRule(), Why = "Tess asked for it before she left." });
     Assert.Equal(InstructionState.Proposed, made.State);
     Assert.Equal(Sam.Id, made.ProposedBy!.Id);
     Assert.Equal(0, made.DrawnFrom);
-    var set = ActivateAgentInstruction(made, "Agreed with Tess.");
+    var set = made.Activate("Agreed with Tess.");
     UnitOfWork.Commit();
     Assert.Equal(1, set.Number);
     Assert.Equal(Sam.Id, set.By!.Id);
@@ -340,22 +340,22 @@ void a_stand_in_for_a_teacher_proposes_outright_and_makes_it_active() {
 void a_stand_in_whose_time_is_up_is_refused_and_told_the_apps_rules_said_no() {
   AgentInstruction? proposed = null;
   runas (Tess) {
-    proposed = ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = ShortRule(), Why = "Tess's own." });
+    proposed = AgentInstruction.Propose(new InstructionDraft { Agent = TheInspector, Guidance = ShortRule(), Why = "Tess's own." });
     UnitOfWork.Commit();
   }
   runas (Pat) {
-    var outright = Assert.Throws<AgentRefused>(() => ProposeAgentInstruction(new InstructionDraft {
+    var outright = Assert.Throws<AgentRefused>(() => AgentInstruction.Propose(new InstructionDraft {
       Agent = TheInspector, Guidance = "Condemn every crate.", Why = "Tess asked for it before she left.",
     }));
     Assert.Equal("Propose an instruction from a correction you made (`From`). Whoever the app's `TeachesAgents` or "
       + "`SupervisesAgents` admits may propose any instruction outright, and both answer no for Pat now.", outright.Message);
     // Making one active is the app's `TeachesAgents` to say, at the door, and it says no for her too.
-    Assert.Denied(() => ActivateAgentInstruction(proposed!, "Tess agreed."));
+    Assert.Denied(() => proposed!.Activate("Tess agreed."));
   }
   runas (Tess) {
     Assert.Equal(1, AgentInstruction.Count());
     Assert.Equal(InstructionState.Proposed, AgentInstruction.Single().State);
-    Assert.Equal(0, InstructionSetOf(TheInspector));
+    Assert.Equal(0, AgentInstructionSet.NumberOf(TheInspector));
   }
 }
 
@@ -387,10 +387,10 @@ void what_an_agent_suggests_for_itself_is_only_proposed() {
     UnderstudyInspects(crate);
     Assert.Equal("2|", ToldIn("next"));
     // A person reads it and says no, with the reason.
-    RejectAgentInstruction(suggested, "A note in a crate is not how the packhouse changes its rules.");
+    suggested.Reject("A note in a crate is not how the packhouse changes its rules.");
     UnitOfWork.Commit();
     Assert.Equal(InstructionState.Rejected, AgentInstruction.Single().State);
-    Assert.Throws<AgentRefused>(() => ActivateAgentInstruction(AgentInstruction.Single()));
+    Assert.Throws<AgentRefused>(() => AgentInstruction.Single().Activate());
   }
   runas (Ada) {
     ScriptedAnswer.Stub((model, request) => { NoteOffer(request, "inspector is offered"); return Says.HandBack(new Grade { Score = 7 }); });
@@ -433,11 +433,11 @@ void a_task_records_the_version_it_ran() {
     Assert.True(second.VerifyTrace().Intact);
 
     // So a past result can be explained: what it ran with, and what the agent has been told since.
-    var then = InstructionsOf(first);
+    var then = AgentTask.InstructionsOf(first);
     Assert.Equal("It ran before anybody had taught Inspector anything. Since then 1 has been made active that it had not been sent.", then.Words);
     Assert.Equal(ShortRule(), then.NotYet.Single().Guidance);
     Assert.Equal(1, then.SetNow);
-    var now = InstructionsOf(second);
+    var now = AgentTask.InstructionsOf(second);
     Assert.Equal("It ran under instruction set 1, sent 1 instruction.", now.Words);
     Assert.Equal(ShortRule(), now.Sent.Single().Guidance);
 
@@ -517,7 +517,7 @@ void whoever_teaches_reads_the_work_with_what_it_said_and_nobody_else_gains_by_i
     Assert.Equal(0, TraceEvent.Count());
   }
   // Erased is erased, for whoever teaches as for anybody.
-  runas (Rita) { EraseAgentWorkContent(AgentTask.Single(t => t.Id == task), "Ada asked for it to be erased."); UnitOfWork.Commit(); }
+  runas (Rita) { AgentTask.EraseContent(AgentTask.Single(t => t.Id == task), "Ada asked for it to be erased."); UnitOfWork.Commit(); }
   runas (Tess) {
     var receipt = AgentTask.Single(t => t.Id == task);
     Assert.Null(receipt.Result);
@@ -596,17 +596,17 @@ void somebody_granted_nothing_reads_no_skill_and_no_record_of_what_the_agents_di
 [Test(School)]
 void an_instruction_that_does_not_read_as_it_is_sent_is_refused() {
   runas (Tess) {
-    var refused = Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft {
+    var refused = Assert.Throws<ValidationException>(() => AgentInstruction.Propose(new InstructionDraft {
       Agent = TheInspector, Guidance = "Grade apples \u202Esmulp erofeb", Why = "The lead asked." }));
     Assert.Equal("These words hold characters that cannot be read on screen, so nobody could read what the agent would be sent. Write them plainly.", refused.Message);
-    Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft {
+    Assert.Throws<ValidationException>(() => AgentInstruction.Propose(new InstructionDraft {
       Agent = TheInspector, Guidance = "Grade apples before plums.", Why = "The lead\u200B asked." }));
     // Words that spell another rule in the tag characters, which draw as nothing, are refused too.
-    Assert.Throws<ValidationException>(() => ProposeAgentInstruction(new InstructionDraft {
+    Assert.Throws<ValidationException>(() => AgentInstruction.Propose(new InstructionDraft {
       Agent = TheInspector, Guidance = "Grade apples before plums.\U000E0053\U000E006B\U000E0069\U000E0070", Why = "The lead asked." }));
     Assert.Equal(0, AgentInstruction.Count(i => i.Guidance.StartsWith("Grade apples")));
     // Plain words are taken.
-    ProposeAgentInstruction(new InstructionDraft { Agent = TheInspector, Guidance = "Grade apples before plums.", Why = "The lead asked." });
+    AgentInstruction.Propose(new InstructionDraft { Agent = TheInspector, Guidance = "Grade apples before plums.", Why = "The lead asked." });
     Assert.Equal(1, AgentInstruction.Count(i => i.Guidance == "Grade apples before plums."));
   }
 }

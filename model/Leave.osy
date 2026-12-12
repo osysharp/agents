@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+// The gate — what an agent may do alone, what it must propose to a person first, and what it never does.
+
+/// What an agent may do with a tool. ⚠ Appended, never inserted: an enum is stored by position.
+public enum Leave {
+  /// It runs it, as the agent and never past the person it works for.
+  [Label("Alone")] Alone,
+  /// It proposes it: a person sees exactly what would be done and says yes or no. Where the app's own declaration says
+  /// so, a person the app trusts with that may say "from now on, do this alone" for work done for them
+  /// (`AgentStandingRule.AllowAlone`); where the organization's floor says so, nobody may.
+  [Label("Proposes first")] Propose,
+  /// It proposes it, every time. Nobody's "from now on" covers it.
+  [Label("Proposes every time")] ProposeEveryTime,
+  /// It does not, and nothing a person approves makes it.
+  [Label("Never")] Never,
+}

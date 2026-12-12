@@ -1,0 +1,237 @@
+namespace Osysharp.Agents;
+
+using Osysharp.Identity;
+using Osysharp.Llm;
+
+/// ⭐ WORK HANDED OUTSIDE, FROM BOTH ENDS — the agent's tool hands it out (`OutsideDelegation.HandOut`), and the host
+/// that claimed it answers back over the six calls of agents.delegation/1 (`Claim`, `ReportProgress`, `UploadArtifact`,
+/// `RecordSpend`, `Complete`, `Fail`); whoever supervises may call it off, start it again or give it longer.
+public static class OutsideDelegation {
+  /// ⭐ HAND PART OF THE WORK OUTSIDE FROM ONE OF THE AGENT'S TOOLS — an `[Action]` the agent holds answers what this
+  /// answers, and returns at once:
+  ///
+  ///     [Action("Build a prototype on a host")]
+  ///     public Delegated BuildPrototype(Design design, string instruction) {
+  ///       return OutsideDelegation.HandOut(new DelegationRequest { Kind = "prototype/1", Instruction = instruction,
+  ///                                                      Timeout = TimeSpan.FromHours(2), StaleAfter = TimeSpan.FromMinutes(10) });
+  ///     }
+  ///
+  /// The loop opens the delegation on the work's receipt as the tool returns — on the work's key, charged where it is,
+  /// out of what it has left, with the tool call that asked — and tells the model it is pending. What comes back reaches
+  /// the model later as data. The app's transport carries it to a host on `AgentDelegationOffered`. Refused outside an
+  /// agent's work (`AgentTask.DelegateOutsideFor` is the way from anywhere else), and for a kind or limits the app does not allow.
+  public static Delegated HandOut(DelegationRequest request) {
+    if (!Actions.Cause.StartsWith("agent-task:")) {
+      throw new AgentRefused("`DelegateOutside` hands work outside from one of an agent's tools, while it works. From anywhere "
+        + "else, hand out part of a piece of work under way with `DelegateOutsideFor(task, request)`.");
+    }
+    var kind = DelegationKind.CheckedRequest(request);
+    return new Delegated { Kind = kind.Name, Request = request };
+  }
+
+  /// ⭐ CLAIM A DELEGATION: the first claim binds it to the host the app names for this request, and answers the
+  /// envelope. The same host claiming again is answered the same envelope; any other is refused.
+  [Server, Authorize(HandlesDelegations)]
+  public static DelegationEnvelope ClaimWork(Guid id, int attempt) {
+    var host = CallingHost();
+    var account = AccountOf(id);
+    runas (Actor.From(account)) { return AgentDelegation.ClaimAs(id, attempt, host); }
+  }
+
+  /// ⭐ REPORT ON A DELEGATION: what it is doing now. `seq` rises with each report; one that does not is not heard again.
+  /// Heard at most once in ten seconds — a later one in that time replaces the newest — and the newest 200 are kept. A
+  /// report starts the quiet clock again, and moves a stalled delegation back to running.
+  [Server, Authorize(HandlesDelegations)]
+  public static DelegationReportAnswer ReportProgress(Guid id, int attempt, long seq, DelegationProgress p) {
+    var host = CallingHost();
+    var account = AccountOf(id);
+    runas (Actor.From(account)) { return AgentLoop.HeardAs(id, attempt, host, seq, p); }
+  }
+
+  /// ⭐ HAND A FILE BACK ON A DELEGATION — at most 25 MB, 20 files and 100 MB in all, of a type the envelope lists, whose
+  /// bytes are what the type says. The same file again (the attempt, the name and the bytes) is the same upload. Answers
+  /// its id, for `DelegationResult.Files`.
+  [Server, Authorize(HandlesDelegations)]
+  public static Guid UploadArtifact(Guid id, int attempt, string name, string contentType, byte[] bytes) {
+    var host = CallingHost();
+    var account = AccountOf(id);
+    runas (Actor.From(account)) { return FiledAs(id, attempt, host, name, contentType, bytes); }
+  }
+
+  /// ⭐ END A DELEGATION WITH ITS RESULT. The first end wins: the same result again is answered as done, a different one
+  /// is refused. A result that does not fit its kind ends the delegation `Failed`, and says why.
+  [Server, Authorize(HandlesDelegations)]
+  public static void Complete(Guid id, int attempt, DelegationResult result) {
+    var host = CallingHost();
+    var account = AccountOf(id);
+    runas (Actor.From(account)) { AgentDelegation.EndAs(id, attempt, host, result, null); }
+  }
+
+  /// ⭐ END A DELEGATION AS FAILED, with why. The first end wins, as `Complete`.
+  [Server, Authorize(HandlesDelegations)]
+  public static void Fail(Guid id, int attempt, DelegationFailed failed) {
+    var host = CallingHost();
+    var account = AccountOf(id);
+    runas (Actor.From(account)) { AgentDelegation.EndAs(id, attempt, host, null, failed); }
+  }
+
+  /// ⭐ RECORD A MODEL CALL A DELEGATION'S HOST MADE, on the meter: charged to the delegation (`delegation:<id>`) and to
+  /// everything its work is charged to, and counted on the work's receipt. `Account` is the key it actually ran on. The
+  /// app's `RecordsModelCalls` admits the host too (`policy RecordsModelCalls => ManagesModelSpend || IsBuildHost;`).
+  /// Answers the meter row's call.
+  [Server, Authorize(HandlesDelegations)]
+  public static Guid RecordSpend(Guid id, int attempt, OutsideModelCall call) {
+    var host = CallingHost();
+    var account = AccountOf(id);
+    var scopes = ScopesOfBound(id, attempt, host, account);
+    List<string> named = [];
+    foreach (var s in call.Scopes) { if (s.Trim() != "") { named.Add(s.Trim()); } }
+    foreach (var line in scopes.Split("\n")) { if (line != "" && !named.Contains(line)) { named.Add(line); } }
+    call.Scopes = named;
+    var recorded = RecordOutsideModelCall(call);
+    Raise(new AgentDelegationSpent { Delegation = id, Call = recorded });
+    return recorded;
+  }
+
+  /// What a bound delegation's spend is charged to — read as its agent, once the host is checked.
+  internal static string ScopesOfBound(Guid id, int attempt, string host, Principal account) {
+    runas (Actor.From(account)) { return BoundScopes(id, attempt, host); }
+  }
+
+  /// The host this request comes from, as the app's own code names it — refused when it names none, and always for a
+  /// caller nobody is signed in as.
+  internal static string CallingHost() {
+    if (Security.CurrentUserId == null) {
+      throw new AgentRefused("Work handed outside is answered by a host the app has signed in, never by an anonymous caller.");
+    }
+    var host = App.Setting<AgentsSetup>().Hosts.Calling().Trim();
+    if (host == "") {
+      throw new AgentRefused("This request comes from no host the app knows. The app names its host for each request: "
+        + "`public override string Calling()` on its `DelegationHosts`.");
+    }
+    if (host.Length > 200 || host.Contains("\n")) { throw new AgentRefused("A host is named on one line, in at most 200 characters."); }
+    return host;
+  }
+
+  /// The account of the agent whose work a delegation is — which every call back is carried out as. A delegation the
+  /// caller is not to know of is refused in the same words as one that does not exist.
+  internal static Principal AccountOf(Guid id) {
+    var agent = AgentDelegation.AgentOf(id);
+    if (agent == "") { throw new AgentRefused(AgentDelegation.NotYoursToAnswer()); }
+    var definition = AgentLoop.Definition(agent);
+    return Actor.Of(definition.GetType());
+  }
+
+  /// The types a host may hand back.
+  internal static List<string> FileTypes() {
+    return ["text/html", "image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml", "application/pdf",
+            "text/markdown", "text/plain", "application/json"];
+  }
+
+  /// What is wrong with a file's bytes for the type it says it is — or "": they are what it says.
+  internal static string NotWhatItSays(string contentType, byte[] b) {
+    var magic = BinaryTypeOf(b);
+    if (contentType == "image/png" || contentType == "image/jpeg" || contentType == "image/webp" || contentType == "image/gif"
+        || contentType == "application/pdf") {
+      return magic == contentType ? "" : $"It is declared {contentType}, and its bytes are not.";
+    }
+    // Every other allowed type is text: never a binary format, and UTF-8 throughout.
+    if (magic != "" || !IsUtf8Text(b)) { return $"It is declared {contentType}, and its bytes are not text."; }
+    if (contentType == "image/svg+xml" && !Encoding.UTF8.GetString(b).Contains("<svg")) { return "It is declared an SVG picture, and holds none."; }
+    return "";
+  }
+
+  /// The binary format a file's first bytes declare, or "".
+  internal static string BinaryTypeOf(byte[] b) {
+    if (b.Length >= 8 && b[0] == 137 && b[1] == 80 && b[2] == 78 && b[3] == 71) { return "image/png"; }
+    if (b.Length >= 3 && b[0] == 255 && b[1] == 216 && b[2] == 255) { return "image/jpeg"; }
+    if (b.Length >= 6 && b[0] == 71 && b[1] == 73 && b[2] == 70 && b[3] == 56) { return "image/gif"; }
+    if (b.Length >= 12 && b[0] == 82 && b[1] == 73 && b[2] == 70 && b[3] == 70 && b[8] == 87 && b[9] == 69 && b[10] == 66 && b[11] == 80) {
+      return "image/webp";
+    }
+    if (b.Length >= 5 && b[0] == 37 && b[1] == 80 && b[2] == 68 && b[3] == 70 && b[4] == 45) { return "application/pdf"; }
+    if (b.Length >= 4 && b[0] == 80 && b[1] == 75 && (b[2] == 3 || b[2] == 5)) { return "application/zip"; }
+    return "";
+  }
+
+  /// Text: no NUL, and the whole reads as UTF-8 without a replacement character.
+  internal static bool IsUtf8Text(byte[] b) {
+    for (var i = 0; i < b.Length; i++) { if (b[i] == 0) { return false; } }
+    return !Encoding.UTF8.GetString(b).Contains("�");
+  }
+
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static Guid FiledAs(Guid id, int attempt, string host, string name, string contentType, byte[] bytes) {
+    var d = AgentDelegation.Bound(id, attempt, host);
+    if (d.IsOver()) { throw new AgentRefused("This delegation has ended: " + d.Status.Label.ToLower() + "."); }
+    var shown = name.Trim();
+    if (shown == "" || shown.Length > 200 || shown.Contains("/") || shown.Contains("\\") || shown.Contains("\n") || shown.StartsWith(".")) {
+      throw new ValidationException("A file is named by a plain name of at most 200 characters: `index.html`.");
+    }
+    var type = contentType.Trim().ToLower();
+    if (!FileTypes().Contains(type)) {
+      throw new ValidationException($"{type} is not a type a host may hand back: " + string.Join(", ", FileTypes()) + ".");
+    }
+    if (bytes.Length == 0) { throw new ValidationException("A file holds something."); }
+    if (bytes.Length > 26214400) { throw new ValidationException("A file is at most 25 MB."); }
+    var lie = NotWhatItSays(type, bytes);
+    if (lie != "") { throw new ValidationException(lie); }
+    var digest = Crypto.Sha256Hex(Convert.ToBase64String(bytes));
+    var same = AgentDelegationFile.FirstOrDefault(f => f.Delegation == d && f.Attempt == attempt && f.Name == shown && f.Digest == digest);
+    if (same != null) { return same!.Id; }
+    if (d.Files >= 20) { throw new ValidationException("A delegation hands back at most 20 files."); }
+    if (d.FileBytes + bytes.Length > 104857600) { throw new ValidationException("A delegation hands back at most 100 MB in all."); }
+    var file = File.Create(shown, type, bytes);
+    var made = new AgentDelegationFile { Delegation = d, Attempt = attempt, Name = shown, ContentType = type, Size = bytes.Length, Digest = digest, File = file };
+    d.Files = d.Files + 1;
+    d.FileBytes = d.FileBytes + bytes.Length;
+    return made.Id;
+  }
+
+  /// The scopes a bound delegation's spend is charged to, itself first.
+  [Server, Authorize(IsAuthenticated), CommitsAlone]
+  internal static string BoundScopes(Guid id, int attempt, string host) {
+    var d = AgentDelegation.Bound(id, attempt, host);
+    return "delegation:" + d.Id.ToString() + "\n" + d.Scopes;
+  }
+
+  // ── in the app: calling it off, starting it again ──────────────────────────────────────────────────────────────────
+
+  /// ⭐ CALL A DELEGATION OFF: it ends `Cancelled` now, and its host hears so on its next report. For whoever the work is
+  /// theirs to stop — whoever began it, whoever supervises the agents, the agent itself, the app's own code.
+  [Server]
+  public static void Cancel(Guid id, string why = "") {
+    var account = AccountOf(id);
+    AgentDelegation.MayDirect(id, account);
+    runas (Actor.From(account)) { AgentDelegation.CancelAs(id, why); }
+  }
+
+  /// ⭐ START A DELEGATION AGAIN. `fresh` (the default): as its next attempt — nobody holds it, it waits for a host, and
+  /// every call of the attempt before is refused from now on. Not fresh: the same attempt resumed by the host that holds
+  /// it, from where it stood. Either way the app's transport hears `AgentDelegationRestarted`. At most two restarts;
+  /// after that it is called off, or a person asked. Answers the attempt.
+  [Server]
+  public static int Restart(Guid id, bool fresh = true) {
+    var account = AccountOf(id);
+    AgentDelegation.MayDirect(id, account);
+    runas (Actor.From(account)) { return AgentDelegation.RestartAs(id, fresh); }
+  }
+
+  /// ⭐ SAY THE WORK WILL WAIT LONGER FOR A DELEGATION: a stall it is in does not fail for `by` from now, and the host hears
+  /// until when on its reports (`DelegationReportAnswer.ExtendTo`). Never past its `Timeout`. Answers until when.
+  [Server]
+  public static DateTime Extend(Guid id, TimeSpan by) {
+    var account = AccountOf(id);
+    AgentDelegation.MayDirect(id, account);
+    runas (Actor.From(account)) { return AgentDelegation.ExtendAs(id, by); }
+  }
+
+  [Server, Authorize(IsTheApp)]
+  internal static void CallOff(Guid task, string why) {
+    foreach (var d in AgentDelegation.Where(x => x.Task.Id == task && x.End == AgentDelegationEnd.None).Take(50).ToList()) {
+      // A conversation's: it outlives the turn that handed it out, and goes when the conversation ends.
+      if (d.IsOver() || d.Conversation != null) { continue; }
+      runas (Actor.From(d.Actor)) { AgentDelegation.CancelAs(d.Id, why); }
+    }
+  }
+}

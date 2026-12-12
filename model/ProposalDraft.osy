@@ -1,0 +1,27 @@
+namespace Osysharp.Agents;
+
+/// What a proposal is made from.
+public class ProposalDraft {
+  public Guid Task;
+  public string Agent = "";
+  public string Skill = "";
+  public string SkillVersion = "";
+  public string Action = "";
+  public string Label = "";
+  public string Does = "";
+  public bool Changes = false;
+  public bool Sends = false;
+  public bool Spends = false;
+  public string ArgumentsJson = "{}";
+  public string ShownJson = "[]";
+  public string Why = "";
+  public string EvidenceJson = "[]";
+  public string SubjectVersion = "";
+  public int InstructionSet = 0;
+  public string InstructionSetHash = "";
+  public Guid? DecideBy;
+  public bool Routed = false;
+  public string DecideQueue = "";
+  public string ToolUseId = "";
+  public string AskedThrough = "";
+}

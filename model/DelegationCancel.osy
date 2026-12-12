@@ -1,0 +1,6 @@
+namespace Osysharp.Agents;
+
+public class DelegationCancel {
+  public Guid Id;
+  public string Why = "";
+}

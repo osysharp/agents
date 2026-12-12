@@ -1,0 +1,17 @@
+namespace Osysharp.Agents;
+
+// The receipt — one row per piece of work an agent was given: who asked, as whom it ran, what it cost, how it ended.
+
+// Each is a unit of work of its own: a receipt, and every line of its record, is there whatever becomes of the work
+// it was made for — and is never part of the caller's half-finished work.
+
+/// How a piece of work reached the agent. ⚠ Appended, never inserted: an enum is stored by position.
+public enum AgentTaskCause {
+  /// Code called `Do` with a skill and its input.
+  [Label("Called")] Call,
+  /// Somebody asked it something: `Ask` or `Stream`.
+  [Label("Asked")] Chat,
+  /// It was done outside the kit's loop — by a person's session, a process of the app's own, another system — and the
+  /// app recorded it as the agent's work (`RecordedWork.Record`, `RecordedWork.Begin`).
+  [Label("Recorded")] Recorded,
+}

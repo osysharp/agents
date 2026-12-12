@@ -1,0 +1,11 @@
+namespace Osysharp.Agents;
+
+/// Why help was asked for. ⚠ Appended, never inserted.
+public enum HelpReason {
+  /// The model doing the work chose to ask.
+  [Label("It chose to ask")] Chosen,
+  /// It tried, and what it produced was refused more than once.
+  [Label("It was stuck")] Stuck,
+  /// It decided, and was not sure enough of the decision.
+  [Label("It was not sure")] LowConfidence,
+}
