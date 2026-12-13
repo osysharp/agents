@@ -46,7 +46,7 @@ string LabelOf(string number, bool taught) {
 /// model is sent the instruction, and never because a test said so. `note`: under which name the test finds what
 /// the model was sent on its first turn.
 void TheCaptionerAnswers(string note) {
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var told = request.SystemSegments.Count > 2 ? request.SystemSegments[2].Content : "";
     var turn = request.Messages.Count(m => m.Role == "assistant");
     if (turn == 0) { new ModelWasSent { What = note, Said = told }; }
