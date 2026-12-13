@@ -34,7 +34,7 @@ string NotedOn(string what, int round) { return Heard.Single(h => h.What == what
 [runas(Ada)]
 void the_request_carries_the_apps_levels_in_order() {
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     // The brief carries one answer of the model's already: the earlier turn.
     var round = RoundOf(request) - 1;
     NoteLayout(request, "layout " + round.ToString());
@@ -64,7 +64,7 @@ void the_request_carries_the_apps_levels_in_order() {
 [runas(Ada)]
 void a_conversations_turns_go_out_as_the_session_and_out_of_order_is_refused_before_the_work_starts() {
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteLayout(request, "asked " + RoundOf(request).ToString());
     return Says.Words("Still wet.");
   });
@@ -90,7 +90,7 @@ void when_the_turns_run_out_the_last_answer_is_in_words_and_names_the_limit() {
   var script = AgentScript.Of(
     Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"a\"}"), Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"b\"}"),
     Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"c\"}"), Says.Words("Nobody named a, b or c brought anything."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteLastAsk(request, "choice " + RoundOf(request).ToString());
     return script.Answer(model, request);
   });
@@ -121,7 +121,7 @@ void a_repeated_call_is_refused_and_the_work_goes_on_to_finish() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var again = Says.Tool(Actions.Of(Weigh), WeighArg(crate));
   var script = AgentScript.Of(again, again, again, Says.HandBack(new Grade { Score = 7, Finding = "12.5 kg, sound." }));
-  ScriptedAnswer.Stub((model, request) => { NoteLastResult(request, "result " + RoundOf(request).ToString()); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteLastResult(request, "result " + RoundOf(request).ToString()); return script.Answer(model, request); });
 
   var outcome = Inspect(crate);
 
@@ -161,7 +161,7 @@ LlmResponse ThinksSearchesAndWeighs(Crate crate) {
 void thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(ThinksSearchesAndWeighs(crate), Says.Words("A-1 weighs 12.5 kg, from Ada's farm."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteSentBack(request, RoundOf(request).ToString());
     return script.Answer(model, request);
   });
@@ -184,9 +184,9 @@ void thinking_and_a_web_search_go_back_unchanged_through_two_streamed_turns() {
 void an_org_that_forbids_web_tools_refuses_an_agent_that_offers_them() {
   var crate = Crate.Single(c => c.Code == "A-1");
   // Allowed while more rows say so than say otherwise.
-  ProviderWebToolsInForce.Stub(() => Heard.Count(h => h.What == "allowed") > Heard.Count(h => h.What == "forbidden"));
+  LlmServerTool.WebToolsInForce.Stub(() => Heard.Count(h => h.What == "allowed") > Heard.Count(h => h.What == "forbidden"));
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), WeighArg(crate)), Says.Words("Never said."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     new Heard { What = "asked", About = "" };
     // While the model answers its first round, the organization switches web tools off.
     new Heard { What = "forbidden", About = "" };
@@ -223,7 +223,7 @@ string ResearcherRefusalOf(string question) {
 void a_typed_skill_with_effort_chooses_its_tools_and_is_held_to_handing_back() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Words("It looks firm."), Says.HandBack(new Grade { Score = 7 }));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteLastAsk(request, "choice " + RoundOf(request).ToString());
     return script.Answer(model, request);
   });
@@ -243,7 +243,7 @@ void a_typed_skill_with_effort_chooses_its_tools_and_is_held_to_handing_back() {
 void the_last_call_offers_none_of_the_providers_tools() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), WeighArg(crate)), Says.Words("A-1 weighs 12.5 kg; nothing else is known."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundOf(request);
     NoteSentBack(request, round.ToString());
     NoteLastAsk(request, "choice " + round.ToString());
@@ -274,7 +274,7 @@ void the_last_call_goes_on_with_a_web_search_that_waits_and_answers_in_words() {
   both.Content.Insert(0, new LlmContentBlock { Kind = LlmBlockKind.ServerToolUse, ToolUseId = "srvtoolu_2", ToolName = "web_search",
                                                InputJson = "{\"query\":\"A-1 harvest\"}", ProviderJson = Waits });
   var script = AgentScript.Of(both, Says.Words("A-1 weighs 12.5 kg; the harvest is not known yet."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundOf(request);
     NoteSentBack(request, round.ToString());
     NoteLastAsk(request, "choice " + round.ToString());
@@ -296,7 +296,7 @@ void the_last_call_goes_on_with_a_web_search_that_waits_and_answers_in_words() {
 [Test(RoundsYard)]
 [runas(Ada)]
 void a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts() {
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     new Heard { What = "asked", About = "" };
     return Says.Words("Wet.");
   });
@@ -314,7 +314,7 @@ void a_malformed_provider_block_in_a_brief_is_refused_before_the_work_starts() {
 [Test(RoundsYard)]
 [runas(Ada)]
 void two_provider_calls_under_one_id_in_a_brief_are_refused_before_the_work_starts() {
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     new Heard { What = "asked", About = "" };
     return Says.Words("Wet.");
   });
@@ -332,7 +332,7 @@ void two_provider_calls_under_one_id_in_a_brief_are_refused_before_the_work_star
 [runas(Ada)]
 void a_call_refused_as_it_leaves_ends_the_work_failed_with_its_reason() {
   var why = "A Thinking block cannot go back to Anthropic as `text`. Nothing was sent.";
-  ScriptedAnswer.Stub((model, request) => RefusedAsItLeaves(why));
+  ScriptedModel.AnswerFor.Stub((model, request) => RefusedAsItLeaves(why));
 
   var outcome = await Agents.Of<Researcher>().Do(new LookUpBriefly(), "What is known of A-1?");
   Assert.Equal(AgentTaskStatus.Failed, outcome.Status);

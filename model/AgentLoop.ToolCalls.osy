@@ -6,7 +6,7 @@ using Osysharp.Llm;
 public static partial class AgentLoop {
   // SECURITY-INVARIANT(agents-work-stops-at-its-limit): every model call of a piece of work carries the work's own limit
   // and the agent's daily one (`run.Limits`) and its `task:`/`agent:`/`skill:` scopes, so the meter reserves against them
-  // before the call leaves (`HoldModelSpend`); a call that does not fit is not sent and the work ends `Stopped`, keeping
+  // before the call leaves (`LlmHold.Acquire`); a call that does not fit is not sent and the work ends `Stopped`, keeping
   // what it did. Dropping them lets the work spend past its limit. Guarded by tests/budgets.test.osy
   // `a_piece_of_work_is_stopped_when_its_money_runs_out_and_keeps_what_it_did`,
   // `an_agents_own_daily_limit_binds_every_piece_of_its_work`, `what_a_receipt_says_was_spent_is_what_the_meter_says`.
@@ -29,7 +29,7 @@ public static partial class AgentLoop {
     run.Messages.Add(new LlmMessage { Role = "assistant", Content = response.Content });
     run.SpentMicros = run.SpentMicros + costMicros;
     // The provider ran its own web tools inside the call: each use it reports counts against the work's most, and
-    // against a per-tool limit that names it — so the next call offers them no more uses than are left (`RequestOf`).
+    // against a per-tool limit that names it — so the next call offers them no more uses than are left (`RequestFor`).
     run.Counted = run.Counted + response.WebSearches + response.WebFetches;
     AgentWait.CountOnCap(run, ToolCallLimit.WebToolCountedAs(LlmServerToolKind.WebSearch), response.WebSearches);
     AgentWait.CountOnCap(run, ToolCallLimit.WebToolCountedAs(LlmServerToolKind.WebFetch), response.WebFetches);
@@ -39,7 +39,7 @@ public static partial class AgentLoop {
     var by = routeRule == "" ? "" : $" (chosen by {routeRule})";
     var tried = attempts > 1 ? $", after {attempts - 1} other model{(attempts > 2 ? "s" : "")} failed" : "";
     Trace(run, new TraceEntry {
-      Kind = TraceKind.ModelCall, Summary = $"{model}{by} {did}{tried}; it cost ${Dollars(costMicros)}.",
+      Kind = TraceKind.ModelCall, Summary = $"{model}{by} {did}{tried}; it cost ${LlmSpend.Dollars(costMicros)}.",
       Model = model, RouteRule = routeRule, Attempts = attempts, Call = call, CostMicros = costMicros,
       PayloadJson = JsonSerializer.Serialize(response.Content), Parts = parts,
     });
@@ -59,7 +59,7 @@ public static partial class AgentLoop {
   /// The last answer asked for no tool: for a job that answers in words, that is the answer; for a typed job it is a
   /// miss, and the model is told how to hand its result back.
   internal static void AnsweredInWords(AgentRun run, LlmResponse response) {
-    var text = TextOf(response);
+    var text = LlmResponse.TextOf(response);
     if (!run.Typed) {
       run.Text = text;
       run.ResultJson = JsonSerializer.Serialize(text);

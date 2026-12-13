@@ -163,7 +163,7 @@ class WorkAbove {
 
   /// What a piece of work has left of its own limit — everything under it counted, since every call under it names it.
   internal static long RoomOf(AgentRun run) {
-    return run.LimitMicros - Agents.Micros(SpentAgainst("task:" + run.Task.ToString()));
+    return run.LimitMicros - Agents.Micros(LlmAllowance.SpentAgainst("task:" + run.Task.ToString()));
   }
 
   /// The brief of a piece of handed-on work, made AS the agent that would do it and never past the person the work is

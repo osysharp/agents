@@ -21,7 +21,7 @@ void a_model_may_ask_the_one_its_agent_consults_and_is_given_the_advice() {
       Says.Consult("Is a crate of 9.8 kg short?", "The rule: a crate under 10 kg is short."),
       Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }))
       .Advises("Strong", "Yes. Under 10 kg is short: flag it and say so.");
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
 
     var outcome = InspectCarefully(crate);
     task = outcome.Task;
@@ -66,7 +66,7 @@ void a_model_may_ask_the_one_its_agent_consults_and_is_given_the_advice() {
     Assert.Contains("agent:Packhouse.Sorter", row.Scopes);
     // The facts the router was given say which step of the work it was: a consult (the ninth step the model kit names).
     Assert.Contains("\"Step\":9", JsonSerializer.Serialize(row.Facts));
-    Assert.Equal(0.0049m, SpentOn("task:" + task.ToString()));
+    Assert.Equal(0.0049m, ModelCall.SpentOn("task:" + task.ToString()));
     Assert.Equal(1, Heard.Count(h => h.What == "help" && h.About == "Strong Chosen"));
   }
 }
@@ -82,7 +82,7 @@ void work_that_is_stuck_consults_once_and_goes_on() {
     Says.HandBack(new Grade { Score = -1 }),
     Says.HandBack(new Grade { Score = 9, Finding = "Sound." }))
     .Advises("Strong", "A score runs from 0 to 10. Nine suits a sound crate.");
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
 
   var outcome = InspectCarefully(crate);
 
@@ -110,7 +110,7 @@ void work_that_is_stuck_again_after_asking_fails() {
     Says.HandBack(new Grade { Score = 15 }), Says.HandBack(new Grade { Score = -2 }),
     Says.HandBack(new Grade { Score = 5 }))
     .Advises("Strong", "A score runs from 0 to 10.");
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = InspectCarefully(crate);
 
@@ -132,7 +132,7 @@ void a_consult_the_budget_has_no_room_for_is_refused_and_the_work_is_told() {
     Says.Consult("Is a crate of 9.8 kg short?", "Under 10 kg is short.", 60000, 100),
     Says.HandBack(new Grade { Score = 4, Short = true }))
     .Advises("Strong", "Never said.");
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
 
   var outcome = InspectCarefully(crate);
 
@@ -150,12 +150,12 @@ void a_consult_the_budget_has_no_room_for_is_refused_and_the_work_is_told() {
 [Test(Yard)]
 void a_consult_is_never_stepped_down_to_another_model() {
   // The lead puts a budget on the stronger model that says: step down when there is no room.
-  runas (Dana) { SetBudget("model", "Strong", LlmBudgetWindow.Day, 0.001m, LlmOnLimit.StepDown); UnitOfWork.Commit(); }
+  runas (Dana) { LlmBudget.Set("model", "Strong", LlmBudgetWindow.Day, 0.001m, LlmOnLimit.StepDown); UnitOfWork.Commit(); }
   runas (Ada) {
     var crate = Crate.Single(c => c.Code == "A-2");
     var script = AgentScript.Of(Says.Consult("Is it short?", "It weighs 9.8 kg."), Says.HandBack(new Grade { Score = 4 }))
       .Advises("Strong", "Never said.").Advises("Small", "Advice from the wrong model.");
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
 
     InspectCarefully(crate);
 
@@ -170,7 +170,7 @@ void a_consult_is_never_stepped_down_to_another_model() {
 void a_model_that_cannot_be_reached_gives_no_help_and_the_work_goes_on() {
   var crate = Crate.Single(c => c.Code == "A-2");
   var script = AgentScript.Of(Says.Consult("Is it short?", "It weighs 9.8 kg."), Says.HandBack(new Grade { Score = 4 })).IsDown("Strong");
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = InspectCarefully(crate);
 
@@ -190,7 +190,7 @@ void an_agent_that_names_nobody_to_consult_never_sends_anything_to_another_model
     Says.Consult("Is it short?", "It weighs 12.5 kg."),
     Says.HandBack(new Grade { Score = 14 }))
     .Advises("Strong", "Never said.");
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
 
   var outcome = Inspect(crate);
 
@@ -211,7 +211,7 @@ void an_app_can_switch_consulting_off() {
   var script = AgentScript.Of(
     Says.HandBack(new Grade { Score = 14 }), Says.HandBack(new Grade { Score = -1 }), Says.HandBack(new Grade { Score = 5 }))
     .Advises("Strong", "Never said.");
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
 
   var outcome = InspectCarefully(crate);
 
@@ -225,7 +225,7 @@ void an_app_can_switch_consulting_off() {
 [Test(Yard)]
 [runas(Ben)]
 void with_consulting_switched_off_an_unsure_decision_is_kept() {
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return Scripted.Text("{\"value\":\"Juice\",\"confidence\":0.3}", 300, 20); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return Scripted.Text("{\"value\":\"Juice\",\"confidence\":0.3}", 300, 20); });
   var decided = LineFor("Hard to say.");
   Assert.Equal("Small", decided.Model);
   Assert.Equal(0, Heard.Count(h => h.What == "asked:Strong"));
@@ -235,7 +235,7 @@ void with_consulting_switched_off_an_unsure_decision_is_kept() {
 
 [Test(Yard)]
 void a_decision_the_model_is_not_sure_of_is_asked_again_of_the_one_it_consults() {
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteAsked(model, request);
     return model == "Strong" ? Scripted.Text("{\"value\":\"Compost\",\"confidence\":0.95}", 300, 20)
                              : Scripted.Text("{\"value\":\"Juice\",\"confidence\":0.55}", 300, 20);
@@ -265,7 +265,7 @@ void a_decision_the_model_is_not_sure_of_is_asked_again_of_the_one_it_consults()
 [Test(Yard)]
 [runas(Ada)]
 void a_decision_the_model_is_sure_of_is_not_asked_again() {
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return Scripted.Text("{\"value\":\"Fresh\",\"confidence\":0.9}", 300, 20); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return Scripted.Text("{\"value\":\"Fresh\",\"confidence\":0.9}", 300, 20); });
 
   var decided = LineFor("Firm, bright, no marks.");
 
@@ -278,7 +278,7 @@ void a_decision_the_model_is_sure_of_is_not_asked_again() {
 [Test(Yard)]
 [runas(Ada)]
 void an_agent_that_consults_nobody_keeps_its_own_decision_however_unsure() {
-  ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return Scripted.Text("{\"value\":\"Juice\",\"confidence\":0.2}", 300, 20); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return Scripted.Text("{\"value\":\"Juice\",\"confidence\":0.2}", 300, 20); });
 
   var decided = LineByInspector("Hard to say.");
 

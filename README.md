@@ -70,7 +70,7 @@ It has no screens. It is the layer your pages, your processes and other packages
 | **Giving it work** | `Do(skill, input)` answers an `AgentOutcome<TOut>`: the typed `Result`, the `Status`, the receipt's id, the cost. `Ask(question)` answers in words with the tools of every skill it holds; `Stream(question)` hands the answer on as it arrives. `For(row)` does the work for whoever made `row`, as the platform recorded them, rather than for whoever is signed in. |
 | **In a process** | A step of a `workflow` is the same call. Nobody is signed in while a process runs, so the agent works with its own roles alone — or `For(row)`, for whoever made the row the step is about. |
 | **Tools** | Run as the agent, on behalf of whoever asked: a read finds what both may read, a change needs both to be allowed. Every change is recorded with the agent, the person and the piece of work. A tool that answers a `ToolAnswer` hands the model files — a picture, a PDF, a text file — shown after the round's results, at most 5 MB a file and 10 MB an answer, and only to a model that reads that kind (`LlmModel.Files()`). |
-| **Money** | Each piece of work has a limit: the skill's `Budget`, else the agent's `Limits.PerTask`, else the app's `TaskBudget`. An agent's `Limits.Daily` binds everything it does. Budgets a manager sets with `SetBudget("agent", …)` or `("skill", …)` bind the same calls. All through [`Osysharp.Llm`](../llm). |
+| **Money** | Each piece of work has a limit: the skill's `Budget`, else the agent's `Limits.PerTask`, else the app's `TaskBudget`. An agent's `Limits.Daily` binds everything it does. Budgets a manager sets with `LlmBudget.Set("agent", …)` or `("skill", …)` bind the same calls. All through [`Osysharp.Llm`](../llm). |
 | **The receipt** | `AgentTask`: agent, skill and its version, who asked, the account it ran as, status, what it spent and its limit, model calls, tool calls, turns, tokens, how it ended, what it handed back. Extensible: add your own fields with `partial entity AgentTask { … }`. |
 | **The record** | `TraceEvent`, per piece of work: `Started`, `ModelCall` (model, router rule, attempts, cost, the meter's id for the call), `ToolCall`, `ToolResult`, `AskedForHelp`, `SentBack`, `Ended` — each with a sentence, its content, and its place in a SHA-256 chain. `task.VerifyTrace()` checks the chain and names the first line that does not fit. Each `ModelCall` line has what the model was given beside it (`AgentContextPart`, `task.ContextOf()`): every part by kind and name, with its size — never its words. |
 | **Help** | `Consults = "Strong"` names one of the app's models. `consult` is then one of the model's tools; work that fails `StuckAfter` times in a row consults once; `Decide<T>` re-asks a decision under `ConfidenceFloor`. The consulted model gets the question and the context given with it — no conversation, no tools. Each request is an `AgentHelp` row and a line of the record. |
@@ -462,7 +462,7 @@ void a_piece_that_was_handed_on_is_not_tried_again_by_itself() {
     var cast = AgentCast.Of()
       .Plays<Foreman>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(crate.Id)), Says.HandBack(new DeliveryNote { Summary = "A-1 could not be graded." })))
       .Plays<Inspector>(AgentScript.Of(Says.HandBackJson("{\"Score\":\"high\"}"), Says.HandBackJson("{\"Score\":\"high\"}"), Says.HandBackJson("{\"Score\":\"high\"}"), Says.HandBackJson("{\"Score\":\"high\"}")));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     Assert.True(TakeIn("ada@packhouse.example").Done);
     var piece = AgentTask.Single(t => t.Parent != null);
     Assert.Equal(AgentTaskStatus.Failed, piece.Status);
@@ -489,7 +489,7 @@ void a_rejected_proposal_gives_the_agent_the_reason() {
     var script = AgentScript.Of(
       Says.Tool("It looks bruised.", Actions.Of(FlagCrate), FlagArgs(crate, "bruised")),
       Says.HandBack(new Grade { Score = 8, Finding = "Sound after all." }));
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     var task = Settle(crate).Task;
 
     // A no needs its reason: the agent goes on from it.
@@ -533,7 +533,7 @@ void a_piece_of_work_is_stopped_when_its_money_runs_out_and_keeps_what_it_did() 
     Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a1.Id.ToString() + "\",\"flag\":\"bruised\"}", 1000, 600),
     Says.Tool(Actions.Of(Weigh), "{\"crate\":\"" + a2.Id.ToString() + "\"}", 1000, 600),
     Says.HandBack(new Grade { Score = 5 }));
-  ScriptedAnswer.Stub((model, request) => { new Heard { What = "asked", About = model }; return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { new Heard { What = "asked", About = model }; return script.Answer(model, request); });
 
   var outcome = Glance(a1);
 

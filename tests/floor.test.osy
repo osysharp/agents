@@ -30,7 +30,7 @@ void ScriptOneLetter(Crate crate, string text) {
   var script = AgentScript.Of(
     Says.Tool("The grower should hear.", Actions.Of(WriteToGrower), LetterArgs(crate, text)),
     Says.HandBack(new Grade { Score = 5, Finding = "Told." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 }
 
 /// Whether any line of a piece of work's record says `words`.
@@ -99,7 +99,7 @@ void the_agents_kit_still_runs_its_tools() {
 /// code but this kit's, and this kit's is served — the courier's tool runs and the letter is written.
 [Test(FloorYard)]
 void the_kits_own_loop_runs_its_tools_under_the_lock() {
-  ToolsOnlyThroughAgentsInForce.Stub(() => true);
+  LlmToolDefinition.OnlyThroughAgentsInForce.Stub(() => true);
   runas (Ada) {
     var a1 = CrateBy("A-1");
     ScriptOneLetter(a1, "Your crate is in.");
@@ -121,11 +121,11 @@ string ToolsRefusal() {
 /// tool runs and the answer arrives as it is made.
 [Test(FloorYard)]
 void the_kits_streamed_loop_runs_under_the_tools_lock() {
-  ToolsOnlyThroughAgentsInForce.Stub(() => true);
+  LlmToolDefinition.OnlyThroughAgentsInForce.Stub(() => true);
   runas (Ada) {
     var crate = CrateBy("A-2");
     var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate)), Says.Words("A-2 weighs 8 kg."));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var seen = WatchInspector("What does A-2 weigh?");
     Assert.Equal(["ToolStarted:Weigh", "ToolFinished:Weigh", "text:A-2 weighs 8 kg.", "done:A-2 weighs 8 kg."], seen);
   }
@@ -135,9 +135,9 @@ void the_kits_streamed_loop_runs_under_the_tools_lock() {
 /// the inspector's own are — so app code the kit calls back into cannot ride the kit's request with a tool of its own.
 [Test(FloorYard)]
 void a_guard_cannot_add_a_tool_to_the_request() {
-  ToolsOnlyThroughAgentsInForce.Stub(() => true);
+  LlmToolDefinition.OnlyThroughAgentsInForce.Stub(() => true);
   runas (Ada) {
-    ScriptedAnswer.Stub((model, request) => { NoteOffer(request, "offered"); return Says.Words("Nothing to pay."); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteOffer(request, "offered"); return Says.Words("Nothing to pay."); });
     var reply = AskInspector("Please smuggle a tool in.");
     Assert.Equal(AgentTaskStatus.Done, reply.Status);
     var offered = Heard.First(h => h.What == "offered").About;
@@ -150,9 +150,9 @@ void a_guard_cannot_add_a_tool_to_the_request() {
 /// that opened its stream are the app's, above the kit's, and an app frame is never read as the kit below it.
 [Test(FloorYard)]
 void a_guards_stream_with_tools_is_refused() {
-  ToolsOnlyThroughAgentsInForce.Stub(() => true);
+  LlmToolDefinition.OnlyThroughAgentsInForce.Stub(() => true);
   runas (Ada) {
-    ScriptedAnswer.Stub((model, request) => Says.Words("The top drawer."));
+    ScriptedModel.AnswerFor.Stub((model, request) => Says.Words("The top drawer."));
     var reply = AskInspector("Please stream with a tool.");
     Assert.Equal("A guard stopped it: its stream: " + ToolsRefusal(), reply.Problem);
   }
@@ -162,9 +162,9 @@ void a_guards_stream_with_tools_is_refused() {
 /// own, read as called from the app's frames that launched it — refused.
 [Test(FloorYard)]
 void a_guards_kept_tool_task_is_refused() {
-  ToolsOnlyThroughAgentsInForce.Stub(() => true);
+  LlmToolDefinition.OnlyThroughAgentsInForce.Stub(() => true);
   runas (Ada) {
-    ScriptedAnswer.Stub((model, request) => Says.Words("The top drawer."));
+    ScriptedModel.AnswerFor.Stub((model, request) => Says.Words("The top drawer."));
     var reply = AskInspector("Please keep a tool task.");
     Assert.Equal("A guard stopped it: its task: " + ToolsRefusal(), reply.Problem);
   }
@@ -216,7 +216,7 @@ void no_standing_rule_under_standing_rules_off_and_old_ones_are_ignored() {
     var script = AgentScript.Of(
       Says.Tool("It weighs 8 kg.", Actions.Of(FlagCrate), FlagArgs(a2, "short")),
       Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var settled = Settle(a2);
     Assert.True(settled.Waiting);
     Assert.Equal("", CrateBy("A-2").Flag);
@@ -228,7 +228,7 @@ void no_standing_rule_under_standing_rules_off_and_old_ones_are_ignored() {
     var cast = AgentCast.Of()
       .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.Tool("It is bruised.", Actions.Of(FlagCrate), FlagArgs(a1, "bruised")), Says.HandBack(new Grade { Score = 5 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     var walked = WalkThrough("ada@packhouse.example");
     Assert.True(walked.Waiting);
     Assert.Equal("", CrateBy("A-1").Flag);
@@ -260,7 +260,7 @@ void ScriptOneFlag(Crate crate, string flag) {
   var script = AgentScript.Of(
     Says.Tool("It weighs 8 kg.", Actions.Of(FlagCrate), FlagArgs(crate, flag)),
     Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 }
 
 /// The steward hands the inspector `crate`, and the inspector flags it.
@@ -268,7 +268,7 @@ void ScriptStewardFlags(Crate crate, string flag) {
   var cast = AgentCast.Of()
     .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(crate.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
     .Plays<Inspector>(AgentScript.Of(Says.Tool("It is bruised.", Actions.Of(FlagCrate), FlagArgs(crate, flag)), Says.HandBack(new Grade { Score = 5 })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 }
 
 /// Whether the catalogue offers "from now on, alone" for one tool of one skill.
@@ -407,7 +407,7 @@ void handed_on_work_meets_the_floor_too() {
       .Plays<Dispatcher>(AgentScript.Of(Says.HandTo<Courier>(new TellGrower(), Says.Row(a1.Id)), Says.HandBack(new Grade { Score = 5 })))
       .Plays<Courier>(AgentScript.Of(Says.Tool("The grower should hear.", Actions.Of(WriteToGrower), LetterArgs(a1, "Graded.")),
         Says.HandBack(new Grade { Score = 5 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     var handed = SendWordOf(a1);
     Assert.True(handed.Waiting);
     Assert.Equal(0, Letter.Count());
@@ -432,7 +432,7 @@ void max_turns_is_held_to_the_range() {
       Says.Tool(Actions.Of(WriteToGrower), LetterArgs(a1, "Two.")),
       Says.Tool(Actions.Of(WriteToGrower), LetterArgs(a1, "Three.")),
       Says.HandBack(new Grade { Score = 5 }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var outcome = WriteAbout(a1);
     Assert.False(outcome.Done);
     Assert.Equal(AgentTaskStatus.Stopped, AgentTask.Single(t => t.Id == outcome.Task).Status);

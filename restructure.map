@@ -322,7 +322,7 @@ Osysharp.Agents.RelayProposalDecision -> Osysharp.Agents.AgentProposal.RelayDeci
 Osysharp.Agents.ReleaseWorkWait -> Osysharp.Agents.AgentWorkWait.Release
 Osysharp.Agents.ReplyOf -> Osysharp.Agents.AgentRef.ReplyOf
 Osysharp.Agents.ReportDelegationProgress -> Osysharp.Agents.OutsideDelegation.ReportProgress
-Osysharp.Agents.RequestOf -> Osysharp.Agents.AgentLoop.RequestOf
+Osysharp.Agents.RequestOf -> Osysharp.Agents.AgentLoop.RequestFor
 Osysharp.Agents.RequireAppBrief -> Osysharp.Agents.AgentLoop.RequireAppBrief
 Osysharp.Agents.RequireConversationEnded -> Osysharp.Agents.AgentConversation.RequireEnded
 Osysharp.Agents.RequireDecider -> Osysharp.Agents.AgentProposal.RequireDecider

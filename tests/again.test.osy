@@ -36,7 +36,7 @@ void work_is_tried_again_only_by_who_may_read_what_it_was_given() {
     var script = AgentScript.Of(
       Says.Tool("It weighs 8 kg, and a full crate holds 10.", Actions.Of(FlagCrate), FlagArgs(crate, "short")),
       Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     first = Settle(crate).Task;
     // Under way, it is not tried again: it is called off first.
     var underWay = Assert.Throws<AgentRefused>(() => AgentTask.Single().Retry());
@@ -99,7 +99,7 @@ void a_piece_that_was_handed_on_is_not_tried_again_by_itself() {
     var cast = AgentCast.Of()
       .Plays<Foreman>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(crate.Id)), Says.HandBack(new DeliveryNote { Summary = "A-1 could not be graded." })))
       .Plays<Inspector>(AgentScript.Of(Says.HandBackJson("{\"Score\":\"high\"}"), Says.HandBackJson("{\"Score\":\"high\"}"), Says.HandBackJson("{\"Score\":\"high\"}"), Says.HandBackJson("{\"Score\":\"high\"}")));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     Assert.True(TakeIn("ada@packhouse.example").Done);
     var piece = AgentTask.Single(t => t.Parent != null);
     Assert.Equal(AgentTaskStatus.Failed, piece.Status);

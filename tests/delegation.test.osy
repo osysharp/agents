@@ -57,7 +57,7 @@ LlmResponse Noted(AgentCast cast, string model, LlmRequest request) {
 void work_is_handed_to_two_agents_at_once_and_comes_back_typed() {
   // Under the organization's lock on model tools (ORGPOL OP-FP3b-2b): the pieces asked at once, each a task kept beside
   // its caller, are still the agents kit's own requests.
-  ToolsOnlyThroughAgentsInForce.Stub(() => true);
+  LlmToolDefinition.OnlyThroughAgentsInForce.Stub(() => true);
   var a1 = CrateBy("A-1");
   var a2 = CrateBy("A-2");
   var cast = AgentCast.Of()
@@ -70,7 +70,7 @@ void work_is_handed_to_two_agents_at_once_and_comes_back_typed() {
     .PlaysAbout<Inspector>("A-2", AgentScript.Of(
       Says.Tool(Actions.Of(FlagCrate), FlagArgs(a2, "short")),
       Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -119,7 +119,7 @@ void pieces_handed_on_in_one_turn_have_their_models_answering_side_by_side() {
       Says.HandBack(new DeliveryNote { Graded = 2 })))
     .Plays<Inspector>(AgentScript.Of(Says.HandBack(new Grade { Score = 7 })));
   // Every model takes 400 ms to answer, and notes when it was asked and when it answered.
-  ScriptedAnswer.Stub((model, request) => SlowlyNoted(cast, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => SlowlyNoted(cast, model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -142,7 +142,7 @@ void a_job_of_its_own_is_done_apart_by_the_same_agent() {
     .PlaysAbout<Foreman>("Say in one sentence", AgentScript.Of(
       Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"ada@packhouse.example\"}"),
       Says.Words("Two crates, A-1 and A-2.")));
-  ScriptedAnswer.Stub((model, request) => Noted(cast, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => Noted(cast, model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -164,7 +164,7 @@ void work_is_handed_on_while_an_answer_is_watched() {
       Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)),
       Says.Words("A-1 is sound: eight out of ten.")))
     .Plays<Inspector>(AgentScript.Of(Says.HandBack(new Grade { Score = 8, Finding = "Sound." })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var seen = WatchForeman("How is A-1?");
 
@@ -186,7 +186,7 @@ void work_is_handed_on_only_as_the_agent_declares() {
   var alone = AgentCast.Of().Plays<Inspector>(AgentScript.Of(
     Says.HandTo<Clerk>(new SettleCrate(), Says.Row(a1.Id)),
     Says.HandBack(new Grade { Score = 6 })));
-  ScriptedAnswer.Stub((model, request) => Noted(alone, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => Noted(alone, model, request));
   var graded = Inspect(a1);
   Assert.True(graded.Done);
   Assert.False(OfferedTo("Inspector").Contains("hand_to_"));
@@ -197,7 +197,7 @@ void work_is_handed_on_only_as_the_agent_declares() {
   var cast = AgentCast.Of().Plays<Foreman>(AgentScript.Of(
     Says.HandTo<Porter>(new SettleCrate(), Says.Row(a1.Id)),
     Says.HandBack(new DeliveryNote { Summary = "Nothing was handed on." })));
-  ScriptedAnswer.Stub((model, request) => Noted(cast, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => Noted(cast, model, request));
   var taken = TakeIn("ada@packhouse.example");
   Assert.True(taken.Done);
   Assert.Equal("CratesOf,hand_to_Inspector_GradeCrate,hand_to_Clerk_SettleCrate,hand_to_Inspector_QuickLook,hand_to_Porter_CountCrates,hand_to_Foreman_DescribeDelivery,hand_back",
@@ -218,7 +218,7 @@ void work_is_handed_on_only_as_the_declaration_stands_when_it_is_asked_for() {
       Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)),
       Says.HandBack(new DeliveryNote { Summary = "Nothing was handed on." })))
     .Plays<Inspector>(AgentScript.Of(Says.HandBack(new Grade { Score = 7 })));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     if (!YardIsClosed()) { NoteApart("yard closed", ""); }
     return Noted(cast, model, request);
   });
@@ -249,7 +249,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     var cast = AgentCast.Of()
       .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a2.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.Tool("It weighs 8 kg.", Actions.Of(FlagCrate), FlagArgs(a2, "short")), Says.HandBack(new Grade { Score = 4 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     var first = WalkThrough("ada@packhouse.example");
     Assert.True(first.Waiting);
     var piece = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == first.Task))[0];
@@ -268,7 +268,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     var again = AgentCast.Of()
       .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.Tool("It is bruised.", Actions.Of(FlagCrate), FlagArgs(a1, "bruised")), Says.HandBack(new Grade { Score = 5 })));
-    ScriptedAnswer.Stub((model, request) => again.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => again.Answer(model, request));
     var second = WalkThrough("ada@packhouse.example");
     // It ran alone, under the steward — and the record says on whose word.
     Assert.True(second.Done);
@@ -285,7 +285,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     var third = AgentCast.Of()
       .Plays<Steward>(AgentScript.Of(Says.HandTo<Clerk>(new SettleCrate(), Says.Row(a2again.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Clerk>(AgentScript.Of(Says.Tool("Still short.", Actions.Of(FlagCrate), FlagArgs(a2again, "very short")), Says.HandBack(new Grade { Score = 3 })));
-    ScriptedAnswer.Stub((model, request) => third.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => third.Answer(model, request));
     var settled = WalkThrough("ada@packhouse.example");
     Assert.True(settled.Waiting);
     var clerk = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == settled.Task))[0];
@@ -304,7 +304,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     var cast = AgentCast.Of()
       .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(b1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.Tool("It is bruised.", Actions.Of(FlagCrate), FlagArgs(b1, "bruised")), Says.HandBack(new Grade { Score = 5 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     var bens = WalkThrough("ben@packhouse.example");
     Assert.True(bens.Waiting);
     Assert.Equal(Ben.Id, AgentProposal.Single(p => p.Status == ProposalStatus.Waiting).DecideBy!.Id);
@@ -322,7 +322,7 @@ void a_standing_rule_for_the_agent_above_covers_what_it_hands_on_and_nothing_els
     var cast = AgentCast.Of()
       .Plays<Steward>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.Tool("Mould.", Actions.Of(FlagCrate), FlagArgs(a1, "mould")), Says.HandBack(new Grade { Score = 1 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     var last = WalkThrough("ada@packhouse.example");
     Assert.True(last.Waiting);
     Assert.Equal(0, Crate.Count(c => c.Flag == "mould"));
@@ -343,7 +343,7 @@ void work_is_handed_on_no_deeper_than_the_work_above_allows() {
     .Plays<Foreman>(AgentScript.Of(
       Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)),
       Says.HandBack(new DeliveryNote { Summary = "Could not have it graded." })));
-  ScriptedAnswer.Stub((model, request) => Noted(cast, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => Noted(cast, model, request));
 
   var outcome = KeepYard("ada@packhouse.example");
 
@@ -371,7 +371,7 @@ void a_child_never_holds_more_than_its_parent() {
       .Plays<Inspector>(AgentScript.Of(
         Says.Tool("It weighs 8 kg.", Actions.Of(FlagCrate), FlagArgs(a2, "short")),
         Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
     var outcome = ShowIn("ada@packhouse.example");
     shown = outcome.Task;
@@ -414,7 +414,7 @@ void a_child_never_holds_more_than_its_parent() {
       .Plays<Inspector>(AgentScript.Of(
         Says.Tool(Actions.Of(CondemnCrate), CondemnArgs(a1)),
         Says.HandBack(new Grade { Score = 1, Finding = "Mould." })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     run = RunYard("ada@packhouse.example").Task;
     Assert.Equal(1, AgentTask.Count(t => t.Root.Id == run || t.Id == run));
     AgentHelp.Single(h => h.Status == HelpStatus.Waiting).Reply("Yes.");
@@ -446,7 +446,7 @@ void what_any_work_above_never_does_is_never_done_below() {
   var free = AgentCast.Of()
     .Plays<Director>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(b1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
     .Plays<Inspector>(AgentScript.Of(Says.Tool(Actions.Of(CondemnCrate), CondemnArgs(b1)), Says.HandBack(new Grade { Score = 0, Finding = "Mould." })));
-  ScriptedAnswer.Stub((model, request) => Noted(free, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => Noted(free, model, request));
   Assert.True(RunYard("ben@packhouse.example").Done);
   Assert.Equal(1, Crate.Count(c => c.Code == "B-1" && c.Condemned));
   Assert.Contains("CondemnCrate", OfferedTo("Inspector"));
@@ -456,7 +456,7 @@ void what_any_work_above_never_does_is_never_done_below() {
   var cast = AgentCast.Of()
     .Plays<Foreman>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
     .Plays<Inspector>(AgentScript.Of(Says.Tool(Actions.Of(CondemnCrate), CondemnArgs(a1)), Says.HandBack(new Grade { Score = 0, Finding = "Mould." })));
-  ScriptedAnswer.Stub((model, request) => Noted(cast, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => Noted(cast, model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -478,7 +478,7 @@ void a_yes_does_not_make_a_piece_do_what_the_work_above_it_now_never_does() {
       .Plays<Inspector>(AgentScript.Of(
         Says.Tool("It is short.", Actions.Of(FlagCrate), FlagArgs(a2, "short")),
         Says.HandBack(new Grade { Score = 4, Finding = "Short; could not be flagged." })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     shown = ShowIn("ada@packhouse.example").Task;
     Assert.Equal(ProposalStatus.Waiting, AgentProposal.Single().Status);
   }
@@ -514,7 +514,7 @@ void an_approval_from_depth_two_reaches_the_root_requester() {
       .Plays<Clerk>(AgentScript.Of(
         Says.Tool("It weighs 8 kg, under the 10 a crate must.", Actions.Of(FlagCrate), FlagArgs(a2, "short")),
         Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
     var outcome = RunYard("ada@packhouse.example");
     top = outcome.Task;
@@ -582,7 +582,7 @@ void a_process_waits_for_a_whole_tree_and_what_is_proposed_goes_to_the_sponsor_o
       .Plays<Clerk>(AgentScript.Of(
         Says.Tool("It is short.", Actions.Of(FlagCrate), FlagArgs(a2, "short")),
         Says.HandBack(new Grade { Score = 4, Finding = "Short; not flagged." })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     OpenIntake("ada@packhouse.example");
     var i = Intake.Single();
     intake = i.Id;
@@ -629,7 +629,7 @@ void a_childs_spend_counts_against_its_parent_and_the_top() {
       Says.HandBack(new DeliveryNote { Graded = 1 })))
     // The inspector's one answer is a long one: 1000 tokens in and 600 out cost 4000.
     .Plays<Inspector>(AgentScript.Of(Says.HandBack(new Grade { Score = 7 }, 1000, 600)));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = RunYard("ada@packhouse.example");
 
@@ -650,9 +650,9 @@ void a_childs_spend_counts_against_its_parent_and_the_top() {
   Assert.Equal([4800L, 4400L, 4000L], nodes.Select(n => n.TreeMicros).ToList());
   // …and the METER counted every call against the limit of every piece above the one that made it: that is what
   // each limit was held to while the work ran.
-  Assert.Equal(0.0048m, SpentAgainst("task:" + director.Id.ToString()));
-  Assert.Equal(0.0044m, SpentAgainst("task:" + foreman.Id.ToString()));
-  Assert.Equal(0.0040m, SpentAgainst("task:" + inspector.Id.ToString()));
+  Assert.Equal(0.0048m, LlmAllowance.SpentAgainst("task:" + director.Id.ToString()));
+  Assert.Equal(0.0044m, LlmAllowance.SpentAgainst("task:" + foreman.Id.ToString()));
+  Assert.Equal(0.0040m, LlmAllowance.SpentAgainst("task:" + inspector.Id.ToString()));
   // What a piece may spend: its share, or its own — and never more than was left above it when it was opened.
   Assert.Equal(50000, director.LimitMicros);
   Assert.Equal(20000, foreman.LimitMicros);          // the director gives taking a delivery in two cents
@@ -670,7 +670,7 @@ void a_child_is_given_no_more_than_its_parent_has_left() {
       Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id), "", 10000, 7000),
       Says.HandBack(new DeliveryNote { Summary = "Never reached." })))
     .Plays<Inspector>(AgentScript.Of(Says.HandBack(new Grade { Score = 7 })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -689,7 +689,7 @@ void a_child_is_given_no_more_than_its_parent_has_left() {
   var spent = AgentCast.Of().Plays<Foreman>(AgentScript.Of(
     Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id), "", 10000, 8000),
     Says.HandBack(new DeliveryNote { Summary = "Never reached." })));
-  ScriptedAnswer.Stub((model, request) => spent.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => spent.Answer(model, request));
   var second = TakeIn("ada@packhouse.example");
   Assert.Equal(AgentTaskStatus.Stopped, second.Status);
   Assert.Equal(0, AgentTask.Count(t => t.Parent.Id == second.Task));
@@ -709,7 +709,7 @@ void a_share_named_for_a_piece_of_work_is_the_most_it_may_spend() {
     .Plays<Inspector>(AgentScript.Of(
       Says.Tool(Actions.Of(Weigh), CrateArg(a1), 1000, 600),
       Says.HandBack(new Grade { Score = 7 })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -753,7 +753,7 @@ void a_spent_child_cancels_its_subtree() {
       .Plays<Clerk>(AgentScript.Of(
         Says.Tool("It is short.", Actions.Of(FlagCrate), FlagArgs(a2, "short"), 1000, 1600),
         Says.HandBack(new Grade { Score = 4 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
     top = RunYard("ada@packhouse.example").Task;
   }
@@ -799,7 +799,7 @@ void stopping_the_work_at_the_top_calls_off_everything_under_it() {
       .Plays<Director>(AgentScript.Of(Says.HandTo<Foreman>(new TakeInDelivery(), Text("ada@packhouse.example")), Says.HandBack(new DeliveryNote())))
       .Plays<Foreman>(AgentScript.Of(Says.HandTo<Clerk>(new SettleCrate(), Says.Row(a2.Id)), Says.HandBack(new DeliveryNote())))
       .Plays<Clerk>(AgentScript.Of(Says.Tool("It is short.", Actions.Of(FlagCrate), FlagArgs(a2, "short")), Says.HandBack(new Grade { Score = 4 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     top = RunYard("ada@packhouse.example").Task;
     Assert.Equal(3, Trajectory.StillGoing(top).Count);
 
@@ -837,7 +837,7 @@ Guid AYardWhoseProcessDied() {
         Says.HandBack(new DeliveryNote())))
       .Plays<Inspector>(AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.HandBack(new Grade { Score = 7 })))
       .Plays<Clerk>(AgentScript.Of(Says.Tool("It is short.", Actions.Of(FlagCrate), FlagArgs(a2, "short")), Says.HandBack(new Grade { Score = 4 })));
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       if (AgentCast.AskedAgent(request) == "Inspector" && request.Messages.Count(m => m.Role == "assistant") >= 1) {
         throw new InvalidOperationException("The process died.");
       }
@@ -1016,7 +1016,7 @@ void a_process_that_comes_back_to_work_that_was_closed_does_nothing_more() {
     var cast = AgentCast.Of()
       .Plays<Foreman>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.HandBack(new Grade { Score = 7 })));
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       NoteApart("asked", AgentCast.AskedAgent(request));
       StallUntilTheWorkIsClosed();
       return cast.Answer(model, request);
@@ -1046,7 +1046,7 @@ void work_that_waits_for_a_person_is_never_abandoned_and_only_a_supervisor_close
   runas (Ada) {
     var a2 = CrateBy("A-2");
     var script = AgentScript.Of(Says.Tool("It is short.", Actions.Of(FlagCrate), FlagArgs(a2, "short")), Says.HandBack(new Grade { Score = 4 }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     Settle(a2);
     Assert.Equal(AgentTaskStatus.Waiting, AgentTask.Single().Status);
   }
@@ -1084,7 +1084,7 @@ void a_piece_that_fails_is_told_to_the_work_above_which_carries_on() {
       Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Tool(Actions.Of(Weigh), CrateArg(a1)),
       Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.Words("It weighs 12.5 kg; I could not grade it.")))
     .PlaysAbout<Inspector>("A-2", AgentScript.Of(Says.HandBack(new Grade { Score = 6 })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -1118,7 +1118,7 @@ void handed_on_work_that_fails_is_tried_again_as_its_skill_says() {
   var bad = AgentCast.Of().Plays<Foreman>(foreman).Plays<Porter>(AgentScript.Of(
     Says.HandBack(new Grade { Score = -1 }), Says.HandBack(new Grade { Score = -1 }), Says.HandBack(new Grade { Score = -1 })));
   var good = AgentCast.Of().Plays<Foreman>(foreman).Plays<Porter>(AgentScript.Of(Says.HandBack(new Grade { Score = 2, Finding = "Two crates." })));
-  ScriptedAnswer.Stub((model, request) => SecondTimeRight(bad, good, model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => SecondTimeRight(bad, good, model, request));
 
   var outcome = TakeIn("ada@packhouse.example");
 
@@ -1143,7 +1143,7 @@ void the_record_of_a_tree_is_one_chain_that_says_who_handed_what_to_whom() {
     var cast = AgentCast.Of()
       .Plays<Foreman>(AgentScript.Of(Says.HandTo<Inspector>(new GradeCrate(), Says.Row(a1.Id)), Says.HandBack(new DeliveryNote { Graded = 1 })))
       .Plays<Inspector>(AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(a1)), Says.HandBack(new Grade { Score = 8 })));
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     top = TakeIn("ada@packhouse.example").Task;
 
     var receipt = AgentTask.Single(t => t.Id == top);
@@ -1190,7 +1190,7 @@ void a_task_runs_every_call_on_its_key_and_so_do_its_delegates() {
         Says.HandBack(new DeliveryNote { Graded = 2, Short = 0, Summary = "Two crates." })))
       .PlaysAbout<Inspector>("A-1", AgentScript.Of(Says.HandBack(new Grade { Score = 8, Finding = "Sound." })))
       .PlaysAbout<Inspector>("A-2", AgentScript.Of(Says.HandBack(new Grade { Score = 7, Finding = "Sound." })));
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       NoteApart("served by", model + " for " + AgentCast.AskedAgent(request));
       return cast.Answer(model, request);
     });

@@ -16,7 +16,7 @@ using Osysharp.Agents;
 ///           Says.HandBack(new Verdict { Take = true })))
 ///       .Plays<Checker>(AgentScript.Of(Says.HandBack(new Papers { Complete = true })))
 ///       .Plays<Analyst>(AgentScript.Of(Says.HandBack(new Risk { Level = "Low" })));
-///     ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+///     ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 ///
 /// Stateless, like a script: which agent and which turn are read from the request, so the answers are the same
 /// however the calls are interleaved.
@@ -39,7 +39,7 @@ public class AgentCast {
     return this;
   }
 
-  /// What `model` answers to `request` — what a test hands `ScriptedAnswer.Stub`.
+  /// What `model` answers to `request` — what a test hands `ScriptedModel.AnswerFor.Stub`.
   public LlmResponse Answer(string model, LlmRequest request) {
     var who = AskedAgent(request);
     var brief = FirstAsked(request);

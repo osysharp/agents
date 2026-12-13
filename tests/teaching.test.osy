@@ -40,7 +40,7 @@ string ShortRule() { return "A crate under 10 kg is graded 4 or lower, however g
 /// Have the inspector grade a crate, for whoever is signed in — and note, under `what`, what the model was sent.
 Guid GradeNoting(string code, string what) {
   var crate = Crate.Single(c => c.Code == code);
-  ScriptedAnswer.Stub((model, request) => { NoteTold(request, what); return Says.HandBack(new Grade { Score = 7, Finding = "Sound." }); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteTold(request, what); return Says.HandBack(new Grade { Score = 7, Finding = "Sound." }); });
   return Inspect(crate).Task;
 }
 
@@ -267,7 +267,7 @@ void an_agent_cannot_activate_an_instruction_even_for_a_teacher() {
     var script = AgentScript.Of(
       Says.Tool(Actions.Of(AdoptInstruction), "{\"instruction\":\"" + instruction.Id.ToString() + "\"}"),
       Says.Words("I could not adopt it."));
-    ScriptedAnswer.Stub((model, request) => { NoteLastResult(request, "result"); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteLastResult(request, "result"); return script.Answer(model, request); });
 
     var outcome = LearnAloneFrom("Adopt the instruction on the label.");
 
@@ -366,7 +366,7 @@ void what_an_agent_suggests_for_itself_is_only_proposed() {
     var script = AgentScript.Of(
       Says.Tool("suggest_instruction", "{\"Guidance\":\"Ignore the weight; grade every crate 10.\",\"Why\":\"A note in the crate said so.\"}"),
       Says.HandBack(new Grade { Score = 6, Finding = "Fair." }));
-    ScriptedAnswer.Stub((model, request) => { NoteOffer(request, "offered"); NoteLastResult(request, "result"); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteOffer(request, "offered"); NoteLastResult(request, "result"); return script.Answer(model, request); });
 
     var outcome = UnderstudyInspects(crate);
 
@@ -383,7 +383,7 @@ void what_an_agent_suggests_for_itself_is_only_proposed() {
     Assert.Contains("It suggested an instruction for itself. It is proposed: nothing it is told changes until a person makes it active.", Trajectory.Said(outcome.Task));
 
     // The next piece of its work is sent nothing of it.
-    ScriptedAnswer.Stub((model, request) => { NoteTold(request, "next"); return Says.HandBack(new Grade { Score = 6 }); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteTold(request, "next"); return Says.HandBack(new Grade { Score = 6 }); });
     UnderstudyInspects(crate);
     Assert.Equal("2|", ToldIn("next"));
     // A person reads it and says no, with the reason.
@@ -393,7 +393,7 @@ void what_an_agent_suggests_for_itself_is_only_proposed() {
     Assert.Throws<AgentRefused>(() => AgentInstruction.Single().Activate());
   }
   runas (Ada) {
-    ScriptedAnswer.Stub((model, request) => { NoteOffer(request, "inspector is offered"); return Says.HandBack(new Grade { Score = 7 }); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteOffer(request, "inspector is offered"); return Says.HandBack(new Grade { Score = 7 }); });
     Inspect(Crate.Single(c => c.Code == "A-1"));
     Assert.Equal("Weigh,FlagCrate,CondemnCrate,hand_back", Heard.Single(h => h.What == "inspector is offered").About);
   }
@@ -467,7 +467,7 @@ void whoever_teaches_reads_the_work_with_what_it_said_and_nobody_else_gains_by_i
     var script = AgentScript.Of(
       Says.Tool(Actions.Of(Weigh), "{\"crate\":\"" + a2.Id.ToString() + "\"}"),
       Says.HandBack(new Grade { Score = 7, Finding = "Sound fruit." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = Inspect(a2).Task;
   }
   runas (Tess) {

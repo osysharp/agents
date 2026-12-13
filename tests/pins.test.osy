@@ -34,7 +34,7 @@ string SchemaOf(string tools, string name) { return tools.Split(" | ").Single(t 
 [runas(Ada)]
 void a_pinned_argument_is_left_out_of_the_tool_and_the_pin_is_what_runs() {
   var a1 = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundIn(request);
     NoteRequest(request, "pinned " + round.ToString());
     return round == 1 ? Says.Tool(Actions.Of(FlagCrate), "{\"flag\":\"short\"}") : Says.Words("Flagged short.");
@@ -68,7 +68,7 @@ void a_pinned_argument_is_left_out_of_the_tool_and_the_pin_is_what_runs() {
 void a_call_that_sets_a_pinned_argument_otherwise_is_refused_by_name_and_nothing_runs() {
   var a1 = Crate.Single(c => c.Code == "A-1");
   var a2 = Crate.Single(c => c.Code == "A-2");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundIn(request);
     NoteRequest(request, "refused " + round.ToString());
     if (round == 1) { return Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"); }
@@ -102,7 +102,7 @@ void work_handed_on_is_held_to_what_the_work_above_fixes() {
     .PlaysAbout<Inspector>("A-2", AgentScript.Of(
       Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"),
       Says.HandBack(new Grade { Score = 1, Finding = "Rotten." })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = KeepOn(a1);
 
@@ -129,7 +129,7 @@ void a_pin_holds_two_levels_down_through_work_that_does_not_use_its_tool() {
     .PlaysAbout<Inspector>("A-2", AgentScript.Of(
       Says.Tool(Actions.Of(FlagCrate), "{\"crate\":\"" + a2.Id.ToString() + "\",\"flag\":\"rotten\"}"),
       Says.HandBack(new Grade { Score = 1, Finding = "Rotten." })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = KeepOn(a1);
 
@@ -149,11 +149,11 @@ void a_pin_holds_two_levels_down_through_work_that_does_not_use_its_tool() {
 [runas(Ada)]
 void work_tried_again_fixes_what_its_first_attempt_fixed() {
   var a1 = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => { throw new ExternalServiceException("The provider is down."); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { throw new ExternalServiceException("The provider is down."); });
   var first = MindOn(a1);
   Assert.Equal(AgentTaskStatus.Failed, first.Status);
 
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundIn(request);
     NoteRequest(request, "again " + round.ToString());
     return round == 1 ? Says.Tool(Actions.Of(FlagCrate), "{\"flag\":\"short\"}") : Says.Words("Flagged short.");
@@ -173,7 +173,7 @@ void work_tried_again_fixes_what_its_first_attempt_fixed() {
 /// has its size; erasing what the work said takes the names and keeps the sizes.
 [Test(PinsYard)]
 void each_model_call_records_what_it_was_given_by_name_and_size() {
-  ScriptedAnswer.Stub((model, request) => RoundIn(request) == 1
+  ScriptedModel.AnswerFor.Stub((model, request) => RoundIn(request) == 1
     ? Says.Tool(Actions.Of(ShowSheet), "{\"kind\":\"sheet\"}") : Says.Words("It was picked wet."));
   var task = Guid.Empty;
   runas (Ada) {
@@ -217,7 +217,7 @@ void each_model_call_records_what_it_was_given_by_name_and_size() {
 [runas(Ada)]
 void a_tool_hands_back_a_pdf_and_a_text_file_and_the_model_is_shown_them_after_the_results() {
   var a1 = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundIn(request);
     NoteRequest(request, "files " + round.ToString());
     if (round == 1) { return Says.Tool(Actions.Of(ShowSheet), "{\"kind\":\"sheet\"}"); }
@@ -248,7 +248,7 @@ void an_approved_tool_hands_back_its_files_by_the_loops_own_road() {
   Guid task = Guid.Empty;
   runas (Ada) {
     var a1 = Crate.Single(c => c.Code == "A-1");
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       var round = RoundIn(request);
       NoteRequest(request, "stamped " + round.ToString());
       if (round == 1) { return Says.Tool(Actions.Of(StampSheet), "{\"crate\":\"" + a1.Id.ToString() + "\",\"kind\":\"large\"}"); }
@@ -292,7 +292,7 @@ void an_approved_tool_hands_back_its_files_by_the_loops_own_road() {
 [runas(Ada)]
 void a_file_no_model_reads_is_refused_and_the_orgs_ceiling_counts_a_file_as_a_prompt() {
   var a1 = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var round = RoundIn(request);
     new Heard { What = "asked " + round.ToString(), About = model };
     return round == 1 ? Says.Tool(Actions.Of(ShowSheet), model == "key:plain" ? "{\"kind\":\"sheet\"}" : "{\"kind\":\"big\"}")
@@ -305,7 +305,7 @@ void a_file_no_model_reads_is_refused_and_the_orgs_ceiling_counts_a_file_as_a_pr
     plain.Problem);
   Assert.Equal(0, Heard.Count(h => h.What == "asked 2"));
 
-  MonthlyTokensInForce.Stub(() => 8000);
+  LlmOrgUsage.MonthlyTokensInForce.Stub(() => 8000);
   var big = ReadSheetsOf(a1);
   Assert.Equal(AgentTaskStatus.Failed, big.Status);
   Assert.StartsWith("Your organization's policy refused the call:", big.Problem);

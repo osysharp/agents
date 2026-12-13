@@ -10,7 +10,7 @@ using Osysharp.Llm;
 /// `Advises` gave it.
 ///
 ///     var script = AgentScript.Of(Says.Tool(…), Says.HandBack(…)).Advises("Strong", "Flag it and say so.");
-///     ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+///     ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 ///
 /// Stateless: which turn it is is read from the request, so the same script answers the same way however the calls
 /// are interleaved.
@@ -41,7 +41,7 @@ public class AgentScript {
   /// `model` cannot be reached.
   public AgentScript IsDown(string model) { Down.Add(model); return this; }
 
-  /// What `model` answers to `request` — what a test hands `ScriptedAnswer.Stub`.
+  /// What `model` answers to `request` — what a test hands `ScriptedModel.AnswerFor.Stub`.
   public LlmResponse Answer(string model, LlmRequest request) {
     if (Down.Contains(model)) { throw new ExternalServiceException(model + " is down."); }
     // A consult: no tools are offered, and the model is one that advises.

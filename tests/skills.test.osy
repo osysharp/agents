@@ -105,7 +105,7 @@ void a_skills_tools_say_what_each_one_does_as_the_compiler_proved_it() {
 [runas(Ada)]
 void the_model_is_offered_exactly_the_skills_tools_described_by_their_own_schemas() {
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteOffer(request, "offered");
     new Heard { What = "choice", About = request.ToolChoice.Name };
     new Heard { What = "told", About = request.SystemSegments[0].Content + " // " + request.SystemSegments[1].Content };
@@ -133,7 +133,7 @@ void the_model_is_offered_exactly_the_skills_tools_described_by_their_own_schema
 [runas(Ada)]
 void the_results_of_old_tool_calls_are_cleared_once_the_conversation_is_long() {
   // Six pages of the ledger, each over a thousand characters; the skill keeps about six thousand in all.
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var turn = request.Messages.Count(m => m.Role == "assistant");
     if (turn == 6) { NoteCleared(request); return Says.Words("Forty crates a page, all weighed."); }
     return Says.Tool(Actions.Of(ReadLedger), "{\"page\":" + (turn + 1).ToString() + "}");

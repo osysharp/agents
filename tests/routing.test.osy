@@ -38,7 +38,7 @@ void a_proposal_a_skill_sends_elsewhere_is_not_decided_by_who_the_work_is_for() 
       Says.Tool("It weighs 8 kg, and a full crate holds 10.", Actions.Of(FlagCrate), FlagArgs(a2, "short")),
       Says.Tool("A short crate goes to juice.", Actions.Of(MoveToLine), LineArgs(a2, "Juice")),
       Says.HandBack(new Grade { Score = 4, Finding = "Short; sent to juice.", Short = true }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
     var outcome = SettleForQC(a2);
     task = outcome.Task;
@@ -105,7 +105,7 @@ void a_tool_the_agent_never_runs_is_not_proposed_wherever_its_skill_sends_propos
   var script = AgentScript.Of(
     Says.Tool("There is mould.", Actions.Of(CondemnCrate), CondemnArgs(a1)),
     Says.HandBack(new Grade { Score = 1, Finding = "Mould; it could not be condemned." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = SettleForQC(a1);
 

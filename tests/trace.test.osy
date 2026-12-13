@@ -16,7 +16,7 @@ Guid GradedByAda() {
     Says.Tool(Actions.Of(Weigh), WeighArg(crate), 400, 40),
     Says.Tool(Actions.Of(FlagCrate), FlagArg(crate), 500, 40),
     Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }, 600, 60));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   return Inspect(crate).Task;
 }
 
@@ -71,7 +71,7 @@ void what_the_record_says_a_call_cost_is_what_the_meter_says() {
       Assert.Contains("agent:Packhouse.Inspector", row.Scopes);
       Assert.Contains("skill:Packhouse.GradeCrate", row.Scopes);
     }
-    Assert.Equal(0.0022m, SpentOn("task:" + task.ToString()));
+    Assert.Equal(0.0022m, ModelCall.SpentOn("task:" + task.ToString()));
   }
 }
 

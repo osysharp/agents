@@ -351,7 +351,7 @@ partial entity AgentTask {
   public string OutcomeInWords() {
     var outcome = this.Outcome ?? "";
     if (!outcome.StartsWith("Its money ran out")) { return outcome; }
-    return outcome.Contains("task:" + this.Id.ToString()) ? "Its money ran out: it could spend $" + Dollars(this.LimitMicros) + "."
+    return outcome.Contains("task:" + this.Id.ToString()) ? "Its money ran out: it could spend $" + LlmSpend.Dollars(this.LimitMicros) + "."
          : outcome.Contains("agent:") ? "Its money ran out: there was no room left in what the agent may spend in a day."
          : outcome.Contains("assignment:") ? "Its money ran out: there was no room left in what its assignment may spend."
          : "Its money ran out: the work above it had no more to spend.";

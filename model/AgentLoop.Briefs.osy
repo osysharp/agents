@@ -60,7 +60,7 @@ public static partial class AgentLoop {
   /// call or result (those are the loop's), and carry a provider's own blocks only in the model's turn, well formed, each of
   /// its tool calls under an id of its own; and the request the
   /// work sends — the kit's own `Shared` segments and tools first, then the app's segments, then the messages — goes from
-  /// the most stable piece to the least, judged as every call is judged as it leaves (`CacheOrderProblem`). Refused with
+  /// the most stable piece to the least, judged as every call is judged as it leaves (`LlmRequest.CacheOrderProblem`). Refused with
   /// what to change.
   internal static void RequireAppBrief(string whose, List<LlmSystemSegment> tiers, List<LlmMessage> messages) {
     if (messages.Count == 0 || messages[messages.Count - 1].Role != "user") {
@@ -86,7 +86,7 @@ public static partial class AgentLoop {
             + "back exactly as the provider handed it out: copy it from the answer (`response.Content`), never write one.");
         }
         // A provider gives every call of its own tools an id of its own; the LLM kit refuses two under one id as the call
-        // leaves (`ProviderCallsWaiting`) — refused here instead, before the work is opened, as every other malformed block is.
+        // leaves (`LlmContentBlock.ProviderCallsWaiting`) — refused here instead, before the work is opened, as every other malformed block is.
         var id = b.ToolUseId ?? "";
         if (b.Kind == LlmBlockKind.ServerToolUse && id != "") {
           if (calls.Contains(id)) {
@@ -101,7 +101,7 @@ public static partial class AgentLoop {
     // its messages.
     List<LlmSystemSegment> system = [new LlmSystemSegment { Content = "the kit's own", Stability = LlmCacheStability.Shared }];
     foreach (var segment in tiers) { system.Add(segment); }
-    var order = CacheOrderProblem(new LlmRequest { SystemSegments = system, Messages = messages });
+    var order = LlmRequest.CacheOrderProblem(new LlmRequest { SystemSegments = system, Messages = messages });
     if (order != "") {
       throw new ValidationException($"{whose} starts its work from a request out of order (system segment 1 is the kit's own, "
         + $"then its segments as it gives them, then its messages): {order}");
@@ -177,8 +177,8 @@ public static partial class AgentLoop {
     // ⚑ NOT WHILE A CALL TO THE PROVIDER'S OWN TOOL WAITS. The model asked for a web search beside the app's tools, and the
     // provider runs it when the next request goes on with the model's turn — which a question after the tool results would
     // end, with the search never run, and the provider refuses that request. So the last call goes on with the turn as it
-    // stands (`RequestOf` keeps the waiting tool declared, and `None` lets it begin nothing more): the answer is in words.
-    if (ProviderCallsWaiting(run.Messages).Count > 0) { return; }
+    // stands (`RequestFor` keeps the waiting tool declared, and `None` lets it begin nothing more): the answer is in words.
+    if (LlmContentBlock.ProviderCallsWaiting(run.Messages).Count > 0) { return; }
     var at = run.Messages.Count - 1;
     if (at >= 0 && run.Messages[at].Role == "user") {
       var last = run.Messages[at];
@@ -196,7 +196,7 @@ public static partial class AgentLoop {
   /// and what the model said last.
   internal static void TookLastWords(AgentRun run, LlmResponse response) {
     run.LimitReached = true;
-    var text = TextOf(response);
+    var text = LlmResponse.TextOf(response);
     var why = run.WrapUp ? $"{run.Refused} of its tool calls were refused" : $"it had taken the {run.MaxTurns} turns it may";
     if (!run.Typed && text.Trim() != "") {
       run.Text = text;
@@ -297,7 +297,7 @@ public static partial class AgentLoop {
   /// the floor writes reaches the work's own needs. Failure mode: a later round of agent work searches the web after the
   /// organization forbade it, or outside its domains, or unreserved. Guarded by tests/rounds.test.osy
   /// `an_org_that_forbids_web_tools_refuses_an_agent_that_offers_them`.
-  internal static LlmRequest RequestOf(AgentRun run, ModelNeeds needs) {
+  internal static LlmRequest RequestFor(AgentRun run, ModelNeeds needs) {
     List<LlmSystemSegment> system = [];
     foreach (var segment in run.System) { system.Add(SegmentCopy(segment)); }
     var request = new LlmRequest { SystemSegments = system, Messages = run.Messages };
@@ -310,7 +310,7 @@ public static partial class AgentLoop {
     // the model made to one of them waits to run (it asked beside the app's tools): the provider runs it when the request
     // goes on with the turn, and refuses a request that no longer declares its tool. Then the work's tools stay declared,
     // each for no more uses than the calls waiting, and the choice `None` lets the model begin no other.
-    var waiting = run.Wrapping ? ProviderCallsWaiting(run.Messages).Count : 0;
+    var waiting = run.Wrapping ? LlmContentBlock.ProviderCallsWaiting(run.Messages).Count : 0;
     if (!run.Wrapping || waiting > 0) {
       foreach (var tool in needs.ServerTools) {
         var uses = run.Wrapping && waiting < tool.MaxUses ? waiting : tool.MaxUses;
@@ -330,10 +330,10 @@ public static partial class AgentLoop {
     // ⚑ ITS LAST CALL, once its turns are spent, may call nothing: `None`, and no provider tool is offered (above, but for a
     // call already waiting), so no new search runs and none is reserved. The app's own tools stay declared: the
     // conversation holds their calls and results, which a provider reads only against the tools they name. The provider's
-    // own blocks of earlier rounds go back unchanged without their tools (`ProviderCallsWaiting` says which have run).
+    // own blocks of earlier rounds go back unchanged without their tools (`LlmContentBlock.ProviderCallsWaiting` says which have run).
     if (run.Wrapping) { request.ToolChoice = LlmToolChoice.None; }
     else if (run.Typed && run.Outside.Count == 0 && needs.Effort == null) { request.ToolChoice = LlmToolChoice.Any; }
-    if (run.ClearPast > 0 && EstimateTokens(request) > run.ClearPast) {
+    if (run.ClearPast > 0 && LlmRequest.EstimateTokens(request) > run.ClearPast) {
       var keep = run.Messages.Count - 4;
       var index = 0;
       foreach (var message in run.Messages) {

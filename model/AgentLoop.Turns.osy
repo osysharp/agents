@@ -68,7 +68,7 @@ public static partial class AgentLoop {
     Trace(run, new TraceEntry {
       Kind = TraceKind.AskedForHelp, Help = help.Help, Model = help.Model, Call = help.Call, CostMicros = help.CostMicros,
       Summary = help.Came()
-        ? $"It asked {run.Consults} for help because {reason}; the advice cost ${Dollars(help.CostMicros)}."
+        ? $"It asked {run.Consults} for help because {reason}; the advice cost ${LlmSpend.Dollars(help.CostMicros)}."
         : $"It asked {run.Consults} for help because {reason}, and got none: {Clipped(help.Answer, 300)}",
       PayloadJson = JsonSerializer.Serialize(question),
     });
@@ -102,7 +102,7 @@ public static partial class AgentLoop {
   internal static TurnAsk? NextAsk(AgentRun run, SkillBase skill) {
     if (!NextTurn(run)) { return null; }
     var needs = NeedsOf(run, skill);
-    var request = RequestOf(run, needs);
+    var request = RequestFor(run, needs);
     var refused = GuardVerdict.BeforeModel(run, request);
     if (refused != null) { End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + refused!.Why); return null; }
     return new TurnAsk { Request = request, Call = CallOf(run, needs) };
@@ -275,7 +275,7 @@ public static partial class AgentLoop {
       var refusal = "";
       var refusedAs = AgentTaskStatus.Failed;
       var whole = false;
-      var request = RequestOf(run, needs);
+      var request = RequestFor(run, needs);
       var kept = GuardVerdict.BeforeModel(run, request);
       if (kept != null) { End(run, AgentTaskStatus.Stopped, "A guard stopped it: " + kept!.Why); break; }
       try {

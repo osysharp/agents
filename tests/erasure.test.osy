@@ -16,7 +16,7 @@ Guid Graded(string code) {
     Says.Tool(Actions.Of(Weigh), WeighArgs(crate), 400, 40),
     Says.Tool(Actions.Of(FlagCrate), ShortArgs(crate), 500, 40),
     Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }, 600, 60));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   return Inspect(crate).Task;
 }
 
@@ -177,7 +177,7 @@ void what_was_asked_of_a_stronger_model_goes_with_the_content() {
       Says.Consult("Is a crate of 9.8 kg short?", "The rule: a crate under 10 kg is short."),
       Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }))
       .Advises("Strong", "Yes. Under 10 kg is short: flag it and say so.");
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = InspectCarefully(crate).Task;
     Assert.Equal("Is a crate of 9.8 kg short?", AgentHelp.Single().Question);
   }

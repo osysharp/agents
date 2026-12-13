@@ -35,7 +35,7 @@ public class Skill<TIn, TOut> : SkillBase {
   ///     ];
   ///
   /// ⛔ MOST STABLE FIRST: `Shared`, then `Session`, then `Turn`, through the segments and on into the messages — work whose
-  /// request would put a less stable piece before a more stable one is refused before it starts (`CacheOrderProblem`).
+  /// request would put a less stable piece before a more stable one is refused before it starts (`LlmRequest.CacheOrderProblem`).
   /// The provider places the cache from the levels; nothing is marked here. None: the kit's own alone.
   public virtual List<LlmSystemSegment> SystemFor(TIn input) { return []; }
 

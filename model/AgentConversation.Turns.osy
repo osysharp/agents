@@ -80,7 +80,7 @@ partial entity AgentConversation {
   /// largest `StopWhen.MostToolCalls` among the skills that set one.
   /// SECURITY-INVARIANT(agents-a-limit-holds-whatever-route-a-call-takes): a limit a skill or the agent sets on tool calls
   /// is never loosened by the route a call takes — a conversation (here), handed-on work (`WorkAbove.StartChild`, `Opened`), a
-  /// retry (`AgentLoop.ContinueCount`) or the provider's own web tools (`AgentLoop.Answered`, `AgentLoop.RequestOf`) all count against it. Failure mode:
+  /// retry (`AgentLoop.ContinueCount`) or the provider's own web tools (`AgentLoop.Answered`, `AgentLoop.RequestFor`) all count against it. Failure mode:
   /// a tool a skill allows twice runs five times because it was asked for in a conversation. Guarded by
   /// tests/limits.test.osy `a_conversation_keeps_each_tools_strictest_limit`, `a_conversation_turn_stops_at_the_agents_most`,
   /// `handed_on_work_shares_what_is_left_of_the_parents_limits`, `a_retry_continues_the_count_of_its_work` and
@@ -123,10 +123,10 @@ partial entity AgentConversation {
     }
     // The key is checked where the work is given, for whoever gives it — so work they may not run on it is refused
     // before anything runs, not halfway. Each call is checked again as it leaves (`Llm.Complete`).
-    if (above == null && key != "") { RequireModelKey(key); }
+    if (above == null && key != "") { LlmKey.RequireHeld(key); }
     // The provider's own web tools the work would offer on every call: held to the organization's policy here, before
-    // anything is written — and each call again as it leaves (`AgentLoop.RequestOf`).
-    RequireServerToolsAllowed(AgentLoop.NeedsFor(definition, skill, skillName).ServerTools);
+    // anything is written — and each call again as it leaves (`AgentLoop.RequestFor`).
+    LlmServerTool.RequireAllowed(AgentLoop.NeedsFor(definition, skill, skillName).ServerTools);
     // What people have told the agent since it was written, as it stands now: the work is sent it, and records it.
     var told = RecordedWork.InstructionsFor(agent.Name, skillName, person, AgentLoop.WorkScopes(agent.Name, skillName, charged));
     var inRun = Workflow.Current;
@@ -172,7 +172,7 @@ partial entity AgentConversation {
     // `work_that_goes_on_after_a_person_decided_is_still_charged_to_its_process`.
     // Work handed on is charged where the work above it is (`WorkAbove.PlaceUnder`) — the run that gave THAT, not the one this
     // happens to be opened in.
-    if (above == null) { foreach (var scope in RunScopes()) { run.Scopes.Add(scope); } }
+    if (above == null) { foreach (var scope in LlmCall.RunScopes()) { run.Scopes.Add(scope); } }
     // What the caller charged the work to: named on every call, and held to as every call leaves.
     foreach (var charge in agent.ChargedTo) {
       if (!run.Scopes.Contains(charge.Scope)) { run.Scopes.Add(charge.Scope); }

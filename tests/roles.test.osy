@@ -97,7 +97,7 @@ void pausing_and_sponsoring_are_for_who_the_app_names_and_each_is_written_down()
   runas (Ada) {
     var crate = Crate.Single(c => c.Code == "A-1");
     var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate)), Says.HandBack(new Grade { Score = 9, Finding = "Sound." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     Assert.True(Inspect(crate).Done);
   }
 }
@@ -161,7 +161,7 @@ void every_receipt_is_read_by_who_the_app_names_and_its_words_are_not() {
   runas (Ada) {
     var crate = Crate.Single(c => c.Code == "A-1");
     var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate), 400, 40), Says.HandBack(new Grade { Score = 9, Finding = "Sound." }, 500, 60));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = Inspect(crate).Task;
     // Her own: all of it.
     var mine = AgentTask.Single();
@@ -207,7 +207,7 @@ void a_proposal_put_to_somebody_else_is_decided_by_who_the_app_names() {
     var script = AgentScript.Of(
       Says.Tool("It weighs 8 kg, and a full crate holds 10.", Actions.Of(FlagCrate), FlagArgs(crate, "short")),
       Says.HandBack(new Grade { Score = 4, Finding = "Short.", Short = true }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = Settle(crate).Task;
     Assert.Equal(Ada.Id, AgentProposal.Single().DecideBy!.Id);
   }

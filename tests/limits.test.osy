@@ -41,7 +41,7 @@ void most_tool_calls_stops_the_next_call_and_the_model_is_told() {
   var script = AgentScript.Of(
     Says.Tool(Actions.Of(Weigh), WeighArg(first)), Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")),
     Says.Tool(Actions.Of(Weigh), WeighArg(second)), Says.Words("A-1 weighs 12.5 kg; Ada brought A-1 and A-2."));
-  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
 
   var outcome = TallyYardBriefly();
 
@@ -70,7 +70,7 @@ void a_tools_own_most_is_counted_apart_from_the_others() {
     Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
     Says.Tool(Actions.Of(Weigh), WeighArg(second)), Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")),
     Says.Words("A-1 weighs 12.5 kg; Ada brought two crates and Ben one."));
-  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
 
   var outcome = TallyYardEach();
 
@@ -96,7 +96,7 @@ void calls_of_one_answer_cannot_pass_the_most_between_them() {
     Says.Together(ToolCalled("w1", Actions.Of(Weigh), WeighArg(a1)), ToolCalled("w2", Actions.Of(Weigh), WeighArg(a2)),
                   ToolCalled("c1", Actions.Of(CratesOf), GrowerArg("ada@packhouse.example"))),
     Says.Words("A-1 and A-2 weigh 20.5 kg together."));
-  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "briefly " + RoundAsked(request).ToString()); return all.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteResults(request, "briefly " + RoundAsked(request).ToString()); return all.Answer(model, request); });
 
   var briefly = TallyYardBriefly();
 
@@ -111,7 +111,7 @@ void calls_of_one_answer_cannot_pass_the_most_between_them() {
                   ToolCalled("c2", Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
                   ToolCalled("c3", Actions.Of(CratesOf), GrowerArg("rita@packhouse.example"))),
     Says.Words("A-1 weighs 12.5 kg; Ada brought two crates and Ben one."));
-  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "each " + RoundAsked(request).ToString()); return each.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteResults(request, "each " + RoundAsked(request).ToString()); return each.Answer(model, request); });
 
   var perTool = TallyYardEach();
 
@@ -141,7 +141,7 @@ void a_conversation_keeps_each_tools_strictest_limit() {
   var a2 = Crate.Single(c => c.Code == "A-2");
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), WeighArg(a1)), Says.Tool(Actions.Of(Weigh), WeighArg(a2)),
                               Says.Words("A-1 weighs 12.5 kg."));
-  ScriptedAnswer.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteResults(request, "results " + RoundAsked(request).ToString()); return script.Answer(model, request); });
 
   var reply = await Agents.Of<Tallier>().Ask("What do the crates weigh?");
 
@@ -165,7 +165,7 @@ void a_conversation_turn_stops_at_the_agents_most() {
     Says.Tool(Actions.Of(CratesOf), GrowerArg("ada@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
     Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")), Says.Words("Ada brought two crates."));
   var cast = AgentCast.Of().Plays<Tallier>(tallier).Plays<ShiftLead>(lead);
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var asked = await Agents.Of<Tallier>().Ask("Who brought what?");
   var briefly = await Agents.Of<ShiftLead>().Ask("Who brought what?");
@@ -197,7 +197,7 @@ void handed_on_work_shares_what_is_left_of_the_parents_limits() {
       Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")), Says.Tool(Actions.Of(CratesOf), GrowerArg("rita@packhouse.example")),
       Says.Tool(Actions.Of(Weigh), WeighArg(a1)), Says.Tool(Actions.Of(Weigh), WeighArg(a2)),
       Says.Words("Ben brought one crate; A-1 weighs 12.5 kg.")));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = await Agents.Of<Gaffer>().Do(new TallyWithHelp(), "the yard");
 
@@ -224,7 +224,7 @@ void a_retry_continues_the_count_of_its_work() {
   var second = AgentScript.Of(
     Says.Tool(Actions.Of(Weigh), WeighArg(a2)), Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")),
     Says.HandBack(new Grade { Score = 7, Finding = "Sound." }));
-  ScriptedAnswer.Stub((model, request) =>
+  ScriptedModel.AnswerFor.Stub((model, request) =>
     AgentTask.Count(t => t.Agent == "Packhouse.Gaffer") >= 2 ? second.Answer(model, request) : first.Answer(model, request));
 
   var outcome = await Agents.Of<Gaffer>().Do(new GradeTheYard(), "the yard");
@@ -249,7 +249,7 @@ void the_providers_web_searches_count_against_the_limit() {
   searchedOnce.WebSearches = 1;
   var script = AgentScript.Of(searchedTwice, searchedOnce, Says.Tool(Actions.Of(Weigh), WeighArg(a2)),
                               Says.Tool(Actions.Of(CratesOf), GrowerArg("ben@packhouse.example")), Says.Words("Ada grows plums."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var offered = request.ServerTools.Select(t => t.Kind.ToString() + " " + t.MaxUses.ToString()).ToList();
     new Heard { What = "offered " + RoundAsked(request).ToString(), About = offered.Count == 0 ? "none" : string.Join(", ", offered) };
     return script.Answer(model, request);

@@ -143,7 +143,7 @@ public string AskedOf(LlmRequest request) { return Scripted.Asked(request); }
 
 /// A request of the packhouse's own that offers the model a tool.
 LlmRequest RequestWithATool() {
-  var request = Osysharp.Llm.RequestOf("Which drawer?");
+  var request = Osysharp.Llm.LlmRequest.FromPrompt("Which drawer?");
   request.Tools.Add(new LlmToolDefinition { Name = "OpenDrawer", Description = "Opens a drawer.", InputSchemaJson = "{}" });
   return request;
 }

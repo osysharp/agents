@@ -187,7 +187,7 @@ void a_tool_that_hands_work_outside_parks_and_resumes_with_its_result() {
       Says.Tool(Actions.Of(LayOutLabels), CrateArg(crate)),
       Says.Words("A machine is laying the sheet out; I will wait for it."),
       Says.HandBack(new Labels { Count = 12, Note = "Twelve labels, as the machine laid them out." }));
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       NoteOffer(request, "offered"); NoteAsked(model, request); NoteCameBack(request);
       return script.Answer(model, request);
     });
@@ -266,7 +266,7 @@ void a_stalled_delegation_lets_the_agent_restart_it() {
       Says.Words("(the restart: made below, with the id the model was given)"),
       Says.Words("Started again; I will wait."),
       Says.HandBack(new Labels { Count = 12, Note = "Laid out by the second machine." }));
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       NoteOffer(request, "offered"); NoteAsked(model, request); NoteCameBack(request);
       if (TurnOf(request) == 2) { return Says.Tool("delegation_restart", "{\"Id\":\"" + PendingIn(request) + "\",\"Fresh\":true}"); }
       return script.Answer(model, request);
@@ -332,7 +332,7 @@ void a_restart_of_outside_work_stays_outside_the_count() {
       Says.Words("Started again; I will wait."),
       Says.Tool(Actions.Of(Weigh), WeighArg(crate)),
       Says.HandBack(new Labels { Count = 12, Note = "Laid out by the second machine; the crate is weighed." }));
-    ScriptedAnswer.Stub((model, request) => {
+    ScriptedModel.AnswerFor.Stub((model, request) => {
       NoteOffer(request, "offered"); NoteAsked(model, request); NoteCameBack(request);
       if (TurnOf(request) == 2) { return Says.Tool("delegation_restart", "{\"Id\":\"" + PendingIn(request) + "\",\"Fresh\":true}"); }
       return script.Answer(model, request);

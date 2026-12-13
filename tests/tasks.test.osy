@@ -23,7 +23,7 @@ void a_typed_job_runs_its_tools_and_hands_back_a_checked_result() {
     Says.Tool(Actions.Of(Weigh), CrateArg(crate)),
     Says.Tool(Actions.Of(FlagCrate), FlagArgs(crate, "short")),
     Says.HandBack(new Grade { Score = 4, Finding = "Eight kilos: a short crate.", Short = true }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
@@ -42,7 +42,7 @@ void a_typed_job_runs_its_tools_and_hands_back_a_checked_result() {
 void every_piece_of_work_leaves_one_receipt() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate), 400, 40), Says.HandBack(new Grade { Score = 9, Finding = "Sound." }, 500, 60));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
@@ -81,7 +81,7 @@ void a_result_that_breaks_the_skills_check_is_sent_back_with_the_reason() {
   var script = AgentScript.Of(
     Says.HandBack(new Grade { Score = 14, Finding = "Excellent." }),
     Says.HandBack(new Grade { Score = 10, Finding = "Excellent." }));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     // What the model is told on its second turn is the reason, as the result of its hand-back.
     NoteLastResult(request, "sent back");
     return script.Answer(model, request);
@@ -103,7 +103,7 @@ void a_result_that_never_fits_ends_the_work_as_failed_and_says_why() {
     Says.HandBackJson("{\"Score\":\"plenty\"}"),
     Says.HandBack(new Grade { Score = -3 }),
     Says.HandBack(new Grade { Score = 5 }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
@@ -123,7 +123,7 @@ void a_job_that_answers_in_words_hands_back_the_words() {
   var script = AgentScript.Of(
     Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"ada@packhouse.example\"}"),
     Says.Words("Two crates, one of them short."));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Describe("ada@packhouse.example");
 
@@ -139,7 +139,7 @@ void a_tool_reads_only_what_the_agent_and_whoever_asked_may_both_read() {
   var script = AgentScript.Of(
     Says.Tool(Actions.Of(CratesOf), "{\"growerEmail\":\"ben@packhouse.example\"}"),
     Says.Words("Done."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     NoteLastResult(request, "crates");
     return script.Answer(model, request);
   });
@@ -154,7 +154,7 @@ void a_tool_reads_only_what_the_agent_and_whoever_asked_may_both_read() {
 void a_tool_changes_only_what_the_agent_and_whoever_asked_may_both_change() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(CondemnCrate), CondemnArgs(crate)), Says.HandBack(new Grade { Score = 0, Finding = "Mould." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   // A grader may condemn a crate; a grower may not. For Ada, the inspector cannot either — and is told so.
   runas (Ada) {
@@ -180,7 +180,7 @@ void rows_a_tool_is_handed_in_a_list_are_looked_up_with_the_same_rights() {
   runas (Dana) { ada = Crate.Single(c => c.Code == "A-1").Id; ben = Crate.Single(c => c.Code == "B-1").Id; }
   var both = "{\"crates\":[\"" + ada.ToString() + "\",\"" + ben.ToString() + "\"],\"flag\":\"bruised\"}";
   var script = AgentScript.Of(Says.Tool(Actions.Of(FlagCrates), both), Says.Words("Done."));
-  ScriptedAnswer.Stub((model, request) => { NoteLastResult(request, "result"); return script.Answer(model, request); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { NoteLastResult(request, "result"); return script.Answer(model, request); });
 
   runas (Ada) {
     Assert.True(Mark("today's").Done);
@@ -205,7 +205,7 @@ void a_tool_the_skill_does_not_list_never_runs_whatever_the_model_calls_it() {
   var script = AgentScript.Of(
     Says.Tool("BurnCrate", CrateArg(crate)),
     Says.Tool("Packhouse.BurnCrate", CrateArg(crate)));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
@@ -218,7 +218,7 @@ void a_tool_the_skill_does_not_list_never_runs_whatever_the_model_calls_it() {
 [Test(Yard)]
 [runas(Ada)]
 void two_pieces_of_work_started_together_each_leave_their_own_receipt_and_record() {
-  ScriptedAnswer.Stub((model, request) => Says.HandBack(new Grade { Score = 7, Finding = "Sound." }));
+  ScriptedModel.AnswerFor.Stub((model, request) => Says.HandBack(new Grade { Score = 7, Finding = "Sound." }));
 
   var both = InspectBoth(Crate.Single(c => c.Code == "A-1"), Crate.Single(c => c.Code == "A-2"));
 
@@ -247,7 +247,7 @@ void whoever_gave_work_for_somebody_else_reads_it_and_so_does_the_person_it_was_
   runas (Dana) {
     var crate = Crate.Single(c => c.Code == "A-1");
     var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate)), Says.HandBack(new Grade { Score = 7 }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var outcome = InspectForMaker(Note.Single(n => n.Id == bens.Id), crate);
     task = outcome.Task;
     // The work ran to its end — its receipt and every line of its record were written though they are Ben's.
@@ -269,7 +269,7 @@ void whoever_gave_work_for_somebody_else_reads_it_and_so_does_the_person_it_was_
 void work_can_be_done_for_a_person_who_is_not_the_one_signed_in() {
   var crate = Crate.Single(c => c.Code == "B-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(FlagCrate), FlagArgs(crate, "bruised")), Says.HandBack(new Grade { Score = 6 }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   // Ben writes a note about the crate: the platform records him as its maker, and the work is for him.
   Guid note;
   runas (Ben) { note = WriteNote(crate, "Have a look at this one.").Id; UnitOfWork.Commit(); }
@@ -287,7 +287,7 @@ void work_can_be_done_for_a_person_who_is_not_the_one_signed_in() {
 void a_step_of_a_process_is_an_ordinary_call_and_the_agent_works_with_its_own_rights() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(FlagCrate), FlagArgs(crate, "sound")), Says.HandBack(new Grade { Score = 8 }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   Workflow.Run(crate);
   Workflow.Settle(crate);
@@ -311,7 +311,7 @@ void a_step_of_a_process_is_an_ordinary_call_and_the_agent_works_with_its_own_ri
 void an_agent_that_is_asked_answers_in_words_with_the_tools_of_its_skills() {
   var crate = Crate.Single(c => c.Code == "A-2");
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate)), Says.Words("A-2 weighs 8 kg."));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     if (request.Messages.Count == 1) { NoteOffer(request, "offered"); }
     return script.Answer(model, request);
   });
@@ -333,7 +333,7 @@ void an_agent_that_is_asked_answers_in_words_with_the_tools_of_its_skills() {
 void an_answer_can_be_watched_as_it_arrives() {
   var crate = Crate.Single(c => c.Code == "A-2");
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate)), Says.Words("A-2 weighs 8 kg."));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var seen = WatchInspector("What does A-2 weigh?");
 
@@ -352,7 +352,7 @@ void an_answer_can_be_watched_as_it_arrives() {
 void a_model_that_cannot_be_reached_is_a_failed_piece_of_work_not_an_exception() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.HandBack(new Grade { Score = 5 })).IsDown("Small");
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
@@ -374,7 +374,7 @@ void work_that_goes_in_circles_is_ended() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var again = Says.Tool(Actions.Of(Weigh), CrateArg(crate));
   var script = AgentScript.Of(again, again, again, again, again, again, again, Says.Words("I could not grade it."));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = Inspect(crate);
 
@@ -390,7 +390,7 @@ void work_that_goes_in_circles_is_ended() {
 void work_that_is_called_off_stops_at_its_next_step() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(Weigh), CrateArg(crate)), Says.HandBack(new Grade { Score = 5 }));
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     // While the model is answering its first turn, Ada calls the work off.
     var task = AgentTask.Single();
     if (!task.StopAsked) { task.Stop("the crate was withdrawn"); UnitOfWork.Commit(); }
@@ -410,7 +410,7 @@ void work_that_is_called_off_stops_at_its_next_step() {
 void a_receipt_and_its_record_stay_though_the_work_they_were_made_for_failed() {
   var crate = Crate.Single(c => c.Code == "A-1");
   var script = AgentScript.Of(Says.Tool(Actions.Of(FlagCrate), FlagArgs(crate, "bruised")), Says.HandBack(new Grade { Score = 6 }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   Assert.Throws<ValidationException>(() => InspectThenFail(crate));
   UnitOfWork.Discard();
@@ -430,7 +430,7 @@ void a_receipt_and_its_record_stay_though_the_work_they_were_made_for_failed() {
 void an_agent_without_a_sponsor_does_not_run() {
   // The trainee is one of the packhouse's agents, and nobody answers for it yet.
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => { new Heard { What = "asked", About = model }; return Says.HandBack(new Grade { Score = 5 }); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { new Heard { What = "asked", About = model }; return Says.HandBack(new Grade { Score = 5 }); });
   runas (Ada) {
     var refused = Assert.Throws<AgentNotSponsored>(() => TraineeInspects(crate));
     Assert.Contains("Trainee has no sponsor, so it does not run.", refused.Message);
@@ -456,7 +456,7 @@ void a_class_the_app_does_not_list_is_not_one_of_its_agents() {
 [runas(Dana)]
 void sponsoring_pausing_and_resuming_are_the_supervisors() {
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => Says.HandBack(new Grade { Score = 5 }));
+  ScriptedModel.AnswerFor.Stub((model, request) => Says.HandBack(new Grade { Score = 5 }));
   // A grower cannot name a sponsor or pause an agent.
   runas (Ada) {
     Assert.Denied(() => AgentSeat.NameSponsor("Packhouse.Inspector", Ada));
@@ -475,7 +475,7 @@ void sponsoring_pausing_and_resuming_are_the_supervisors() {
 [Test(Yard)]
 [runas(Ada)]
 void an_agent_is_given_work_only_for_a_skill_it_holds() {
-  ScriptedAnswer.Stub((model, request) => Says.Words("…"));
+  ScriptedModel.AnswerFor.Stub((model, request) => Says.Words("…"));
   var refused = Assert.Throws<SkillNotHeld>(() => SorterDescribes());
   Assert.Contains("Sorter does not hold the skill DescribeDelivery", refused.Message);
   Assert.Equal(0, AgentTask.Count());
@@ -485,7 +485,7 @@ void an_agent_is_given_work_only_for_a_skill_it_holds() {
 [runas(Dana)]
 void who_may_give_an_agent_work_is_the_apps_answer() {
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => { new Heard { What = "asked", About = model }; return Says.HandBack(new Grade { Score = 5 }); });
+  ScriptedModel.AnswerFor.Stub((model, request) => { new Heard { What = "asked", About = model }; return Says.HandBack(new Grade { Score = 5 }); });
   // The auditor reads what agents did; giving them work is not his.
   runas (Omar) { Assert.Denied(() => Inspect(crate)); }
   Assert.Equal(0, Heard.Count(h => h.What == "asked"));
@@ -497,7 +497,7 @@ void who_may_give_an_agent_work_is_the_apps_answer() {
 [runas(Ada)]
 void a_receipt_is_written_only_by_the_kit() {
   var crate = Crate.Single(c => c.Code == "A-1");
-  ScriptedAnswer.Stub((model, request) => Says.HandBack(new Grade { Score = 5 }));
+  ScriptedModel.AnswerFor.Stub((model, request) => Says.HandBack(new Grade { Score = 5 }));
   Inspect(crate);
   var receipt = AgentTask.Single();
 

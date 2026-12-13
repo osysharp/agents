@@ -88,7 +88,7 @@ public static class OutsideDelegation {
     foreach (var s in call.Scopes) { if (s.Trim() != "") { named.Add(s.Trim()); } }
     foreach (var line in scopes.Split("\n")) { if (line != "" && !named.Contains(line)) { named.Add(line); } }
     call.Scopes = named;
-    var recorded = RecordOutsideModelCall(call);
+    var recorded = OutsideModelCall.Record(call);
     Raise(new AgentDelegationSpent { Delegation = id, Call = recorded });
     return recorded;
   }

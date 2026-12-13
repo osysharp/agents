@@ -13,7 +13,7 @@ using Osysharp.Llm;
 ///   on any call is its own parts and those of the calls before it in the same piece of work.
 ///
 /// `Size` is in characters — a file's in bytes — and `Tokens` the kit's estimate of it as a model call is reserved
-/// (`EstimateTokens`), never the provider's count (the model call's line has that). `Name` is the part's own (an
+/// (`LlmRequest.EstimateTokens`), never the provider's count (the model call's line has that). `Name` is the part's own (an
 /// `LlmSystemSegment.Name`, an `LlmMessage.Name`, a file's name) or the kit's for it ("The brief", "Its answer, turn 2").
 ///
 /// Written only by this package's own functions, and never changed — except that its name is erased with what the work
@@ -75,7 +75,7 @@ public entity AgentContextPart {
         var kind = index >= own ? ContextPartKind.System : KitPartKind(segment.Name);
         var name = segment.Name != "" ? segment.Name : $"System segment {index - own + 1}";
         parts.Add(new Entry { Kind = kind, Role = "system", Stability = segment.Stability, Name = name,
-          Size = segment.Content.Length, Tokens = EstimateTokens(new LlmRequest { SystemSegments = [segment] }) });
+          Size = segment.Content.Length, Tokens = LlmRequest.EstimateTokens(new LlmRequest { SystemSegments = [segment] }) });
         index = index + 1;
       }
       run.PartsSystem = system;
@@ -88,7 +88,7 @@ public entity AgentContextPart {
         size = size + tool.Name.Length + tool.Description.Length + tool.SchemaJson.Length;
       }
       parts.Add(new Entry { Kind = ContextPartKind.Tools, Role = "tools", Stability = LlmCacheStability.Shared,
-        Name = run.Tools.Count == 1 ? "1 tool" : $"{run.Tools.Count} tools", Size = size, Tokens = EstimateTokens(tools) });
+        Name = run.Tools.Count == 1 ? "1 tool" : $"{run.Tools.Count} tools", Size = size, Tokens = LlmRequest.EstimateTokens(tools) });
       run.PartsTools = true;
     }
     if (run.Cleared > 0) {
@@ -117,7 +117,7 @@ public entity AgentContextPart {
           var shown = new LlmMessage { Role = message.Role, Content = [b] };
           files.Add(new Entry { Kind = ContextPartKind.File, Role = message.Role, Stability = message.Stability,
             Name = label != "" ? label : $"{(b.Kind == LlmBlockKind.Image ? "Picture" : "PDF")} {file} of {named.ToLower()}",
-            Size = bytes, Tokens = EstimateTokens(new LlmRequest { Messages = [shown] }) });
+            Size = bytes, Tokens = LlmRequest.EstimateTokens(new LlmRequest { Messages = [shown] }) });
           label = "";
           continue;
         }
@@ -128,7 +128,7 @@ public entity AgentContextPart {
       }
       if (words.Content.Count > 0) {
         parts.Add(new Entry { Kind = kind, Role = message.Role, Stability = message.Stability, Name = named,
-          Size = chars, Tokens = EstimateTokens(new LlmRequest { Messages = [words] }) });
+          Size = chars, Tokens = LlmRequest.EstimateTokens(new LlmRequest { Messages = [words] }) });
       }
       foreach (var f in files) { parts.Add(f); }
       at = at + 1;

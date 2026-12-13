@@ -65,7 +65,7 @@ public entity AgentConversation {
     }
     if (seat.Paused) { throw new AgentPaused(seat.PausedWhy == "" ? $"{bare} is paused." : $"{bare} is paused: {seat.PausedWhy}"); }
     // The key is checked here, once, for whoever opens it: every turn runs on it, and each call is checked again as it leaves.
-    if (key != "") { RequireModelKey(key); }
+    if (key != "") { LlmKey.RequireHeld(key); }
     return new AgentConversation { Agent = agent, Actor = actor, About = AgentLoop.Clipped(about, 300), Key = key, Charges = charges };
   }
 

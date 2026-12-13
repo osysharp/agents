@@ -207,7 +207,7 @@ public static partial class AgentLoop {
         AgentLoop.Trace(run, new TraceEntry {
           Kind = TraceKind.OutsideCameBack, CostMicros = now!.SpentMicros, PayloadJson = now!.ResultJson == "" ? null : now!.ResultJson,
           Summary = $"Work it handed outside came back: {now!.Status.Label.ToLower()}" + (now!.Status == AgentDelegationStatus.Completed ? "" : $" ({AgentLoop.Clipped(now!.Reason, 200)})")
-                  + $"; it spent ${Dollars(now!.SpentMicros)} outside.",
+                  + $"; it spent ${LlmSpend.Dollars(now!.SpentMicros)} outside.",
         });
         continue;
       }
@@ -227,7 +227,7 @@ public static partial class AgentLoop {
 
   /// One delegation that has ended, as the model reads it: inside its block, only what the work handed back.
   internal static string EndedBlock(DelegationNow now) {
-    var head = $"<delegation id=\"{now.Id}\" kind=\"{AttributeValue(now.Kind)}\" status=\"{now.Status.Name.ToLower()}\" attempt=\"{now.Attempt}\" spent=\"${Dollars(now.SpentMicros)}\">";
+    var head = $"<delegation id=\"{now.Id}\" kind=\"{AttributeValue(now.Kind)}\" status=\"{now.Status.Name.ToLower()}\" attempt=\"{now.Attempt}\" spent=\"${LlmSpend.Dollars(now.SpentMicros)}\">";
     var body = "";
     if (now.Status == AgentDelegationStatus.Completed) {
       body = now.ResultJson;

@@ -43,7 +43,7 @@ public entity AgentWait {
     var said = "";
     if (end.Status == AgentTaskStatus.Done) {
       back.ResultJson = end.ResultJson == "" ? JsonSerializer.Serialize("Done.") : end.ResultJson;
-      said = $"{name} handed back its result; that piece cost ${Dollars(cost)} in all.";
+      said = $"{name} handed back its result; that piece cost ${LlmSpend.Dollars(cost)} in all.";
       run.Failures = 0;
     } else {
       var how = end.Status == AgentTaskStatus.Stopped ? "was stopped" : end.Status == AgentTaskStatus.Cancelled ? "was called off" : "could not finish";
@@ -51,7 +51,7 @@ public entity AgentWait {
       back.IsError = true;
       back.ResultJson = JsonSerializer.Serialize($"{name} {how}: {end.Outcome}" + (found == "" ? "" : " What it had found: " + found)
         + " Go on without it, hand the work to somebody else, or hand back what you have and say what is missing.");
-      said = $"{name} {how}: {AgentLoop.Clipped(end.Outcome, 300)} That piece cost ${Dollars(cost)} in all.";
+      said = $"{name} {how}: {AgentLoop.Clipped(end.Outcome, 300)} That piece cost ${LlmSpend.Dollars(cost)} in all.";
     }
     AgentLoop.Trace(run, new TraceEntry { Kind = TraceKind.CameBack, Tool = agent + "|" + skill, Summary = said, PayloadJson = back.ResultJson });
     WorkAbove.TakePending(run, toolUseId);

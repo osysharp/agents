@@ -25,7 +25,7 @@ void a_skill_run_on_demand_asks_for_what_it_takes_and_is_work_for_who_ran_it() {
   var script = AgentScript.Of(
     Says.Tool(Actions.Of(Weigh), "{\"crate\":\"" + crate.Id.ToString() + "\"}"),
     Says.HandBack(new Grade { Score = 8, Finding = "Full weight." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var input = OnDemandWork.InputJsonOf(fields, new Dictionary<string, string> { ["id"] = crate.Id.ToString() });
   var task = OnDemandWork.Run("Packhouse.Inspector", grade.Skill, input);
