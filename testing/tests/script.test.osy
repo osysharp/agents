@@ -26,7 +26,7 @@ void a_script_answers_turn_by_turn_and_the_trajectory_is_what_the_agent_did() {
     Says.Tool(Actions.Of(CountLog), "{}"),
     Says.Tool(Actions.Of(FileLog), "{}"),
     Says.HandBack(new Report { Ships = 1, Weather = "Fog from noon." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = FileToday();
 
@@ -44,7 +44,7 @@ void a_script_answers_turn_by_turn_and_the_trajectory_is_what_the_agent_did() {
 [runas(Kit)]
 void the_tokens_a_script_says_were_used_are_what_the_work_cost() {
   var script = AgentScript.Of(Says.Tool(Actions.Of(CountLog), "{}", 1000, 100), Says.HandBack(new Report { Ships = 1 }, 2000, 200));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = FileToday();
 
@@ -58,7 +58,7 @@ void the_tokens_a_script_says_were_used_are_what_the_work_cost() {
 [runas(Kit)]
 void a_result_of_the_wrong_shape_and_then_a_good_one() {
   var script = AgentScript.Of(Says.HandBackJson("{\"Ships\":\"several\"}"), Says.HandBack(new Report { Ships = 3 }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = FileToday();
 
@@ -71,7 +71,7 @@ void a_result_of_the_wrong_shape_and_then_a_good_one() {
 [runas(Kit)]
 void a_tool_by_a_name_that_is_not_the_agents_runs_nothing() {
   var script = AgentScript.Of(Says.Tool("DouseLamp", "{}"), Says.HandBack(new Report { Ships = 0 }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = FileToday();
 
@@ -87,7 +87,7 @@ void a_consulted_model_says_what_the_script_has_it_advise() {
     Says.Consult("Does fog count as weather?", "The log says: fog from noon."),
     Says.HandBack(new Report { Ships = 1, Weather = "Fog." }))
     .Advises("Beacon", "Yes: report it as the weather.");
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var outcome = FileToday();
 
@@ -102,14 +102,14 @@ void a_consulted_model_says_what_the_script_has_it_advise() {
 void a_model_that_is_down_and_a_script_that_runs_out() {
   // The lamp is down: the work fails as it would with a provider that cannot be reached.
   var down = AgentScript.Of(Says.HandBack(new Report { Ships = 1 })).IsDown("Lamp");
-  ScriptedAnswer.Stub((model, request) => down.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => down.Answer(model, request));
   var failed = FileToday();
   Assert.Equal(AgentTaskStatus.Failed, failed.Status);
   Assert.Contains("Lamp is down.", failed.Problem);
 
   // A script with one answer, and work that takes two turns: the second says which turn had none.
   var shortScript = AgentScript.Of(Says.Tool(Actions.Of(CountLog), "{}"));
-  ScriptedAnswer.Stub((model, request) => shortScript.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => shortScript.Answer(model, request));
   var ranOut = FileToday();
   Assert.Equal(AgentTaskStatus.Failed, ranOut.Status);
   Assert.Contains("The script has no answer for turn 2 of 'Lamp': it has 1.", ranOut.Problem);
@@ -119,7 +119,7 @@ void a_model_that_is_down_and_a_script_that_runs_out() {
 [runas(Kit)]
 void words_are_an_answer_when_the_agent_is_only_asked() {
   var script = AgentScript.Of(Says.Tool(Actions.Of(CountLog), "{}"), Says.Words("Two entries today."));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
   var reply = AskMate("How many entries are there?");
 
@@ -142,7 +142,7 @@ void a_cast_scripts_several_agents_at_once_and_the_tree_is_what_they_did() {
       Says.HandBack(new Report { Ships = 3, Weather = "Fog from noon." })))
     .Plays<Mate>(AgentScript.Of(Says.Tool(Actions.Of(FileLog), "{}"), Says.HandBack(new Report { Ships = 1, Weather = "Fog from noon." })))
     .PlaysAbout<Lookout>("at dusk", AgentScript.Of(Says.HandBack(new Report { Ships = 2 }, 1000, 100)));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = WriteUp("today");
 
@@ -166,7 +166,7 @@ void a_cast_with_no_script_for_an_agent_fails_the_call_and_says_which() {
   var cast = AgentCast.Of().Plays<Bosun>(AgentScript.Of(
     Says.HandTo<Lookout>(new WatchTheSea(), Handed("at dusk")),
     Says.HandBack(new Report { Ships = 0, Weather = "Nobody watched." })));
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
   var outcome = WriteUp("today");
 
