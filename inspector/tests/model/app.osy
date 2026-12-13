@@ -22,8 +22,8 @@ policy AuditsAgents     => IsChief;
 /// Somebody at the station — and the forecaster's own account.
 entity Person : Principal {
   security {
-    allow read when IsAuthenticated || IsAuthenticator;
-    allow create when IsAuthenticator;
+    allow read when IsAuthenticated || RoleGrant.IsAuthenticator;
+    allow create when RoleGrant.IsAuthenticator;
   }
 }
 
