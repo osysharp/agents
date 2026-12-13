@@ -146,7 +146,7 @@ public class AgentProfile {
     var daily = declared!.Limits.Daily;
     if (daily != null) {
       var limit = (long)Math.Round(daily!.Value * 1000000m);
-      var against = (long)Math.Round(SpentAgainst("agent:" + agent, LlmBudgetWindow.Day) * 1000000m);
+      var against = (long)Math.Round(LlmAllowance.SpentAgainst("agent:" + agent, LlmBudgetWindow.Day) * 1000000m);
       profile.DailyLimit = ManagementWords.Amount(limit);
       profile.AgainstLimit = ManagementWords.Amount(against);
       profile.LimitPercent = limit == 0 ? 100 : (int)Math.Min(100, against * 100 / limit);

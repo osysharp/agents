@@ -17,7 +17,7 @@ void a_skill_is_run_from_its_agents_page_with_a_form_of_what_it_takes() {
     var script = AgentScript.Of(
       Says.Tool(Actions.Of(BenchNotes), ReelArg(reel)),
       Says.HandBack(new ConditionReport { Sound = true, Finding = "Tinted print, complete." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   }
 
   Ui.Viewport(1280, 900);

@@ -50,7 +50,7 @@ void the_roster_says_what_the_records_say() {
     var describer = roster.Agents.Single(a => a.Name == "Describer");
     Assert.Equal("Idle", describer.State);
     Assert.Equal("$0.0120", describer.DailyLimit);
-    Assert.Equal(ManagementWords.Amount((long)(SpentAgainst("agent:" + TheDescriber, LlmBudgetWindow.Day) * 1000000m)), describer.AgainstLimit);
+    Assert.Equal(ManagementWords.Amount((long)(LlmAllowance.SpentAgainst("agent:" + TheDescriber, LlmBudgetWindow.Day) * 1000000m)), describer.AgainstLimit);
     Assert.Equal(2, describer.Work30);
     Assert.StartsWith("Its money ran out", AgentTask.Single(t => t.Id == morning.OutOfMoney).Outcome);
 
@@ -80,7 +80,7 @@ void a_proposal_its_skill_sends_to_a_queue_is_shown_where_it_went() {
     var script = AgentScript.Of(
       Says.Tool("Nitrate that smells sharp is decomposing.", Actions.Of(QuarantineReel), ReelAnd(reel, "why", "Decomposing nitrate.")),
       Says.HandBack(new ConditionReport()));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var outcome = Check(reel);
     task = outcome.Task;
     Assert.True(outcome.Waiting);

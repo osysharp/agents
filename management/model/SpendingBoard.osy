@@ -122,14 +122,14 @@ public class SpendingBoard {
       if (daily == null) { continue; }
       var name = agent.GetType().FullName;
       var limit = (long)Math.Round(daily!.Value * 1000000m);
-      var against = (long)Math.Round(SpentAgainst("agent:" + name, LlmBudgetWindow.Day) * 1000000m);
+      var against = (long)Math.Round(LlmAllowance.SpentAgainst("agent:" + name, LlmBudgetWindow.Day) * 1000000m);
       board.Limits.Add(new LimitLine {
         On = Agents.ShortName(name) + ", a day", Limit = ManagementWords.Amount(limit), Against = ManagementWords.Amount(against), Agent = name,
         Percent = limit == 0 ? 100 : (int)Math.Min(100, against * 100 / limit), Reached = against >= limit,
       });
     }
     foreach (var b in LlmBudget.OrderBy(x => x.Scope).Take(100).ToList()) {
-      var period0 = PeriodOf(b.Window, now);
+      var period0 = LlmBudget.PeriodOf(b.Window, now);
       long spent = 0;
       var refused = 0;
       foreach (var s in LlmSpend.Where(x => x.Budget == b && x.Period == period0).Take(500).ToList()) {

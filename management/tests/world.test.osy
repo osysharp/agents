@@ -102,7 +102,7 @@ AgentCast TheCast() {
 
 void TheModelsAnswer() {
   var cast = TheCast();
-  ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 }
 
 /// Let whatever waits look again: a request that was answered is carried to its proposal, the piece that waited goes

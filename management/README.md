@@ -159,7 +159,7 @@ void a_proposal_its_skill_sends_to_a_queue_is_shown_where_it_went() {
     var script = AgentScript.Of(
       Says.Tool("Nitrate that smells sharp is decomposing.", Actions.Of(QuarantineReel), ReelAnd(reel, "why", "Decomposing nitrate.")),
       Says.HandBack(new ConditionReport()));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var outcome = Check(reel);
     task = outcome.Task;
     Assert.True(outcome.Waiting);

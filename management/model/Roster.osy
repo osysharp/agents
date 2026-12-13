@@ -74,7 +74,7 @@ public class Roster {
       if (daily != null) {
         // What the limit is held against: the meter's own count for the agent today, every call of every piece of work.
         var limit = (long)Math.Round(daily!.Value * 1000000m);
-        var against = (long)Math.Round(SpentAgainst("agent:" + name, LlmBudgetWindow.Day) * 1000000m);
+        var against = (long)Math.Round(LlmAllowance.SpentAgainst("agent:" + name, LlmBudgetWindow.Day) * 1000000m);
         line.DailyLimit = ManagementWords.Amount(limit);
         line.AgainstLimit = ManagementWords.Amount(against);
         line.LimitPercent = limit == 0 ? 100 : (int)Math.Min(100, against * 100 / limit);
