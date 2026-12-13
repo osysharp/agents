@@ -35,7 +35,7 @@ public class WorkTreeCard {
   internal static string EndedWords(WorkNode node) {
     if (!node.Outcome.StartsWith("Its money ran out")) { return node.Outcome; }
     return node.Outcome.Contains("task:" + node.Task.ToString())
-      ? "Its money ran out: it could spend $" + Dollars(node.LimitMicros) + "."
+      ? "Its money ran out: it could spend $" + LlmSpend.Dollars(node.LimitMicros) + "."
       : "Its money ran out: the work above it had no more to spend.";
   }
 
@@ -67,7 +67,7 @@ public class WorkTreeCard {
     var top = nodes[0];
     var card = new WorkTreeCard {
       About = top.About != "" ? top.About : Agents.ShortName(top.Agent) + "'s work", Status = top.Status, Stands = StandsWords(top.Status), Waits = top.WaitingOn,
-      Cost = "$" + Dollars(top.TreeMicros), Limit = "$" + Dollars(top.LimitMicros),
+      Cost = "$" + LlmSpend.Dollars(top.TreeMicros), Limit = "$" + LlmSpend.Dollars(top.LimitMicros),
     };
     foreach (var node in nodes) {
       var handedOn = node.TreeMicros != node.OwnMicros;
@@ -75,7 +75,7 @@ public class WorkTreeCard {
         Task = node.Task, Depth = node.Depth, Agent = Agents.ShortName(node.Agent), Skill = node.Skill, Status = node.Status, Stands = StandsWords(node.Status),
         Waits = node.Status == AgentTaskStatus.Waiting ? node.WaitingOn : "",
         Ended = node.Status == AgentTaskStatus.Done || node.Status == AgentTaskStatus.Working || node.Status == AgentTaskStatus.Waiting ? "" : EndedWords(node),
-        Own = "$" + Dollars(node.OwnMicros), WithUnder = handedOn ? "$" + Dollars(node.TreeMicros) : "", Attempt = node.Attempt,
+        Own = "$" + LlmSpend.Dollars(node.OwnMicros), WithUnder = handedOn ? "$" + LlmSpend.Dollars(node.TreeMicros) : "", Attempt = node.Attempt,
       });
     }
     card.Pieces = card.Lines.Count;

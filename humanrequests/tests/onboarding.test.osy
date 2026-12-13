@@ -30,7 +30,7 @@ void a_supplier_is_taken_on_from_its_application_to_trading() {
     var m = Mill();
     mill = m.Id;
     var script = VettingTheMill(m);
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     TakeOn(m);
     Workflow.Settle(m);
     // 1. The company has no account: it was sent a link, and the process waits for it.
@@ -140,7 +140,7 @@ void approving_in_the_inbox_runs_it_as_whoever_approved() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Proposed; not cleared." }));
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     task = Vet(dairy).Task;
     Background.Settle();
     var approval = MyRequest();
@@ -165,7 +165,7 @@ void whoever_takes_the_item_and_approves_is_who_it_runs_as() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Cleared." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = Vet(dairy).Task;
     Background.Settle();
     Workflow.Settle(MyRequest());
@@ -191,7 +191,7 @@ void a_no_in_the_inbox_reaches_the_agent_with_its_reason() {
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.Tool(Actions.Of(NoteRisk), RiskArgs(dairy, "One charge outstanding.")),
       Says.HandBack(new Vetting { Recommend = false, Finding = "A charge is outstanding." }));
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     var task = Vet(dairy).Task;
     Background.Settle();
     MyRequest().Answer(RequestAnswer.Reject("The register shows a charge outstanding. Note it first."));
@@ -215,7 +215,7 @@ void a_proposal_decided_outside_the_inbox_takes_its_request_with_it() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Cleared." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = Vet(dairy).Task;
     Background.Settle();
     Assert.Equal(1, Requests.Mine().Count);
@@ -245,7 +245,7 @@ void a_proposal_nobody_decides_in_time_is_refused_and_the_work_goes_on() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Nobody decided." }));
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     var task = Vet(dairy).Task;
     Background.Settle();
     Workflow.Settle(MyRequest());
@@ -275,7 +275,7 @@ void the_lead_approves_and_lets_it_clear_suppliers_alone_from_now_on() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Cleared." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var task = Vet(dairy).Task;
     Background.Settle();
     var request = MyRequest();
@@ -295,7 +295,7 @@ void the_lead_approves_and_lets_it_clear_suppliers_alone_from_now_on() {
     var again = AgentScript.Of(
       Says.Tool("Clean.", Actions.Of(ClearSupplier), ClearArgs(mill, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Cleared." }));
-    ScriptedAnswer.Stub((model, request) => again.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => again.Answer(model, request));
     Assert.True(Vet(mill).Done);
     Assert.True(Mill().Cleared);
     Assert.Equal(1, AgentProposal.Count());
@@ -304,7 +304,7 @@ void the_lead_approves_and_lets_it_clear_suppliers_alone_from_now_on() {
   runas (Noor) {
     var mill = Mill();
     var script = AgentScript.Of(Says.Tool("Clean.", Actions.Of(ClearSupplier), ClearArgs(mill, 60)));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     Vet(mill);
     Background.Settle();
     var proposal = AgentProposal.Single(p => p.Status == ProposalStatus.Waiting);
@@ -333,7 +333,7 @@ void a_person_hands_an_item_to_an_agent_and_takes_it_back() {
     var script = AgentScript.Of(
       Says.Tool(Actions.Of(LookUp), SupplierArg(dairy)),
       Says.Tool("It is active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
     var outcome = HandToVetter(r);
     task = outcome.Task;
@@ -381,7 +381,7 @@ void an_agent_hands_an_item_back_to_the_person_with_what_it_found() {
     var script = AgentScript.Of(
       Says.Tool(Actions.Of(NoteRisk), RiskArgs(dairy, "One charge outstanding.")),
       Says.HandBack(new Vetting { Recommend = false, Finding = "A charge is outstanding." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
 
     var outcome = HandToVetter(r);
     Background.Settle();
@@ -407,7 +407,7 @@ void an_agent_hands_an_item_back_to_the_person_with_what_it_found() {
 void work_an_agent_gave_up_on_is_put_to_its_sponsor() {
   runas (Noor) {
     var script = AgentScript.Of(Says.Words("It seems fine."), Says.Words("Fine."), Says.Words("Fine."));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     Assert.Equal(AgentTaskStatus.Failed, Vet(Dairy()).Status);
   }
   Background.Settle();
@@ -434,7 +434,7 @@ void a_person_is_taken_off_the_items_they_handed_to_an_agent_once_each_has_come_
     Workflow.Settle(r);
     review = r.Id;
     var script = AgentScript.Of(Says.Tool("It is active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     HandToVetter(r);
     Workflow.Settle(r);
   }

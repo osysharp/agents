@@ -21,7 +21,7 @@ Guid AProposalForTariq() {
       Says.Tool(Actions.Of(LookUp), SupplierArg(dairy)),
       Says.Tool("The company is registered and active. One charge is outstanding, which the register shows as routine.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Cleared on 30 days." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     Vet(dairy);
     Background.Settle();
     var request = MyRequest();
@@ -142,7 +142,7 @@ void a_buyer_sees_no_from_now_on_and_is_told_when_her_yes_could_not_be_done() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Proposed." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     Vet(dairy);
     Background.Settle();
     id = MyRequest().Id;
@@ -172,7 +172,7 @@ void a_question_is_answered_and_the_agents_page_says_who_it_waits_on() {
     var script = AgentScript.Of(
       Says.AskPerson("Hollin Mill asks to be paid in 45 days. Is that acceptable?", "Our standard term is 30 days. The register shows nothing against the company."),
       Says.HandBack(new Vetting { Recommend = true, Finding = "45 days accepted." }));
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = Vet(mill).Task;
     Background.Settle();
     id = MyRequest().Id;

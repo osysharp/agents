@@ -64,7 +64,7 @@ void a_supplier_is_qualified_by_an_agent_in_charge_and_three_specialists() {
   runas (Noor) {
     var dairy = Dairy();
     var cast = QualifyingTheDairy(dairy);
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
 
     var outcome = Qualify(dairy);
     top = outcome.Task;
@@ -144,7 +144,7 @@ void a_supplier_is_qualified_by_an_agent_in_charge_and_three_specialists() {
     // The qualifier's two calls (400), the finance assessor's three (600), the safety assessor's three (600), the
     // reader's one (4000): the whole cost what its pieces cost, and the meter counted all of it against the top.
     Assert.Equal(5600, Trajectory.TreeCost(top));
-    Assert.Equal(0.0056m, SpentAgainst("task:" + top.ToString()));
+    Assert.Equal(0.0056m, LlmAllowance.SpentAgainst("task:" + top.ToString()));
     // Nothing is left going.
     Assert.Equal(0, Trajectory.StillGoing(top).Count);
     Assert.Equal(0, AgentWait.Count(w => w.Status == AgentWaitStatus.Waiting));

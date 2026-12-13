@@ -156,7 +156,7 @@ void approving_in_the_inbox_runs_it_as_whoever_approved() {
     var script = AgentScript.Of(
       Says.Tool("It is registered and active.", Actions.Of(ClearSupplier), ClearArgs(dairy, 30)),
       Says.HandBack(new Vetting { Recommend = true, Finding = "Proposed; not cleared." }));
-    ScriptedAnswer.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
+    ScriptedModel.AnswerFor.Stub((model, request) => { NoteAsked(model, request); return script.Answer(model, request); });
     task = Vet(dairy).Task;
     Background.Settle();
     var approval = MyRequest();
@@ -192,7 +192,7 @@ void whoever_the_work_is_for_does_not_decide_it_from_the_queue_she_works() {
   runas (Ilse) {
     var dairy = Dairy();
     var script = SettlingTheDairy(dairy);
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = SettleTermsOf(dairy).Task;
     Background.Settle();
     // She works the queue, so she sees the request — and it says it is not hers to answer.

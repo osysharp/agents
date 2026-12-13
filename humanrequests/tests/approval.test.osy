@@ -21,7 +21,7 @@ Guid ProposeLetter(string subject, string letter) {
   var script = AgentScript.Of(
     Says.Tool("I will write to them.", Actions.Of(WriteToSupplier), LetterArgs(dairy, subject, letter)),
     Says.HandBack(new Vetting { Recommend = true, Finding = "Written." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   var outcome = WriteToSupplierFor(dairy);
   Background.Settle();
   Assert.True(outcome.Waiting);
@@ -34,7 +34,7 @@ Guid ProposeLetterThroughFinance(string subject, string letter) {
   var script = AgentScript.Of(
     Says.Tool("I will write to them.", Actions.Of(WriteToSupplier), LetterArgs(dairy, subject, letter)),
     Says.HandBack(new Vetting { Recommend = true, Finding = "Written." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   var outcome = WriteToSupplierThroughFinanceFor(dairy);
   Background.Settle();
   Assert.True(outcome.Waiting);
@@ -423,7 +423,7 @@ Guid ProposeCall(string argumentsJson, bool throughFinance) {
   var script = AgentScript.Of(
     Says.Tool("I will write to them.", Actions.Of(WriteToSupplier), argumentsJson),
     Says.HandBack(new Vetting { Recommend = true, Finding = "Written." }));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   var outcome = throughFinance ? WriteToSupplierThroughFinanceFor(Dairy()) : WriteToSupplierFor(Dairy());
   Background.Settle();
   Assert.True(outcome.Waiting);

@@ -18,7 +18,7 @@ Guid AQualificationUnderWay() {
   runas (Noor) {
     var dairy = Dairy();
     var cast = QualifyingTheDairy(dairy);
-    ScriptedAnswer.Stub((model, request) => cast.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => cast.Answer(model, request));
     id = Qualify(dairy).Task;
     Background.Settle();
     Workflow.Settle(MyRequest());

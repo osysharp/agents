@@ -48,7 +48,7 @@ void a_proposal_its_skill_sends_to_a_queue_lands_in_that_queues_inbox_and_runs_a
   runas (Noor) {
     var dairy = Dairy();
     var script = SettlingTheDairy(dairy);
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     var outcome = SettleTermsOf(dairy);
     task = outcome.Task;
     Background.Settle();
@@ -104,7 +104,7 @@ void whoever_the_work_is_for_does_not_decide_it_from_the_queue_she_works() {
   runas (Ilse) {
     var dairy = Dairy();
     var script = SettlingTheDairy(dairy);
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = SettleTermsOf(dairy).Task;
     Background.Settle();
     // She works the queue, so she sees the request — and it says it is not hers to answer.
@@ -131,7 +131,7 @@ void whoever_decides_agents_proposals_may_still_decide_one_that_was_sent_to_a_qu
   runas (Noor) {
     var dairy = Dairy();
     var script = SettlingTheDairy(dairy);
-    ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+    ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
     task = SettleTermsOf(dairy).Task;
     Background.Settle();
   }
