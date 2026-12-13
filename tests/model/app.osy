@@ -38,9 +38,9 @@ entity Person : Principal {
   /// The one crate somebody minds — whose agent work, and only that, they read the receipts of (tenancy.osy).
   [MaxLength(20)] string Minds = "";
   security {
-    allow read when IsAuthenticated || IsAuthenticator;
+    allow read when IsAuthenticated || RoleGrant.IsAuthenticator;
     deny read when IsGrower where Unlisted && Id != user.Id;
-    allow create when IsAuthenticator;
+    allow create when RoleGrant.IsAuthenticator;
   }
 }
 
