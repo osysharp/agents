@@ -15,7 +15,7 @@ policy UsesAgents       => IsKeeper;
 policy SupervisesAgents => IsKeeper;
 
 entity Hand : Principal {
-  security { allow read when IsAuthenticated || IsAuthenticator; allow create when IsAuthenticator; }
+  security { allow read when IsAuthenticated || RoleGrant.IsAuthenticator; allow create when RoleGrant.IsAuthenticator; }
 }
 
 /// One line of the log.
