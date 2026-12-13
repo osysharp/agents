@@ -42,7 +42,7 @@ principal Tilde => Person.Single(p => p.Email == "tilde@haldentools.example");
 /// there; the assessor looks up the spend and calls it a medium risk — or cannot be reached at all; the registrar
 /// asks to approve the supplier, paid in 45 days and audited within a year, and hands those terms back once it may.
 void TheAgentsAnswer(bool assessorDown = false, bool documentsComplete = true) {
-  ScriptedAnswer.Stub((model, request) => {
+  ScriptedModel.AnswerFor.Stub((model, request) => {
     var who = request.SystemSegments.Count > 0 ? request.SystemSegments[0].Content : "";
     var turn = request.Messages.Count(m => m.Role == "assistant");
     var brief = request.Messages[0].Content[0].Text ?? "";

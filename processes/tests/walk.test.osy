@@ -157,8 +157,8 @@ void a_process_run_rolls_up_its_agent_costs() {
     Assert.True(cost.Known);
     Assert.Equal(micros / 1000000m, cost.Spent);
     Assert.Equal(micros, ProcessTrail.Cost(supplier));
-    Assert.Equal(micros / 1000000m, SpentOn(RunScope("Qualification", run.Run)));
-    Assert.Equal(micros / 1000000m, SpentOn(WorkflowScope("Qualification")));
+    Assert.Equal(micros / 1000000m, ModelCall.SpentOn(LlmCall.RunScope("Qualification", run.Run)));
+    Assert.Equal(micros / 1000000m, ModelCall.SpentOn(LlmCall.WorkflowScope("Qualification")));
     // The table of the run's agent work says the same, piece by piece.
     var work = AgentStepsOfRun.Read(run.Id);
     Assert.Equal(["Screener", "Assessor", "Assessor", "Registrar"], work.Steps.Select(s => s.Name).ToList());
@@ -172,11 +172,11 @@ void a_process_run_rolls_up_its_agent_costs() {
     Assert.Equal("Procurement.InsuranceReader", handedOn.Agent);
     Assert.Equal(run.Run, handedOn.Run);                       // the same step of the same run
     Assert.Equal("Screening", handedOn.RunState);
-    Assert.Contains(RunScope("Qualification", run.Run), ModelCall.First(c => c.Scopes.Contains("task:" + handedOn.Id.ToString())).Scopes.Split("\n"));
+    Assert.Contains(LlmCall.RunScope("Qualification", run.Run), ModelCall.First(c => c.Scopes.Contains("task:" + handedOn.Id.ToString())).Scopes.Split("\n"));
     long listed = 0;
     foreach (var s in work.Steps) { listed = listed + s.CostMicros; }
     Assert.Equal(micros, listed);
-    Assert.Equal("$" + Dollars(micros), work.Cost);
+    Assert.Equal("$" + LlmSpend.Dollars(micros), work.Cost);
   }
 }
 

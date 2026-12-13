@@ -33,10 +33,10 @@ public class AgentStepsOfRun {
       }
       answer.Steps.Add(new AgentStepCard {
         Task = task.Id, Name = Agents.ShortName(task.Agent), Skill = AgentWorkOnRuns.Doing(task), About = task.About, State = ProcessWords.StateLabel(task.RunWorkflow, task.RunState),
-        Status = task.Status, Cost = "$" + Dollars(cost), CostMicros = cost, HandedOn = handedOn, Href = WorkInspection.PageOf(task.Id),
+        Status = task.Status, Cost = "$" + LlmSpend.Dollars(cost), CostMicros = cost, HandedOn = handedOn, Href = WorkInspection.PageOf(task.Id),
       });
     }
-    answer.Cost = "$" + Dollars(total);
+    answer.Cost = "$" + LlmSpend.Dollars(total);
     return answer;
   }
 }
