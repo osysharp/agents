@@ -31,7 +31,7 @@ public class InspectedHelp {
     else if (person && h.Status == HelpStatus.Answered) {
       view.Came = "Answered by " + (h.AnsweredBy == null ? view.Of : InspectorWords.Named(h.AnsweredBy)) + (h.AnsweredAt == null ? "" : " after " + InspectorWords.Lasting(h.AnsweredAt! - h.At)) + ".";
     }
-    else if (h.Status == HelpStatus.Answered) { view.Came = h.CostMicros > 0 ? "Advice that cost $" + Dollars(h.CostMicros) + "." : "It answered."; }
+    else if (h.Status == HelpStatus.Answered) { view.Came = h.CostMicros > 0 ? "Advice that cost $" + LlmSpend.Dollars(h.CostMicros) + "." : "It answered."; }
     else if (h.Status == HelpStatus.Refused) { view.Came = "It was not asked: there was no leave or no room for it."; }
     else { view.Came = "No answer came."; }
     return view;

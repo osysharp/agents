@@ -41,7 +41,7 @@ Guid TheBulletinOfTheNinth() {
     Says.AskPerson("Has the harbour master closed the north quay?", "The wind is 24 m/s.", 400, 30),
     Says.Tool("The wind is 24 metres a second, over the limit for small craft.", Actions.Of(PostWarning), "{\"text\":\"Gale warning: 24 m/s from the north-west.\"}", 500, 40),
     Says.HandBack(new Bulletin { Headline = "Gale from the north-west; the north quay is closed.", Warned = false }, 600, 40));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   Guid task = Guid.Empty;
   runas (Ilse) {
     var outcome = Draft("9 November");
@@ -125,7 +125,7 @@ void work_done_for_a_person_is_told_with_its_question_its_proposal_and_every_ste
 void work_that_waits_says_on_whom_and_since_when() {
   TestClock.Set(new DateTime(2031, 11, 9, 6, 0, 0, DateTimeKind.Utc));
   var script = AgentScript.Of(Says.AskPerson("Has the harbour master closed the north quay?"));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   Guid task = Guid.Empty;
   runas (Ilse) { task = Draft("9 November").Task; }
   TestClock.Advance(TimeSpan.FromHours(26));
@@ -161,7 +161,7 @@ void each_reader_is_shown_what_the_agents_kit_lets_them_read_and_no_more() {
 
 [Test(Skerry)]
 void something_the_agent_was_only_asked_is_inspected_like_any_work() {
-  ScriptedAnswer.Stub((model, request) => Scripted.Text("A gale from the north-west by noon.", 200, 20));
+  ScriptedModel.AnswerFor.Stub((model, request) => Scripted.Text("A gale from the north-west by noon.", 200, 20));
   Guid task = Guid.Empty;
   runas (Ilse) { task = AskForecaster("What does the afternoon look like?").Task; }
   runas (Ilse) {
@@ -262,7 +262,7 @@ void a_long_proposal_is_read_whole_on_the_works_page() {
     Says.Tool(Actions.Of(ReadGauge), "{\"gauge\":\"Wind\"}", 300, 20),
     Says.Tool("The wind is 24 metres a second.", Actions.Of(PostWarning), "{\"text\":" + JsonSerializer.Serialize(warning) + "}", 500, 40),
     Says.HandBack(new Bulletin { Headline = "Gale.", Warned = true }, 600, 40));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   Guid task = Guid.Empty;
   runas (Ilse) {
     var outcome = Draft("9 November");
@@ -297,7 +297,7 @@ void a_value_left_out_reads_left_out_in_the_steps() {
   var script = AgentScript.Of(
     Says.Tool(Actions.Of(ReadGauge), "{}", 300, 20),
     Says.HandBack(new Bulletin { Headline = "No reading.", Warned = false }, 600, 40));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   Guid task = Guid.Empty;
   runas (Ilse) {
     task = Draft("9 November").Task;

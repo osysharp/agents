@@ -108,7 +108,7 @@ using Station;
 void work_that_waits_says_on_whom_and_since_when() {
   TestClock.Set(new DateTime(2031, 11, 9, 6, 0, 0, DateTimeKind.Utc));
   var script = AgentScript.Of(Says.AskPerson("Has the harbour master closed the north quay?"));
-  ScriptedAnswer.Stub((model, request) => script.Answer(model, request));
+  ScriptedModel.AnswerFor.Stub((model, request) => script.Answer(model, request));
   Guid task = Guid.Empty;
   runas (Ilse) { task = Draft("9 November").Task; }
   TestClock.Advance(TimeSpan.FromHours(26));
@@ -168,7 +168,7 @@ using Station;
 
 [Test(Skerry)]
 void something_the_agent_was_only_asked_is_inspected_like_any_work() {
-  ScriptedAnswer.Stub((model, request) => Scripted.Text("A gale from the north-west by noon.", 200, 20));
+  ScriptedModel.AnswerFor.Stub((model, request) => Scripted.Text("A gale from the north-west by noon.", 200, 20));
   Guid task = Guid.Empty;
   runas (Ilse) { task = AskForecaster("What does the afternoon look like?").Task; }
   runas (Ilse) {

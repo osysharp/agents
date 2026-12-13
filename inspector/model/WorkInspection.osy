@@ -110,8 +110,8 @@ public class WorkInspection {
     }
 
     // Money and use.
-    view.Spent = "$" + Dollars(t!.SpentMicros);
-    view.Limit = t!.LimitMicros > 0 ? "$" + Dollars(t!.LimitMicros) : "";
+    view.Spent = "$" + LlmSpend.Dollars(t!.SpentMicros);
+    view.Limit = t!.LimitMicros > 0 ? "$" + LlmSpend.Dollars(t!.LimitMicros) : "";
     view.Percent = t!.LimitMicros <= 0 ? 0 : (int)Math.Min(100, t!.SpentMicros * 100 / t!.LimitMicros);
     view.Use = InspectorWords.Counted(t!.ModelCalls, "model call") + " · " + InspectorWords.Counted(t!.ToolCalls, "tool call") + " · "
              + t!.InputTokens.ToString() + " tokens in, " + t!.OutputTokens.ToString() + " out";
@@ -144,7 +144,7 @@ public class WorkInspection {
     foreach (var piece in InTreeOrder(pieces)) {
       view.Tree.Add(new InspectedWork {
         Task = piece.Id, Name = Agents.ShortName(piece.Agent), Skill = piece.Skill == "" ? "" : InspectorWords.Words(piece.Skill), About = piece.About,
-        Status = piece.Status, Depth = piece.Depth, Cost = "$" + Dollars(piece.SpentMicros), This = piece.Id == t!.Id, Href = PageOf(piece.Id),
+        Status = piece.Status, Depth = piece.Depth, Cost = "$" + LlmSpend.Dollars(piece.SpentMicros), This = piece.Id == t!.Id, Href = PageOf(piece.Id),
       });
     }
 
@@ -160,7 +160,7 @@ public class WorkInspection {
       var step = new InspectedStep {
         Seq = line.Seq, Task = line.Task, By = owner == null ? "" : Agents.ShortName(owner!.Agent), Depth = owner == null ? 0 : owner!.Depth,
         Kind = line.Kind, Group = InspectorWords.GroupOf(line.Kind), Said = line.Summary, When = InspectorWords.At(line.At), Erased = line.Erased,
-        Model = line.Model, Why = line.RouteRule, Attempts = line.Attempts, Cost = line.CostMicros > 0 ? "$" + Dollars(line.CostMicros) : "",
+        Model = line.Model, Why = line.RouteRule, Attempts = line.Attempts, Cost = line.CostMicros > 0 ? "$" + LlmSpend.Dollars(line.CostMicros) : "",
         Href = PageOf(line.Task, line.Seq),
       };
       if (line.Tool != "") { step.Tool = labels.ContainsKey(line.Tool) ? labels[line.Tool] : InspectorWords.Capital(InspectorWords.Words(line.Tool)); }
