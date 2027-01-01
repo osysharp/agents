@@ -35,6 +35,9 @@ public entity AgentDelegation {
   /// The attempt this is: a restart starts the next, and the old attempt's calls are refused.
   int Attempt = 1;
   int Restarts = 0;
+  /// A restart was asked for that its run has not taken yet: asked from another run's step — an agent that goes on with
+  /// its work — the run hears of it only once that step has committed. Until then it reads as `Offered` (`StatusNow`).
+  bool RestartAsked = false;
   /// The host that claimed this attempt, as the app named it ("": nobody yet).
   [MaxLength(200)] string HandledBy = "";
   AgentDelegationStatus Status;                       // no default — AgentDelegationFlow owns it
@@ -92,7 +95,7 @@ public entity AgentDelegation {
     // A restart (`OutsideDelegation.Restart`) starts the next attempt unbound, so an old attempt's calls are refused. Failure
     // mode: whoever learns an id — a page, another host, a log — forges an end, a result or spend on somebody's work.
     // Guarded by tests/outside.test.osy `a_delegation_is_answered_only_by_the_host_identity_that_claimed_it`.
-    deny update except via ClaimAs, AgentLoop.HeardAs, EndAs, SpentAs, OutsideDelegation.FiledAs, RestartAs, CancelAs, ExtendAs, HasLapsed, AgentTask.EraseContent;
+    deny update except via ClaimAs, AgentLoop.HeardAs, EndAs, SpentAs, OutsideDelegation.FiledAs, RestartAs, CancelAs, ExtendAs, HasLapsed, TakesRestart, AgentTask.EraseContent;
     allow delete when ErasesAgentRecords;
     deny delete except via AgentTask.Forget;
   }
@@ -133,6 +136,10 @@ public entity AgentDelegation {
     this.Reason = reason;
   }
 
+  /// Its run took the restart that was asked for — or its host was heard after it, so the restart has happened.
+  [Server, Authorize(IsTheApp)]
+  internal void TakesRestart() { this.RestartAsked = false; }
+
   /// A delegation has ended, however it did: whoever waits on it hears.
   public void IsClosed() {
     Raise(new AgentDelegationEnded { Delegation = this });
@@ -159,6 +166,12 @@ public entity AgentDelegation {
   public bool IsOver() {
     return this.Status == AgentDelegationStatus.Completed || this.Status == AgentDelegationStatus.Failed
         || this.Status == AgentDelegationStatus.Cancelled || this.Status == AgentDelegationStatus.TimedOut || this.End != AgentDelegationEnd.None;
+  }
+
+  /// Where it stands for whoever looks after it: offered again from the moment a restart is asked for, whatever its run
+  /// still says. The stall the restart answers is over, and is not told again as one of the new attempt.
+  internal AgentDelegationStatus StatusNow() {
+    return this.RestartAsked && !this.IsOver() ? AgentDelegationStatus.Offered : this.Status;
   }
 
   [Server, Authorize(IsAuthenticated), CommitsAlone]
@@ -291,6 +304,7 @@ public entity AgentDelegation {
       d.LastSeq = 0;
     }
     d.Restarts = d.Restarts + 1;
+    d.RestartAsked = true;
     UnitOfWork.Commit();
     AgentDelegationFlow.RaiseRestarted(d);
     Raise(new AgentDelegationRestarted { Delegation = d, Fresh = anew });
@@ -321,7 +335,7 @@ public entity AgentDelegation {
     if (d == null) { return null; }
     var heard = d!.LastHeardAt ?? d!.OfferedAt;
     var now = new DelegationNow {
-      Id = d!.Id, Kind = d!.Kind, Status = d!.Status, Ended = d!.IsOver(), Attempt = d!.Attempt, Restarts = d!.Restarts,
+      Id = d!.Id, Kind = d!.Kind, Status = d!.StatusNow(), Ended = d!.IsOver(), Attempt = d!.Attempt, Restarts = d!.Restarts,
       Step = d!.Step, Now = d!.Now, Why = d!.Why, Next = d!.Next, Worry = d!.Worry, LastHeardAt = d!.LastHeardAt,
       QuietMinutes = (int)Math.Max(0.0, (DateTime.UtcNow - heard).TotalMinutes),
       ResultJson = d!.ResultJson ?? "", ResultText = d!.ResultText, Reason = d!.Reason, SpentMicros = d!.SpentMicros,
@@ -332,7 +346,8 @@ public entity AgentDelegation {
     return now;
   }
 
-  /// Whether anything a wait on outside work is on has moved: a piece ended, or went quiet since the work stopped.
+  /// Whether anything a wait on outside work is on has moved: a piece ended, or went quiet since the work stopped — after
+  /// a report, or after it was started again (a line written before restarts were on it counts none).
   internal static bool OutsideMoved(string standing) {
     foreach (var line in standing.Split("\n")) {
       var parts = line.Trim().Split(" ");
@@ -341,14 +356,18 @@ public entity AgentDelegation {
       var d = AgentDelegation.FirstOrDefault(x => x.Id == id);
       if (d == null || d!.IsOver()) { return true; }
       var heard = (d!.LastHeardAt ?? DateTime.MinValue).Ticks.ToString();
-      if (d!.Status == AgentDelegationStatus.Stalled && (parts[1] != "Stalled" || parts[2] != heard)) { return true; }
+      var restarts = parts.Length > 3 ? parts[3] : "0";
+      if (d!.StatusNow() == AgentDelegationStatus.Stalled
+          && (parts[1] != "Stalled" || parts[2] != heard || restarts != d!.Restarts.ToString())) { return true; }
     }
     return false;
   }
 }
 
 /// A delegation's run: it keeps the time — how long it may be quiet, how long it may take — and moves it as the host's
-/// calls are heard. Each arm decides from the row, never from the raise.
+/// calls are heard. Each arm decides from the row, never from the raise: a restart is taken once, by whichever comes
+/// first — its event, or a clock that runs out when the event is late or was lost with the step that raised it — and one
+/// that comes after the new attempt's host was heard moves nothing.
 public workflow AgentDelegationFlow {
   Tracks    = AgentDelegation.Status;
   Autostart = true;
@@ -386,20 +405,35 @@ public workflow AgentDelegationFlow {
   state Offered {
     // Nobody claimed it in time: it is stalled, as one whose host went quiet is.
     Expire { Within = this.Item.StaleAfter; }
-    on Expire { goto Stalled; }
+    on Expire {
+      when (this.Item.RestartAsked) { this.Item.TakesRestart(); goto Offered fresh; }
+      default { goto Stalled; }
+    }
     on Heard {
-      when (this.Item.HandledBy != "") { goto Running; }
+      when (this.Item.HandledBy != "") { this.Item.TakesRestart(); goto Running; }
       default { }
     }
-    on Restarted { goto Offered fresh; }
+    on Restarted {
+      when (this.Item.RestartAsked) { this.Item.TakesRestart(); goto Offered fresh; }
+      default { }
+    }
   }
 
   state Running {
     // ⭐ EACH REPORT STARTS THE QUIET CLOCK AGAIN: a goto to the state the run is in arms its `Expire` anew.
     Expire { Within = this.Item.StaleAfter; }
-    on Expire { goto Stalled; }
-    on Heard { goto Running; }
-    on Restarted { goto Offered; }
+    on Expire {
+      when (this.Item.RestartAsked) { this.Item.TakesRestart(); goto Offered; }
+      default { goto Stalled; }
+    }
+    on Heard {
+      when (this.Item.HandledBy != "") { this.Item.TakesRestart(); goto Running; }
+      default { goto Running; }
+    }
+    on Restarted {
+      when (this.Item.RestartAsked) { this.Item.TakesRestart(); goto Offered; }
+      default { }
+    }
   }
 
   state Stalled {
@@ -408,14 +442,20 @@ public workflow AgentDelegationFlow {
     // A stall nobody acts on — no report, no restart, no cancel, no word that the work will wait — has failed.
     Expire { Within = this.Item.Grace > TimeSpan.Zero ? this.Item.Grace : this.Item.GiveUpAfter; }
     on Expire {
-      this.Item.HasLapsed(DelegationFailure.NoReport, "It stopped reporting.");
-      goto Failed;
+      when (this.Item.RestartAsked) { this.Item.TakesRestart(); goto Offered; }
+      default {
+        this.Item.HasLapsed(DelegationFailure.NoReport, "It stopped reporting.");
+        goto Failed;
+      }
     }
     on Heard {
-      when (this.Item.HandledBy != "") { goto Running; }
+      when (this.Item.HandledBy != "") { this.Item.TakesRestart(); goto Running; }
       default { }
     }
-    on Restarted { goto Offered; }
+    on Restarted {
+      when (this.Item.RestartAsked) { this.Item.TakesRestart(); goto Offered; }
+      default { }
+    }
   }
 
   terminal success Completed { enter { this.Item.IsClosed(); } }

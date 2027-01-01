@@ -178,7 +178,7 @@ void the_record_is_read_by_whoever_asked_the_supervisor_and_the_auditor_and_its_
   // The lead supervises: she sees that it happened, in words, and not what was said.
   runas (Dana) {
     Assert.Equal(1, AgentTask.Count());
-    var line = TraceEvent.First(e => e.Task.Id == task && e.Kind == TraceKind.ToolCall);
+    var line = TraceEvent.Where(e => e.Task.Id == task && e.Kind == TraceKind.ToolCall).OrderBy(e => e.Seq).First();
     Assert.StartsWith("It asked for Weigh", line.Summary);
     Assert.Null(line.Payload);
     // The chain still checks for her: it holds the content's hash, not the content.

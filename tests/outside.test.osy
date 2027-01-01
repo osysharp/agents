@@ -289,6 +289,9 @@ void a_stalled_delegation_lets_the_agent_restart_it() {
     var stalled = Heard.Single(h => h.What == "came back").About;
     Assert.Contains("<delegation id=\"" + id.ToString() + "\" kind=\"label-sheet/1\" status=\"stalled\" attempt=\"1\" last=\"Laying out the sheet.\" quietFor=\"11m\">", stalled);
     Assert.Contains("start it again (`delegation_restart`)", stalled);
+    // It heard of that stall once, and the new attempt has not been called stalled: four calls of the model so far.
+    Assert.Equal(1, Trajectory.Said(task).Count(l => l.Contains("went quiet")));
+    Assert.Equal(4, AgentTask.Single(t => t.Id == task).ModelCalls);
     Assert.Equal(2, d.Attempt);
     Assert.Equal(1, d.Restarts);
     Assert.Equal("", d.HandledBy);
@@ -313,6 +316,119 @@ void a_stalled_delegation_lets_the_agent_restart_it() {
     Assert.Equal(1, Heard.Count(h => h.What == "came back" && h.About.Contains("status=\"completed\" attempt=\"2\"")));
     Assert.Equal(AgentDelegationStatus.Completed, AgentDelegation.Single(x => x.Id == id).Status);
   }
+}
+
+/// The labeller hands a sheet out and waits; Hal takes it and goes quiet for eleven minutes; told so, the model starts it
+/// again — `fresh`, or resumed — and waits. Told of a later stall, it waits on.
+Guid StartedAgainOnce(bool fresh) {
+  TestClock.Set(new DateTime(2041, 3, 4, 9, 0, 0));
+  runas (Dana) {
+    var crate = Crate.Single(c => c.Code == "A-1");
+    var script = AgentScript.Of(
+      Says.Tool(Actions.Of(LayOutLabels), CrateArg(crate)),
+      Says.Words("A machine is on it; I will wait."),
+      Says.Words("(the restart: made below, with the id the model was given)"),
+      Says.Words("Started again; I will wait."),
+      Says.Words("Quiet again; I will wait a little longer."),
+      Says.HandBack(new Labels { Count = 12, Note = "Laid out in the end." }));
+    ScriptedModel.AnswerFor.Stub((model, request) => {
+      NoteCameBack(request);
+      if (TurnOf(request) == 2) {
+        return Says.Tool("delegation_restart", "{\"Id\":\"" + PendingIn(request) + "\",\"Fresh\":" + (fresh ? "true" : "false") + "}");
+      }
+      return script.Answer(model, request);
+    });
+    await Agents.Of<Labeller>().Do(new LabelCrate(), crate, about: "Labels for A-1");
+  }
+  Background.Settle();
+  Guid id;
+  runas (Dana) { id = AgentDelegation.Single().Id; }
+  runas (Hal) { OutsideDelegation.ClaimWork(id, 1); }
+  TestClock.Advance(TimeSpan.FromMinutes(11));
+  LetOutsideWorkGoOn();
+  runas (Dana) {
+    Assert.Equal(1, Heard.Count(h => h.What == "came back"));
+    Assert.Equal(1, Heard.Count(h => h.What == "came back" && h.About.Contains("status=\"stalled\" attempt=\"1\"")));
+    var d = AgentDelegation.Single(x => x.Id == id);
+    Assert.Equal(1, d.Restarts);
+    Assert.Equal(AgentDelegationStatus.Offered, d.Status);
+    Assert.Equal(AgentTaskStatus.Waiting, d.Task.Status);
+  }
+  return id;
+}
+
+/// ⭐ EACH STALL IS TOLD ONCE. Started again as attempt 2, the sheet is taken by nobody: ten minutes on that attempt is
+/// stalled too, and the model hears it once — as attempt 2 — however often the work is looked at. Ivy then takes it, and
+/// the work finishes.
+[Test(Dock)]
+void a_restarted_delegation_that_stalls_again_is_told_once_more() {
+  var id = StartedAgainOnce(true);
+  TestClock.Advance(TimeSpan.FromMinutes(11));
+  LetOutsideWorkGoOn();
+  LetOutsideWorkGoOn();
+  runas (Dana) {
+    var d = AgentDelegation.Single(x => x.Id == id);
+    Assert.Equal(AgentDelegationStatus.Stalled, d.Status);
+    Assert.Equal(2, Heard.Count(h => h.What == "came back"));
+    Assert.Equal(1, Heard.Count(h => h.What == "came back" && h.About.Contains("status=\"stalled\" attempt=\"2\"")));
+    Assert.Equal(5, d.Task.ModelCalls);
+    Assert.Equal(AgentTaskStatus.Waiting, d.Task.Status);
+  }
+  runas (Ivy) {
+    OutsideDelegation.ClaimWork(id, 2);
+    OutsideDelegation.Complete(id, 2, new DelegationResult { Json = "{\"labels\":12}", Text = "Twelve labels." });
+  }
+  LetOutsideWorkGoOn();
+  runas (Dana) { Assert.Equal(AgentTaskStatus.Done, AgentDelegation.Single(x => x.Id == id).Task.Status); }
+}
+
+/// A RESUMED ATTEMPT THAT STALLS AGAIN WITHOUT A WORD IS ANOTHER STALL: the attempt and when it was last heard of are the
+/// same as in the first, and the model is told once more all the same.
+[Test(Dock)]
+void a_resumed_delegation_that_stalls_again_is_told_once_more() {
+  var id = StartedAgainOnce(false);
+  runas (Dana) { Assert.Equal(1, AgentDelegation.Single(x => x.Id == id).Attempt); }
+  TestClock.Advance(TimeSpan.FromMinutes(11));
+  LetOutsideWorkGoOn();
+  LetOutsideWorkGoOn();
+  runas (Dana) {
+    var d = AgentDelegation.Single(x => x.Id == id);
+    Assert.Equal(AgentDelegationStatus.Stalled, d.Status);
+    Assert.Equal(2, Heard.Count(h => h.What == "came back" && h.About.Contains("status=\"stalled\" attempt=\"1\"")));
+    Assert.Equal(5, d.Task.ModelCalls);
+  }
+}
+
+/// A RESTART WHOSE EVENT WAS LOST IS TAKEN BY THE CLOCK. A dock hand's own run starts a stalled sheet again in a step that
+/// then comes undone: the restart stands, and the sheet's run never hears of it. When the stall's time is out the sheet
+/// is offered as attempt 2 instead of failing, and an attempt nobody takes stalls as any other.
+[Test(Dock)]
+void a_restart_whose_step_came_undone_is_taken_when_the_stall_runs_out() {
+  TestClock.Set(new DateTime(2041, 3, 4, 9, 0, 0));
+  var id = HandedOut();
+  runas (Hal) { OutsideDelegation.ClaimWork(id, 1); }
+  TestClock.Advance(TimeSpan.FromMinutes(11));
+  Assert.Equal(AgentDelegationStatus.Stalled, StatusOf(id));
+
+  runas (Dana) {
+    var hand = new DockHand { Delegation = id };
+    Workflow.Run(hand);
+    var undone = false;
+    try { DockHandFlow.RaiseStartAgain(hand); } catch (Exception e) { undone = true; }
+    Assert.True(undone);
+  }
+  Assert.Equal(AgentDelegationStatus.Stalled, StatusOf(id));
+  runas (Dana) {
+    var d = AgentDelegation.Single(x => x.Id == id);
+    Assert.Equal(2, d.Attempt);
+    Assert.True(d.RestartAsked);
+  }
+
+  TestClock.Advance(TimeSpan.FromMinutes(21));
+  Assert.Equal(AgentDelegationStatus.Offered, StatusOf(id));
+  runas (Dana) { Assert.False(AgentDelegation.Single(x => x.Id == id).RestartAsked); }
+  TestClock.Advance(TimeSpan.FromMinutes(11));
+  Assert.Equal(AgentDelegationStatus.Stalled, StatusOf(id));
 }
 
 /// ⭐ STARTING OUTSIDE WORK AGAIN IS OUTSIDE THE COUNT (PLATFORM-1046 A6). The work may make two tool calls. It hands

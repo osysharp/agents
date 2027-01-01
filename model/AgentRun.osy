@@ -110,7 +110,7 @@ public class AgentRun {
   public bool Suggests = false;
   public int Suggested = 0;
   /// The work it handed outside that the model has not yet heard the end of; what it has heard the end of; each stall
-  /// it has been told of (`id/attempt/heard`); and what came back while a turn's tools were answered, still to be said.
+  /// it has been told of (`AgentLoop.StallOf`); and what came back while a turn's tools were answered, still to be said.
   public List<Guid> Outside = [];
   public List<Guid> Returned = [];
   public List<string> StallsTold = [];

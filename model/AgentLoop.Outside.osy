@@ -212,7 +212,7 @@ public static partial class AgentLoop {
         continue;
       }
       if (now!.Status == AgentDelegationStatus.Stalled) {
-        var stall = id.ToString() + "/" + now!.Attempt.ToString() + "/" + (now!.LastHeardAt ?? DateTime.MinValue).Ticks.ToString();
+        var stall = StallOf(now!);
         if (!run.StallsTold.Contains(stall)) {
           run.StallsTold.Add(stall);
           came.Add($"<delegation id=\"{id}\" kind=\"{AttributeValue(now!.Kind)}\" status=\"stalled\" attempt=\"{now!.Attempt}\" last=\"{AttributeValue(Defanged(now!.Now))}\" quietFor=\"{now!.QuietMinutes}m\"></delegation>\n"
@@ -223,6 +223,14 @@ public static partial class AgentLoop {
       }
     }
     return came;
+  }
+
+  /// Which stall a delegation is in, as `AgentRun.StallsTold` keeps it: its attempt, when it was last heard of, and how
+  /// often that attempt was resumed — a resumed attempt that is quiet again without a word is another stall.
+  internal static string StallOf(DelegationNow now) {
+    var resumed = now.Restarts - (now.Attempt - 1);
+    return now.Id.ToString() + "/" + now.Attempt.ToString() + "/" + (now.LastHeardAt ?? DateTime.MinValue).Ticks.ToString()
+         + (resumed > 0 ? "/" + resumed.ToString() : "");
   }
 
   /// One delegation that has ended, as the model reads it: inside its block, only what the work handed back.
@@ -305,13 +313,17 @@ public static partial class AgentLoop {
     run.Status = AgentTaskStatus.Waiting;
   }
 
-  /// Where each piece that is out stood as the work stopped, one a line: `id status heard-ticks`.
+  /// Where each piece that is out stood as the work stopped, one a line: `id status heard-ticks`, and how often it was
+  /// started again when it was. One that went quiet since the model was last told of it stands as `Untold`: the wait's
+  /// first look goes on with it.
   internal static string OutsideStanding(AgentRun run) {
     List<string> lines = [];
     foreach (var id in run.Outside) {
       var now = AgentDelegation.AsStored(id);
       if (now == null) { continue; }
-      lines.Add(id.ToString() + " " + now!.Status.Name + " " + (now!.LastHeardAt ?? DateTime.MinValue).Ticks.ToString());
+      var untold = now!.Status == AgentDelegationStatus.Stalled && !run.StallsTold.Contains(StallOf(now!));
+      lines.Add(id.ToString() + " " + (untold ? "Untold" : now!.Status.Name) + " " + (now!.LastHeardAt ?? DateTime.MinValue).Ticks.ToString()
+        + (now!.Restarts > 0 ? " " + now!.Restarts.ToString() : ""));
     }
     return AgentLoop.Clipped(string.Join("\n", lines), 4000);
   }

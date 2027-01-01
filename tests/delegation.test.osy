@@ -450,6 +450,7 @@ void what_any_work_above_never_does_is_never_done_below() {
   Assert.True(RunYard("ben@packhouse.example").Done);
   Assert.Equal(1, Crate.Count(c => c.Code == "B-1" && c.Condemned));
   Assert.Contains("CondemnCrate", OfferedTo("Inspector"));
+  var offeredIt = Heard.Count(h => h.What == "offered Inspector" && h.About.Contains("CondemnCrate"));
 
   // The foreman never condemns a crate. The inspector it hands one to is not even offered the tool — and when its
   // model asks for it anyway, nothing runs and nothing is proposed.
@@ -464,7 +465,10 @@ void what_any_work_above_never_does_is_never_done_below() {
   Assert.Equal(0, Crate.Count(c => c.Code == "A-1" && c.Condemned));
   Assert.Equal(0, AgentProposal.Count());
   var inspector = WorkTree.HandedOnBy(AgentTask.Single(t => t.Id == outcome.Task))[0];
-  Assert.Equal("Weigh,FlagCrate,hand_back", Heard.Where(h => h.What == "offered Inspector").ToList().Last().About);
+  // The notes of both works come back in no promised order, so they are counted: on neither of its two turns here was the
+  // inspector offered the tool.
+  Assert.Equal(2, Heard.Count(h => h.What == "offered Inspector" && h.About == "Weigh,FlagCrate,hand_back"));
+  Assert.Equal(offeredIt, Heard.Count(h => h.What == "offered Inspector" && h.About.Contains("CondemnCrate")));
   Assert.Contains("It asked for `CondemnCrate`, which is not one of its tools. Nothing ran.", Trajectory.Said(inspector.Id));
 }
 

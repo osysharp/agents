@@ -102,6 +102,31 @@ public int TurnOf(LlmRequest request) {
   return turn;
 }
 
+// ── a restart from a step that comes undone ─────────────────────────────────────────────────────────────────────────
+
+public enum DockHandStage { Watching, Undone }
+
+/// Somebody at the dock who starts a sheet again from a run of their own.
+entity DockHand {
+  [Required] Guid Delegation;
+  DockHandStage Stage = DockHandStage.Watching;
+  security { allow read, create, update when IsAuthenticated; }
+}
+
+/// Its step starts the sheet again and then fails: nothing of the step stands, and what it raised is dropped with it.
+workflow DockHandFlow {
+  Tracks = DockHand.Stage; Autostart = false; Initial = Watching;
+  event StartAgain();
+  state Watching {
+    subscribe StartAgain();
+    on StartAgain { OutsideDelegation.Restart(this.Item.Delegation); goto Undone; }
+  }
+  terminal error Undone {
+    Message = "the dock hand's step came undone";
+    enter { throw new ValidationException("The dock hand slipped."); }
+  }
+}
+
 // ── a conversation at the dock ──────────────────────────────────────────────────────────────────────────────────────
 
 /// Stamp a crate as seen at the dock: what it changes is written down where a test can count it.

@@ -1,5 +1,12 @@
 # Osysharp.Agents — changes
 
+## Next
+- On osy 0.31.0 a delegation the model starts again is no longer told to it a second time as stalled, as the attempt that
+  has just begun: from the moment a restart is asked for, the delegation reads as offered. Each stall is told once — one of
+  an attempt that was resumed and stayed quiet too, which was never told before.
+- A restart whose event was lost with the step that asked for it is taken when the delegation's clock next runs out; it
+  used to fail as `NoReport`. No call changes; `AgentDelegation` has a new field, `RestartAsked`, false on every stored row.
+
 ## 5.0.0
 The rest of the kit is grouped into classes (`osy restructure`, part 2 of 2; 4.0.0 grouped the run), and its layout is
 locked: one type per file. A new major: 4.4.0 is published with the calls below under their old names, and they are
